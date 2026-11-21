@@ -2,6 +2,8 @@ import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -59,6 +61,8 @@ def clear_test_data(connection: Connection) -> None:
     if "users" in table_names:
         connection.execute(text("UPDATE users SET created_by = NULL"))
     for table in (
+        "submission_status_history",
+        "submissions",
         "registration_confirmations",
         "registration_tasks",
         "operation_logs",
@@ -470,3 +474,119 @@ def manuscript(client, db_session, operator_context, owner_permissions, owner):
     record = db_session.get(Manuscript, response.json()["id"])
     db_session.commit()
     return record
+
+
+@pytest.fixture
+def submission_records(db_session):
+    from app.models import (
+        Author,
+        Journal,
+        JournalSubmissionPortal,
+        Manuscript,
+        ManuscriptAuthor,
+        Publisher,
+        utc_now,
+    )
+
+    now = utc_now()
+    author = Author(display_name="Submission Author", alternate_names=[])
+    publisher = Publisher(
+        name="Elsevier",
+        normalized_name="elsevier",
+        registration_code="ELSEVIER",
+        registration_support_status="SUPPORTED",
+        registration_support_level="V0_1",
+        registration_official_domains=["editorialmanager.example"],
+    )
+    second_publisher = Publisher(
+        name="Manual Publisher",
+        normalized_name="manual publisher",
+        registration_support_status="UNSUPPORTED",
+    )
+    db_session.add_all([author, publisher, second_publisher])
+    db_session.flush()
+
+    journal = Journal(
+        publisher_id=publisher.id,
+        platform_code="EDITORIAL_MANAGER",
+        name="Journal A",
+        subject_categories=[],
+        article_types=[],
+        requirements=[],
+    )
+    second_journal = Journal(
+        publisher_id=second_publisher.id,
+        platform_code="MANUAL_PLATFORM",
+        name="Journal B",
+        subject_categories=[],
+        article_types=[],
+        requirements=[],
+    )
+    db_session.add_all([journal, second_journal])
+    db_session.flush()
+
+    portal = JournalSubmissionPortal(
+        journal_id=journal.id,
+        original_url="https://editorialmanager.example/submit",
+        final_url="https://editorialmanager.example/submit",
+        redirect_chain=[],
+        verification_status="VERIFIED",
+        access_status="ACCESSIBLE",
+        platform_code="EDITORIAL_MANAGER",
+        confidence=1.0,
+        evidence_summary=[],
+        normalized_host="editorialmanager.example",
+        adapter_code="EDITORIAL_MANAGER",
+        adapter_name="Editorial Manager",
+        adapter_version="1.0.0",
+        adapter_support_status="SUPPORTED",
+        adapter_allowed_domains=["editorialmanager.example"],
+        adapter_capability_config={},
+        adapter_last_verified_at=now,
+        support_status="SUPPORTED",
+    )
+    second_portal = JournalSubmissionPortal(
+        journal_id=second_journal.id,
+        original_url="https://manual.example/submit",
+        final_url="https://manual.example/submit",
+        redirect_chain=[],
+        verification_status="VERIFIED",
+        access_status="ACCESSIBLE",
+        platform_code="MANUAL_PLATFORM",
+        confidence=1.0,
+        evidence_summary=[],
+        normalized_host="manual.example",
+        adapter_support_status="UNSUPPORTED",
+        adapter_allowed_domains=[],
+        support_status="UNSUPPORTED",
+    )
+    record = Manuscript(
+        internal_number=f"M-{uuid4()}",
+        owner_author_id=author.id,
+        title="Multi-journal study",
+        abstract="Abstract",
+        keywords=[],
+        article_type="research",
+        language="en",
+    )
+    db_session.add_all([portal, second_portal, record])
+    db_session.flush()
+    authorship = ManuscriptAuthor(
+        manuscript_id=record.id,
+        author_id=author.id,
+        position=1,
+        is_corresponding=True,
+    )
+    db_session.add(authorship)
+    db_session.commit()
+    return SimpleNamespace(
+        author=author,
+        publisher=publisher,
+        second_publisher=second_publisher,
+        journal=journal,
+        second_journal=second_journal,
+        portal=portal,
+        second_portal=second_portal,
+        manuscript=record,
+        authorship=authorship,
+    )

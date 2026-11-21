@@ -31,6 +31,8 @@ EXPECTED_TABLES = {
     "discovery_tasks",
     "registration_tasks",
     "registration_confirmations",
+    "submissions",
+    "submission_status_history",
 }
 
 

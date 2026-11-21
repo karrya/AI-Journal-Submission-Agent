@@ -18,6 +18,11 @@ from app.models.files import FileFamily, ManuscriptFile
 from app.models.journals import Journal, Publisher
 from app.models.manuscripts import Manuscript, ManuscriptAuthor, ManuscriptVersion
 from app.models.registration import RegistrationConfirmation, RegistrationTask
+from app.models.submissions import (
+    TERMINAL_SUBMISSION_STATUSES,
+    Submission,
+    SubmissionStatusHistory,
+)
 
 __all__ = [
     "Author",
@@ -42,6 +47,9 @@ __all__ = [
     "RegistrationConfirmation",
     "RegistrationTask",
     "Role",
+    "Submission",
+    "SubmissionStatusHistory",
+    "TERMINAL_SUBMISSION_STATUSES",
     "User",
     "UserRole",
     "new_uuid",

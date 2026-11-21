@@ -1,0 +1,114 @@
+"""Persistence and row-locking queries for manuscript submission rounds."""
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Author,
+    Journal,
+    JournalSubmissionPortal,
+    Manuscript,
+    ManuscriptAuthor,
+    Submission,
+    SubmissionStatusHistory,
+)
+
+
+class SubmissionRepository:
+    def __init__(self, db: Session):
+        self.db = db
+
+    def lock_manuscript(self, manuscript_id: str) -> Manuscript | None:
+        return self.db.scalar(
+            select(Manuscript)
+            .where(
+                Manuscript.id == manuscript_id,
+                Manuscript.deleted_at.is_(None),
+            )
+            .with_for_update()
+        )
+
+    def get_manuscript(self, manuscript_id: str) -> Manuscript | None:
+        return self.db.scalar(
+            select(Manuscript).where(
+                Manuscript.id == manuscript_id,
+                Manuscript.deleted_at.is_(None),
+            )
+        )
+
+    def get_author(self, author_id: str) -> Author | None:
+        return self.db.scalar(
+            select(Author).where(
+                Author.id == author_id,
+                Author.deleted_at.is_(None),
+                Author.status == "active",
+            )
+        )
+
+    def has_authorship(self, *, manuscript_id: str, author_id: str) -> bool:
+        return (
+            self.db.scalar(
+                select(ManuscriptAuthor.id).where(
+                    ManuscriptAuthor.manuscript_id == manuscript_id,
+                    ManuscriptAuthor.author_id == author_id,
+                )
+            )
+            is not None
+        )
+
+    def get_journal(self, journal_id: str) -> Journal | None:
+        return self.db.scalar(
+            select(Journal).where(
+                Journal.id == journal_id,
+                Journal.deleted_at.is_(None),
+                Journal.status == "active",
+            )
+        )
+
+    def get_portal(self, portal_id: str) -> JournalSubmissionPortal | None:
+        return self.db.get(JournalSubmissionPortal, portal_id)
+
+    def next_round_number(self, *, manuscript_id: str, journal_id: str) -> int:
+        latest = self.db.scalar(
+            select(func.max(Submission.round_number)).where(
+                Submission.manuscript_id == manuscript_id,
+                Submission.journal_id == journal_id,
+            )
+        )
+        return (latest or 0) + 1
+
+    def add(self, submission: Submission) -> Submission:
+        self.db.add(submission)
+        return submission
+
+    def get(self, submission_id: str, *, lock: bool = False) -> Submission | None:
+        statement = select(Submission).where(Submission.id == submission_id)
+        if lock:
+            statement = statement.with_for_update()
+        return self.db.scalar(statement)
+
+    def list_page(
+        self,
+        *,
+        manuscript_id: str,
+        page: int,
+        page_size: int,
+        status: str | None,
+    ) -> tuple[list[Submission], int]:
+        predicates = [Submission.manuscript_id == manuscript_id]
+        if status is not None:
+            predicates.append(Submission.status == status)
+        total = self.db.scalar(
+            select(func.count()).select_from(Submission).where(*predicates)
+        )
+        records = self.db.scalars(
+            select(Submission)
+            .where(*predicates)
+            .order_by(Submission.created_at.desc(), Submission.id.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(records), total or 0
+
+    def add_history(self, history: SubmissionStatusHistory) -> None:
+        self.db.add(history)

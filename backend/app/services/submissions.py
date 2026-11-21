@@ -1,0 +1,333 @@
+"""Authorized submission creation, queries, and manual state transitions."""
+
+from datetime import UTC, datetime
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.errors import AppError
+from app.models import (
+    Author,
+    Journal,
+    Publisher,
+    Submission,
+    SubmissionStatusHistory,
+    User,
+)
+from app.repositories.submissions import SubmissionRepository
+from app.schemas.submissions import (
+    SUBMISSION_STATUSES,
+    SubmissionCreate,
+    SubmissionPage,
+    SubmissionResponse,
+    SubmissionTransition,
+)
+from app.services.audit import AuditService
+from app.services.permissions import Permission, require_author_permission
+from app.services.submission_workflow import SubmissionWorkflowService
+
+_AUDIT_FIELDS = frozenset(
+    {
+        "manuscript_id",
+        "author_id",
+        "journal_id",
+        "portal_id",
+        "round_number",
+        "platform_code",
+        "status",
+        "submitted_at",
+        "external_manuscript_id",
+        "external_status",
+    }
+)
+
+
+def _not_found() -> AppError:
+    return AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+
+
+def _validation(message: str) -> AppError:
+    return AppError(422, "VALIDATION_ERROR", message)
+
+
+def _permission_denied() -> AppError:
+    return AppError(403, "PERMISSION_DENIED", "当前用户无权执行此操作")
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
+
+
+def _mysql_utc(value: datetime) -> datetime:
+    if value.tzinfo is not None:
+        return value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
+def _is_unique_violation(error: IntegrityError) -> bool:
+    return bool(error.orig is not None and error.orig.args and error.orig.args[0] == 1062)
+
+
+class SubmissionService:
+    def __init__(self, db: Session, user: User, request_id: str | None = None):
+        self.db = db
+        self.user = user
+        self.request_id = request_id or str(uuid4())
+        self.repository = SubmissionRepository(db)
+        self.workflow = SubmissionWorkflowService()
+        self.audit = AuditService(db)
+
+    def _require_author(self, author_id: str, *permissions: Permission) -> Author:
+        author = None
+        for permission in permissions:
+            try:
+                author = require_author_permission(
+                    self.db,
+                    self.user,
+                    author_id,
+                    permission,
+                    request_id=self.request_id,
+                )
+            except AppError as exc:
+                if exc.status_code == 404:
+                    raise _permission_denied() from None
+                raise
+        if author is None or author.deleted_at is not None or author.status != "active":
+            raise _permission_denied()
+        return author
+
+    def _audit(
+        self,
+        *,
+        action: str,
+        submission: Submission,
+        before: dict[str, Any] | None = None,
+        after: dict[str, Any] | None = None,
+    ) -> None:
+        self.audit.record(
+            actor_user_id=self.user.id,
+            actor_type="user",
+            category="business",
+            action=action,
+            target_type="submission",
+            target_id=submission.id,
+            author_id=submission.author_id,
+            request_id=self.request_id,
+            result="success",
+            before=before,
+            after=after,
+            allowed_fields=_AUDIT_FIELDS,
+        )
+
+    def _response(self, submission: Submission) -> SubmissionResponse:
+        journal = self.db.get(Journal, submission.journal_id)
+        publisher = (
+            self.db.get(Publisher, journal.publisher_id) if journal is not None else None
+        )
+        if journal is None or publisher is None:
+            raise _not_found()
+        values = {
+            field: getattr(submission, field)
+            for field in (
+                "id",
+                "manuscript_id",
+                "author_id",
+                "journal_id",
+                "portal_id",
+                "round_number",
+                "status",
+                "platform_code",
+                "external_manuscript_id",
+                "external_status",
+                "notes",
+                "submitted_at",
+                "last_checked_at",
+                "created_at",
+                "updated_at",
+                "created_by",
+            )
+        }
+        values.update(
+            journal_name=journal.name,
+            publisher_name=publisher.name,
+            allowed_transitions=self.workflow.allowed_targets(submission.status),
+        )
+        for field in ("submitted_at", "last_checked_at", "created_at", "updated_at"):
+            values[field] = _utc(values[field])
+        return SubmissionResponse.model_validate(values)
+
+    def _validate_create_target(self, manuscript, payload: SubmissionCreate) -> Journal:
+        author_id = str(payload.author_id)
+        journal_id = str(payload.journal_id)
+        portal_id = str(payload.portal_id)
+        if author_id != manuscript.owner_author_id:
+            raise _validation("投稿作者必须是稿件所有者")
+        if not self.repository.has_authorship(
+            manuscript_id=manuscript.id, author_id=author_id
+        ):
+            raise _validation("投稿作者必须是稿件署名作者")
+        if self.repository.get_author(author_id) is None:
+            raise _validation("投稿作者不存在或不可用")
+        journal = self.repository.get_journal(journal_id)
+        portal = self.repository.get_portal(portal_id)
+        if journal is None or portal is None or portal.journal_id != journal.id:
+            raise _validation("期刊与投稿入口不匹配或不可用")
+        if not (journal.platform_code or portal.platform_code):
+            raise _validation("投稿入口缺少平台信息")
+        return journal
+
+    def create_for_manuscript(
+        self, manuscript_id: str, payload: SubmissionCreate
+    ) -> SubmissionResponse:
+        try:
+            manuscript = self.repository.lock_manuscript(manuscript_id)
+            if manuscript is None:
+                raise _not_found()
+            if manuscript.status == "archived":
+                raise AppError(409, "INVALID_MANUSCRIPT_STATE", "归档稿件不能新建投稿")
+            journal = self._validate_create_target(manuscript, payload)
+            self._require_author(
+                str(payload.author_id),
+                Permission.SUBMISSION_READ,
+                Permission.SUBMISSION_MANAGE,
+            )
+            submission = self.repository.add(
+                Submission(
+                    manuscript_id=manuscript.id,
+                    author_id=str(payload.author_id),
+                    journal_id=journal.id,
+                    portal_id=str(payload.portal_id),
+                    round_number=self.repository.next_round_number(
+                        manuscript_id=manuscript.id, journal_id=journal.id
+                    ),
+                    status="planned",
+                    platform_code=journal.platform_code
+                    or self.repository.get_portal(str(payload.portal_id)).platform_code,
+                    notes=payload.notes,
+                    created_by=self.user.id,
+                )
+            )
+            if manuscript.status == "draft":
+                manuscript.status = "active"
+            self.db.flush()
+            self._audit(
+                action="submission.create",
+                submission=submission,
+                after={
+                    "manuscript_id": submission.manuscript_id,
+                    "author_id": submission.author_id,
+                    "journal_id": submission.journal_id,
+                    "portal_id": submission.portal_id,
+                    "round_number": submission.round_number,
+                    "platform_code": submission.platform_code,
+                    "status": submission.status,
+                },
+            )
+            response = self._response(submission)
+            self.db.commit()
+            return response
+        except IntegrityError as exc:
+            self.db.rollback()
+            if _is_unique_violation(exc):
+                raise AppError(
+                    409, "SUBMISSION_ROUND_ACTIVE", "同一期刊已有有效投稿轮次"
+                ) from None
+            raise
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def list(
+        self,
+        manuscript_id: str,
+        *,
+        page: int,
+        page_size: int,
+        status: str | None,
+    ) -> SubmissionPage:
+        if page < 1 or not 1 <= page_size <= 100:
+            raise _validation("分页参数不合法")
+        if status is not None and status not in SUBMISSION_STATUSES:
+            raise _validation("不支持的投稿状态")
+        manuscript = self.repository.get_manuscript(manuscript_id)
+        if manuscript is None:
+            raise _not_found()
+        self._require_author(manuscript.owner_author_id, Permission.SUBMISSION_READ)
+        records, total = self.repository.list_page(
+            manuscript_id=manuscript_id,
+            page=page,
+            page_size=page_size,
+            status=status,
+        )
+        return SubmissionPage(
+            items=[self._response(record) for record in records],
+            page=page,
+            page_size=page_size,
+            total=total,
+        )
+
+    def get(self, submission_id: str) -> SubmissionResponse:
+        submission = self.repository.get(submission_id)
+        if submission is None:
+            raise _not_found()
+        self._require_author(submission.author_id, Permission.SUBMISSION_READ)
+        return self._response(submission)
+
+    def transition(
+        self, submission_id: str, payload: SubmissionTransition
+    ) -> SubmissionResponse:
+        try:
+            submission = self.repository.get(submission_id, lock=True)
+            if submission is None:
+                raise _not_found()
+            self._require_author(
+                submission.author_id,
+                Permission.SUBMISSION_READ,
+                Permission.SUBMISSION_MANAGE,
+            )
+            if not payload.note or not payload.note.strip():
+                raise _validation("状态流转备注不能为空")
+            if payload.target == "submitted" and payload.submitted_at is None:
+                raise _validation("人工登记已投稿时必须提供实际投稿时间")
+            previous_status = submission.status
+            self.workflow.transition(submission, payload.target)
+            if payload.target == "submitted":
+                submission.submitted_at = _mysql_utc(payload.submitted_at)
+            if payload.external_manuscript_id is not None:
+                submission.external_manuscript_id = payload.external_manuscript_id
+            if payload.external_status is not None:
+                submission.external_status = payload.external_status
+            self.repository.add_history(
+                SubmissionStatusHistory(
+                    submission_id=submission.id,
+                    from_status=previous_status,
+                    to_status=submission.status,
+                    source="manual",
+                    actor_user_id=self.user.id,
+                    note=payload.note,
+                )
+            )
+            self.db.flush()
+            after: dict[str, Any] = {"status": submission.status}
+            if payload.target == "submitted":
+                after["submitted_at"] = submission.submitted_at.isoformat()
+            if payload.external_manuscript_id is not None:
+                after["external_manuscript_id"] = submission.external_manuscript_id
+            if payload.external_status is not None:
+                after["external_status"] = submission.external_status
+            self._audit(
+                action="submission.transition",
+                submission=submission,
+                before={"status": previous_status},
+                after=after,
+            )
+            response = self._response(submission)
+            self.db.commit()
+            return response
+        except Exception:
+            self.db.rollback()
+            raise

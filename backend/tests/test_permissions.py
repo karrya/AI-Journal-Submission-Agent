@@ -31,6 +31,10 @@ def test_exact_v01_permission_codes():
         "account:register",
         "email:verification:read",
         "credential:use",
+        "submission:read",
+        "submission:manage",
+        "submission:prepare",
+        "submission:confirm",
     }
 
 

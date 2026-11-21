@@ -29,6 +29,10 @@ class Permission(str, Enum):
     ACCOUNT_REGISTER = "account:register"
     EMAIL_VERIFICATION_READ = "email:verification:read"
     CREDENTIAL_USE = "credential:use"
+    SUBMISSION_READ = "submission:read"
+    SUBMISSION_MANAGE = "submission:manage"
+    SUBMISSION_PREPARE = "submission:prepare"
+    SUBMISSION_CONFIRM = "submission:confirm"
 
 
 _READ_PERMISSIONS = frozenset(

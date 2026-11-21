@@ -2108,6 +2108,184 @@
         }
       }
     },
+    "/api/v1/manuscripts/{manuscript_id}/submissions": {
+      "get": {
+        "tags": [
+          "manuscripts"
+        ],
+        "summary": "获取稿件投稿轮次列表",
+        "operationId": "list_submissions_api_v1_manuscripts__manuscript_id__submissions_get",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "页码"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "每页数量"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "planned",
+                    "preparing",
+                    "awaiting_confirmation",
+                    "submitted",
+                    "under_review",
+                    "revision_requested",
+                    "submission_unknown",
+                    "accepted",
+                    "rejected",
+                    "withdrawn",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "状态"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SubmissionResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "manuscripts"
+        ],
+        "summary": "创建稿件投稿计划",
+        "operationId": "create_submission_api_v1_manuscripts__manuscript_id__submissions_post",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/authors": {
       "get": {
         "tags": [
@@ -2427,6 +2605,177 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ManuscriptVersionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}": {
+      "get": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "获取投稿详情",
+        "operationId": "get_submission_api_v1_submissions__submission_id__get",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/transitions": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "执行人工投稿状态流转",
+        "operationId": "transition_submission_api_v1_submissions__submission_id__transitions_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionTransition"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/history": {
+      "get": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "获取投稿状态历史",
+        "operationId": "list_submission_history_api_v1_submissions__submission_id__history_get",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionHistoryListResponse"
                 }
               }
             }
@@ -11500,6 +11849,42 @@
         ],
         "title": "注册任务分页响应"
       },
+      "Page_SubmissionResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "页码"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "每页数量"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "总记录数"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "投稿分页响应"
+      },
       "PublisherCandidate": {
         "properties": {
           "id": {
@@ -12244,6 +12629,167 @@
         ],
         "title": "注册任务响应"
       },
+      "SubmissionCreate": {
+        "properties": {
+          "author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "作者 ID"
+          },
+          "journal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "期刊 ID"
+          },
+          "portal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "投稿入口 ID"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "备注"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "author_id",
+          "journal_id",
+          "portal_id"
+        ],
+        "title": "投稿创建请求"
+      },
+      "SubmissionHistoryListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SubmissionHistoryResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "投稿状态历史列表响应"
+      },
+      "SubmissionHistoryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "投稿 ID"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "planned",
+                  "preparing",
+                  "awaiting_confirmation",
+                  "submitted",
+                  "under_review",
+                  "revision_requested",
+                  "submission_unknown",
+                  "accepted",
+                  "rejected",
+                  "withdrawn",
+                  "cancelled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "原投稿状态"
+          },
+          "to_status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "preparing",
+              "awaiting_confirmation",
+              "submitted",
+              "under_review",
+              "revision_requested",
+              "submission_unknown",
+              "accepted",
+              "rejected",
+              "withdrawn",
+              "cancelled"
+            ],
+            "title": "新投稿状态"
+          },
+          "source": {
+            "type": "string",
+            "title": "历史来源"
+          },
+          "task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "任务 ID"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "操作用户 ID"
+          },
+          "note": {
+            "type": "string",
+            "title": "流转备注"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "submission_id",
+          "from_status",
+          "to_status",
+          "source",
+          "task_id",
+          "actor_user_id",
+          "note",
+          "created_at"
+        ],
+        "title": "投稿状态历史响应"
+      },
       "SubmissionPortalListResponse": {
         "properties": {
           "items": {
@@ -12408,6 +12954,239 @@
           "evidence_summary"
         ],
         "title": "投稿入口响应"
+      },
+      "SubmissionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "manuscript_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件 ID"
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "作者 ID"
+          },
+          "journal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "期刊 ID"
+          },
+          "journal_name": {
+            "type": "string",
+            "title": "期刊名称"
+          },
+          "publisher_name": {
+            "type": "string",
+            "title": "出版社名称"
+          },
+          "portal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "投稿入口 ID"
+          },
+          "round_number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "投稿轮次"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "preparing",
+              "awaiting_confirmation",
+              "submitted",
+              "under_review",
+              "revision_requested",
+              "submission_unknown",
+              "accepted",
+              "rejected",
+              "withdrawn",
+              "cancelled"
+            ],
+            "title": "状态"
+          },
+          "platform_code": {
+            "type": "string",
+            "title": "平台代码"
+          },
+          "external_manuscript_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "外部稿件编号"
+          },
+          "external_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "外部状态"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "备注"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "实际投稿时间"
+          },
+          "last_checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "最近核查时间"
+          },
+          "allowed_transitions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "可执行的投稿状态流转"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "更新时间"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "创建用户 ID"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "manuscript_id",
+          "author_id",
+          "journal_id",
+          "journal_name",
+          "publisher_name",
+          "portal_id",
+          "round_number",
+          "status",
+          "platform_code",
+          "external_manuscript_id",
+          "external_status",
+          "notes",
+          "submitted_at",
+          "last_checked_at",
+          "allowed_transitions",
+          "created_at",
+          "updated_at",
+          "created_by"
+        ],
+        "title": "投稿响应"
+      },
+      "SubmissionTransition": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "目标投稿状态"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "title": "流转备注"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "实际投稿时间"
+          },
+          "external_manuscript_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "外部稿件编号"
+          },
+          "external_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "外部状态"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target",
+          "note"
+        ],
+        "title": "投稿状态流转请求"
       },
       "TaskResponse": {
         "properties": {
@@ -12745,6 +13524,10 @@
     {
       "name": "manuscripts",
       "description": "稿件元数据、署名作者和版本管理。"
+    },
+    {
+      "name": "submissions",
+      "description": "稿件投稿轮次、人工状态流转和历史管理。"
     },
     {
       "name": "files",

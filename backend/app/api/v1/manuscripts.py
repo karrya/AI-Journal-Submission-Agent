@@ -17,7 +17,14 @@ from app.schemas.manuscripts import (
     ManuscriptVersionPage,
     ManuscriptVersionResponse,
 )
+from app.schemas.submissions import (
+    SubmissionCreate,
+    SubmissionPage,
+    SubmissionResponse,
+    SubmissionStatus,
+)
 from app.services.manuscripts import ManuscriptService
+from app.services.submissions import SubmissionService
 
 router = APIRouter(prefix="/api/v1", tags=["manuscripts"])
 Order = Literal["asc", "desc"]
@@ -102,6 +109,43 @@ def delete_manuscript(
 ) -> Response:
     _service(request, db, principal).delete(str(manuscript_id))
     return Response(status_code=204)
+
+
+@router.get(
+    "/manuscripts/{manuscript_id}/submissions",
+    response_model=SubmissionPage,
+    response_model_exclude_none=True,
+)
+def list_submissions(
+    request: Request,
+    manuscript_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status: SubmissionStatus | None = None,
+) -> SubmissionPage:
+    return SubmissionService(db, principal.user, request.state.request_id).list(
+        str(manuscript_id), page=page, page_size=page_size, status=status
+    )
+
+
+@router.post(
+    "/manuscripts/{manuscript_id}/submissions",
+    response_model=SubmissionResponse,
+    response_model_exclude_none=True,
+    status_code=201,
+)
+def create_submission(
+    request: Request,
+    manuscript_id: UUID,
+    payload: SubmissionCreate,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionResponse:
+    return SubmissionService(
+        db, principal.user, request.state.request_id
+    ).create_for_manuscript(str(manuscript_id), payload)
 
 
 @router.get(

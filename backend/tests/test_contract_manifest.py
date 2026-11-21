@@ -1,3 +1,4 @@
+import importlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -16,6 +17,7 @@ from app.schemas import (
     journals,
     manuscripts,
     registration,
+    submissions,
     users,
 )
 from app.schemas.authors import (
@@ -102,6 +104,15 @@ EXPECTED_ROUTES = {
     ("GET", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     ("PATCH", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     ("DELETE", "/manuscripts/{manuscript_id}", "None"),
+    ("GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"),
+    ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
+    ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    ("POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"),
+    (
+        "GET",
+        "/submissions/{submission_id}/history",
+        "SubmissionHistoryListResponse",
+    ),
     ("GET", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("PUT", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("GET", "/manuscripts/{manuscript_id}/versions", "ManuscriptVersionPage"),
@@ -195,6 +206,38 @@ def test_concrete_manifest_responses_match_openapi_success_schemas():
         }, f"{contract.method} {contract.path}"
 
 
+def test_submission_openapi_contract_uses_dedicated_schemas_and_localized_metadata():
+    document = app.openapi()
+    expected = {
+        "/api/v1/manuscripts/{manuscript_id}/submissions": {
+            "get": ("获取稿件投稿轮次列表", "Page_SubmissionResponse_"),
+            "post": ("创建稿件投稿计划", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}": {
+            "get": ("获取投稿详情", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/transitions": {
+            "post": ("执行人工投稿状态流转", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/history": {
+            "get": ("获取投稿状态历史", "SubmissionHistoryListResponse"),
+        },
+    }
+    for path, methods in expected.items():
+        for method, (summary, response_name) in methods.items():
+            operation = document["paths"][path][method]
+            assert operation["summary"] == summary
+            success_status = "201" if method == "post" and "manuscripts" in path else "200"
+            assert operation["responses"][success_status]["content"][
+                "application/json"
+            ]["schema"] == {"$ref": f"#/components/schemas/{response_name}"}
+
+    schemas = document["components"]["schemas"]
+    assert schemas["SubmissionTransition"]["properties"]["target"]["title"] == "目标投稿状态"
+    assert schemas["SubmissionResponse"]["properties"]["round_number"]["title"] == "投稿轮次"
+    assert schemas["SubmissionHistoryResponse"]["properties"]["source"]["title"] == "历史来源"
+
+
 def test_manifest_response_names_resolve_to_schema_exports():
     modules = (
         audit,
@@ -206,7 +249,9 @@ def test_manifest_response_names_resolve_to_schema_exports():
         journals,
         manuscripts,
         registration,
+        submissions,
         users,
+        importlib.import_module("app.api.v1.submissions"),
     )
     exported_names = {
         name

@@ -21,6 +21,7 @@ from app.api.v1 import (
     manuscripts,
     readiness,
     registration,
+    submissions,
     users,
 )
 from app.api.v1.deps import first_password_gate, get_request_id
@@ -93,6 +94,11 @@ _OPENAPI_SUMMARIES = {
     "get_manuscript": "获取稿件详情",
     "update_manuscript": "更新稿件",
     "delete_manuscript": "删除稿件",
+    "list_submissions": "获取稿件投稿轮次列表",
+    "create_submission": "创建稿件投稿计划",
+    "get_submission": "获取投稿详情",
+    "transition_submission": "执行人工投稿状态流转",
+    "list_submission_history": "获取投稿状态历史",
     "list_manuscript_authors": "获取稿件署名作者",
     "replace_manuscript_authors": "替换稿件署名作者",
     "list_manuscript_versions": "获取稿件版本列表",
@@ -128,6 +134,7 @@ _OPENAPI_TAGS = (
     {"name": "identification", "description": "出版社与期刊身份候选识别和人工确认。"},
     {"name": "authors", "description": "作者资料、邮箱和机构关联管理。"},
     {"name": "manuscripts", "description": "稿件元数据、署名作者和版本管理。"},
+    {"name": "submissions", "description": "稿件投稿轮次、人工状态流转和历史管理。"},
     {"name": "files", "description": "稿件文件上传、下载和完整性管理。"},
     {"name": "authorizations", "description": "作者数据访问授权管理。"},
     {"name": "journals", "description": "出版商、期刊平台和期刊资料管理。"},
@@ -248,6 +255,18 @@ _OPENAPI_FIELD_TITLES = {
     "conflict_reason": "冲突原因",
     "task_type": "任务类型",
     "task_id": "任务 ID",
+    "allowed_transitions": "可执行的投稿状态流转",
+    "round_number": "投稿轮次",
+    "external_manuscript_id": "外部稿件编号",
+    "external_status": "外部状态",
+    "last_checked_at": "最近核查时间",
+    "submitted_at": "实际投稿时间",
+    "submission_id": "投稿 ID",
+    "target": "目标投稿状态",
+    "note": "流转备注",
+    "from_status": "原投稿状态",
+    "to_status": "新投稿状态",
+    "source": "历史来源",
     "progress": "进度",
     "expected_updated_at": "预期更新时间",
     "confirmation_note": "确认说明",
@@ -406,6 +425,12 @@ _OPENAPI_COMPONENT_TITLES = {
     "EvidenceSummary": "来源证据摘要",
     "SubmissionPortalResponse": "投稿入口响应",
     "SubmissionPortalListResponse": "投稿入口列表响应",
+    "SubmissionCreate": "投稿创建请求",
+    "SubmissionTransition": "投稿状态流转请求",
+    "SubmissionResponse": "投稿响应",
+    "Page_SubmissionResponse_": "投稿分页响应",
+    "SubmissionHistoryResponse": "投稿状态历史响应",
+    "SubmissionHistoryListResponse": "投稿状态历史列表响应",
     "TaskResponse": "识别任务响应",
     "ManuscriptAuthorInput": "稿件署名作者输入",
     "ManuscriptAuthorResponse": "稿件署名作者响应",
@@ -528,6 +553,7 @@ app.include_router(readiness.router)
 app.include_router(auth.router)
 app.include_router(authors.router)
 app.include_router(manuscripts.router)
+app.include_router(submissions.router)
 app.include_router(files.router)
 app.include_router(authorizations.router)
 app.include_router(journals.router)

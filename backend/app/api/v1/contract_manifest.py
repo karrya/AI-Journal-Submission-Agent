@@ -96,6 +96,21 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("GET", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     RouteContract("PATCH", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     RouteContract("DELETE", "/manuscripts/{manuscript_id}", "None"),
+    RouteContract(
+        "GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"
+    ),
+    RouteContract(
+        "POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"
+    ),
+    RouteContract("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"
+    ),
+    RouteContract(
+        "GET",
+        "/submissions/{submission_id}/history",
+        "SubmissionHistoryListResponse",
+    ),
     RouteContract("GET", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     RouteContract("PUT", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     RouteContract("GET", "/manuscripts/{manuscript_id}/versions", "ManuscriptVersionPage"),

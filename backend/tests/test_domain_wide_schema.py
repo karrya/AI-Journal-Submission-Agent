@@ -33,6 +33,7 @@ EXPECTED_TABLES = {
     "registration_confirmations",
     "submissions",
     "submission_status_history",
+    "journal_accounts",
 }
 
 

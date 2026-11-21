@@ -21,6 +21,7 @@ from app.api.v1 import (
     manuscripts,
     readiness,
     registration,
+    submission_accounts,
     submissions,
     users,
 )
@@ -99,6 +100,11 @@ _OPENAPI_SUMMARIES = {
     "get_submission": "获取投稿详情",
     "transition_submission": "执行人工投稿状态流转",
     "list_submission_history": "获取投稿状态历史",
+    "list_journal_accounts": "获取作者期刊账号列表",
+    "create_journal_account": "创建期刊账号并安全保存凭据",
+    "get_journal_account": "获取期刊账号脱敏详情",
+    "update_journal_account": "更新期刊账号状态或凭据",
+    "revoke_journal_account_session": "撤销期刊账号加密会话",
     "list_manuscript_authors": "获取稿件署名作者",
     "replace_manuscript_authors": "替换稿件署名作者",
     "list_manuscript_versions": "获取稿件版本列表",
@@ -228,6 +234,10 @@ _OPENAPI_FIELD_TITLES = {
     "label": "标签",
     "language": "语言",
     "last_login_at": "最近登录时间",
+    "last_verified_at": "最近验证时间",
+    "login_name": "脱敏登录名",
+    "has_session": "是否存在加密会话",
+    "account_id": "期刊账号 ID",
     "link_id": "关联 ID",
     "loc": "位置",
     "log_id": "日志 ID",
@@ -431,6 +441,10 @@ _OPENAPI_COMPONENT_TITLES = {
     "Page_SubmissionResponse_": "投稿分页响应",
     "SubmissionHistoryResponse": "投稿状态历史响应",
     "SubmissionHistoryListResponse": "投稿状态历史列表响应",
+    "JournalAccountCreate": "期刊账号创建请求",
+    "JournalAccountUpdate": "期刊账号更新请求",
+    "JournalAccountResponse": "期刊账号脱敏响应",
+    "Page_JournalAccountResponse_": "期刊账号分页响应",
     "TaskResponse": "识别任务响应",
     "ManuscriptAuthorInput": "稿件署名作者输入",
     "ManuscriptAuthorResponse": "稿件署名作者响应",
@@ -554,6 +568,7 @@ app.include_router(auth.router)
 app.include_router(authors.router)
 app.include_router(manuscripts.router)
 app.include_router(submissions.router)
+app.include_router(submission_accounts.router)
 app.include_router(files.router)
 app.include_router(authorizations.router)
 app.include_router(journals.router)

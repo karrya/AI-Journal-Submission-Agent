@@ -61,6 +61,7 @@ def clear_test_data(connection: Connection) -> None:
     if "users" in table_names:
         connection.execute(text("UPDATE users SET created_by = NULL"))
     for table in (
+        "journal_accounts",
         "submission_status_history",
         "submissions",
         "registration_confirmations",
@@ -89,6 +90,33 @@ def clear_test_data(connection: Connection) -> None:
     ):
         if table in table_names:
             connection.execute(text(f"DELETE FROM `{table}`"))
+
+
+class FakeKeyring:
+    """In-memory Keychain double; tests must never touch the user's Keychain."""
+
+    def __init__(self):
+        self.secrets = {}
+
+    def set_password(self, service, reference, secret):
+        self.secrets[(service, reference)] = secret
+
+    def get_password(self, service, reference):
+        return self.secrets.get((service, reference))
+
+    def delete_password(self, service, reference):
+        self.secrets.pop((service, reference), None)
+
+
+@pytest.fixture
+def fake_keyring():
+    return FakeKeyring()
+
+
+@pytest.fixture(autouse=True)
+def isolate_account_keychain(fake_keyring, monkeypatch):
+    """Route all account tests and API requests through the in-memory fake."""
+    monkeypatch.setattr("app.services.credentials.keyring", fake_keyring)
 
 
 @pytest.fixture(scope="session")

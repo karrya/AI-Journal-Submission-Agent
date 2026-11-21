@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
     "registration_confirmations",
     "submissions",
     "submission_status_history",
+    "journal_accounts",
 }
 
 NEW_MODELS = {
@@ -62,6 +63,7 @@ NEW_MODELS = {
     "RegistrationConfirmation",
     "Submission",
     "SubmissionStatusHistory",
+    "JournalAccount",
 }
 
 EXPECTED_NEW_COLUMNS = {
@@ -271,6 +273,11 @@ EXPECTED_NEW_COLUMNS = {
     "submission_status_history": {
         "id", "submission_id", "from_status", "to_status", "source", "task_id",
         "actor_user_id", "note", "created_at",
+    },
+    "journal_accounts": {
+        "id", "author_id", "portal_id", "login_name", "normalized_login_name",
+        "credential_ref", "session_ref", "status", "last_login_at",
+        "last_verified_at", "created_at", "updated_at", "created_by",
     },
     "operation_logs": {
         "id",
@@ -633,7 +640,7 @@ def test_mig_01_empty_upgrade_head_is_cleanly_repeatable(db_engine):
             name: inspect(db_engine).get_table_options(name) for name in EXPECTED_TABLES
         } == first_options
         with db_engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
             assert connection.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
     finally:
         command.upgrade(config, "head")
@@ -747,7 +754,7 @@ def test_invalid_legacy_issn_aborts_before_any_ddl(db_engine, db_session):
     db_session.commit()
     command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
     if previous_url is None:
         os.environ.pop("ALEMBIC_DATABASE_URL", None)
     else:

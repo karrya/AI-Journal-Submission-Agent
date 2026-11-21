@@ -30,6 +30,20 @@ export const MANUSCRIPT_STATUS_LABELS: Readonly<Record<string, string>> = {
   archived: '已归档',
 }
 
+export const SUBMISSION_STATUS_LABELS: Readonly<Record<string, string>> = {
+  planned: '候选',
+  preparing: '准备中',
+  awaiting_confirmation: '待确认',
+  submitted: '已投稿',
+  under_review: '审稿中',
+  revision_requested: '待修改',
+  submission_unknown: '结果待核查',
+  accepted: '已录用',
+  rejected: '已拒稿',
+  withdrawn: '已撤稿',
+  cancelled: '已取消',
+}
+
 export const MANUSCRIPT_LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   en: '英语',
   zh: '中文',

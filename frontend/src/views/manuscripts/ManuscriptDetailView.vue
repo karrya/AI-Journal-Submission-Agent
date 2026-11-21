@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router'
 import { listAuthors, type AuthorResponse } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
 import { downloadFile, listFiles, type ManuscriptFile } from '../../api/files'
+import type { JournalOption } from '../../api/identification'
+import { listJournals } from '../../api/journals'
 import {
   createManuscriptVersion,
   getManuscript,
@@ -16,8 +18,19 @@ import {
   type ManuscriptVersion,
 } from '../../api/manuscripts'
 import { fetchAllPages } from '../../api/pagination'
+import {
+  createSubmission,
+  listSubmissions,
+  transitionSubmission,
+  type Submission,
+  type SubmissionCreate,
+  type SubmissionTransition,
+} from '../../api/submissions'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
+import SubmissionCreateForm from '../../components/SubmissionCreateForm.vue'
+import SubmissionList from '../../components/SubmissionList.vue'
+import SubmissionStatusForm from '../../components/SubmissionStatusForm.vue'
 import AppModal from '../../components/AppModal.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
 import { useAuthStore } from '../../stores/auth'
@@ -38,6 +51,7 @@ const canManage = computed(() => auth.user?.roles.some(
 ) ?? false)
 
 const manuscript = ref<Manuscript | null>(null)
+const canManageSubmissions = computed(() => canManage.value && manuscript.value?.status !== 'archived')
 const versions = ref<ManuscriptVersion[]>([])
 const currentVersion = ref<ManuscriptVersion | null>(null)
 const currentFiles = ref<ManuscriptFile[]>([])
@@ -64,6 +78,14 @@ const uploadDirty = ref(false)
 const uploadBusy = ref(false)
 const downloadingId = ref<string | null>(null)
 const fileError = ref('')
+const submissions = ref<Submission[]>([])
+const journalOptions = ref<JournalOption[]>([])
+const submissionBusy = ref(false)
+const submissionError = ref('')
+const showSubmissionCreate = ref(false)
+const showSubmissionStatus = ref(false)
+const selectedSubmission = ref<Submission | null>(null)
+const submissionFormKey = ref(0)
 let loadSequence = 0
 
 const metadata = reactive({
@@ -142,10 +164,17 @@ function clearWorkspace(): void {
   authorshipError.value = ''
   versionError.value = ''
   fileError.value = ''
+  submissions.value = []
+  journalOptions.value = []
+  submissionError.value = ''
+  submissionBusy.value = false
+  selectedSubmission.value = null
   showMetadata.value = false
   showAuthorship.value = false
   showVersion.value = false
   showUpload.value = false
+  showSubmissionCreate.value = false
+  showSubmissionStatus.value = false
 }
 
 async function loadWorkspace(): Promise<void> {
@@ -155,22 +184,38 @@ async function loadWorkspace(): Promise<void> {
   errorMessage.value = ''
   metadataBusy.value = false
   authorshipBusy.value = false
+  submissionBusy.value = false
   try {
     const result = await getManuscript(manuscriptId)
     if (!isCurrent(sequence)) return
     manuscript.value = result
     syncMetadata(result)
-    const [versionPage, authors] = await Promise.all([
+    const [versionPage, authors, submissionPage, journalPage] = await Promise.all([
       fetchAllPages((page, pageSize) => listManuscriptVersions(
         manuscriptId, { page, page_size: pageSize },
       )),
       fetchAllPages((page, pageSize) => listAuthors({
         page, page_size: pageSize, sort: 'display_name', order: 'asc',
       })),
+      fetchAllPages((page, pageSize) => listSubmissions(
+        manuscriptId, { page, page_size: pageSize },
+      )),
+      fetchAllPages((page, pageSize) => listJournals({
+        page, page_size: pageSize, sort: 'name', order: 'asc',
+      })),
     ])
     if (!isCurrent(sequence)) return
     versions.value = versionPage.items
     authorOptions.value = authors.items
+    submissions.value = submissionPage.items
+    journalOptions.value = journalPage.items.map((journal) => ({
+      id: journal.id,
+      publisher_id: journal.publisher_id,
+      name: journal.name,
+      issn: journal.issn ?? null,
+      eissn: journal.eissn ?? null,
+      website_url: journal.website_url ?? null,
+    }))
     await loadCurrentVersion(sequence, manuscriptId, result.current_version_id)
   } catch (error) {
     if (!isCurrent(sequence)) return
@@ -358,12 +403,76 @@ async function download(file: ManuscriptFile): Promise<void> {
   }
 }
 
+function openSubmissionCreate(): void {
+  if (!canManageSubmissions.value || submissionBusy.value) return
+  submissionError.value = ''
+  submissionFormKey.value += 1
+  showSubmissionCreate.value = true
+}
+
+function openSubmissionStatus(submission: Submission): void {
+  if (!canManageSubmissions.value || submissionBusy.value) return
+  if (submission.manuscript_id !== props.manuscriptId) return
+  submissionError.value = ''
+  selectedSubmission.value = submission
+  submissionFormKey.value += 1
+  showSubmissionStatus.value = true
+}
+
+async function saveSubmission(payload: SubmissionCreate): Promise<void> {
+  const current = manuscript.value
+  if (submissionBusy.value || !current || current.id !== props.manuscriptId || !canManageSubmissions.value) return
+  const manuscriptId = current.id
+  const sequence = loadSequence
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    await createSubmission(manuscriptId, payload)
+    if (!isCurrent(sequence)) return
+    showSubmissionCreate.value = false
+    showSaveSuccess()
+    submissionBusy.value = false
+    await loadWorkspace()
+  } catch (error) {
+    if (isCurrent(sequence)) submissionError.value = safeError(error, '无法创建投稿计划。')
+  } finally {
+    if (isCurrent(sequence)) submissionBusy.value = false
+  }
+}
+
+async function saveSubmissionTransition(payload: SubmissionTransition): Promise<void> {
+  const current = manuscript.value
+  const submission = selectedSubmission.value
+  if (submissionBusy.value || !current || current.id !== props.manuscriptId || !canManageSubmissions.value || !submission) return
+  if (submission.manuscript_id !== current.id || !submission.allowed_transitions.includes(payload.target)) return
+  const sequence = loadSequence
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    await transitionSubmission(submission.id, payload)
+    if (!isCurrent(sequence)) return
+    showSubmissionStatus.value = false
+    selectedSubmission.value = null
+    showSaveSuccess()
+    submissionBusy.value = false
+    await loadWorkspace()
+  } catch (error) {
+    if (isCurrent(sequence)) submissionError.value = safeError(error, '无法更新投稿状态。')
+  } finally {
+    if (isCurrent(sequence)) submissionBusy.value = false
+  }
+}
+
 watch(canManage, (allowed) => {
   if (allowed) return
   showMetadata.value = false
   showAuthorship.value = false
   showVersion.value = false
   showUpload.value = false
+  showSubmissionCreate.value = false
+  showSubmissionStatus.value = false
+  selectedSubmission.value = null
+  submissionBusy.value = false
   uploadBusy.value = false
   uploadDirty.value = false
 })
@@ -535,6 +644,48 @@ watch(() => props.manuscriptId, () => {
           </tr></tbody>
         </table>
       </section>
+
+      <SubmissionList
+        :items="submissions"
+        :busy="submissionBusy"
+        :can-manage="canManageSubmissions"
+        @create="openSubmissionCreate"
+        @status="openSubmissionStatus"
+      />
+      <AppModal
+        v-model="showSubmissionCreate"
+        title="添加目标期刊"
+        description="选择期刊和投稿入口，创建独立的人工投稿轮次。"
+        width="720px"
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionCreateForm
+          :key="submissionFormKey"
+          :author-id="manuscript.owner_author_id"
+          :journals="journalOptions"
+          :submitting="submissionBusy"
+          @submit="saveSubmission"
+          @cancel="showSubmissionCreate = false"
+        />
+      </AppModal>
+      <AppModal
+        v-model="showSubmissionStatus"
+        title="更新投稿状态"
+        description="人工登记实际投稿时间、外部编号和后续审稿状态。"
+        width="720px"
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionStatusForm
+          v-if="selectedSubmission"
+          :key="submissionFormKey"
+          :submission="selectedSubmission"
+          :submitting="submissionBusy"
+          @submit="saveSubmissionTransition"
+          @cancel="showSubmissionStatus = false"
+        />
+      </AppModal>
     </template>
   </section>
 </template>

@@ -114,7 +114,16 @@ os.chdir(root / "backend")
 command.upgrade(Config(str(root / "backend" / "alembic.ini")), "head")
 
 from app.core.database import SessionLocal
-from app.models import Author, AuthorAuthorization, Role, User, UserRole
+from app.models import (
+    Author,
+    AuthorAuthorization,
+    Journal,
+    JournalSubmissionPortal,
+    Publisher,
+    Role,
+    User,
+    UserRole,
+)
 from app.security.passwords import hash_password
 
 session = SessionLocal()
@@ -123,6 +132,8 @@ try:
     if "manuscripts" in table_names:
         session.execute(text("UPDATE manuscripts SET current_version_id = NULL"))
     for table in (
+        "submission_status_history",
+        "submissions",
         "journal_discovery_logs",
         "journal_source_snapshots",
         "journal_submission_portals",
@@ -182,6 +193,78 @@ try:
         session.add(UserRole(user_id=user.id, role_id=roles[role_code].id))
         users[username] = user
 
+    now = datetime.now(UTC).replace(tzinfo=None)
+    publishers = [
+        Publisher(
+            id="00000000-0000-4000-8000-000000000101",
+            name="Contract Publisher A",
+            normalized_name="contract publisher a",
+        ),
+        Publisher(
+            id="00000000-0000-4000-8000-000000000102",
+            name="Contract Publisher B",
+            normalized_name="contract publisher b",
+        ),
+    ]
+    session.add_all(publishers)
+    session.flush()
+    journals = [
+        Journal(
+            id="00000000-0000-4000-8000-000000000103",
+            publisher_id=publishers[0].id,
+            name="Contract Journal A",
+            platform_code="EDITORIAL_MANAGER",
+            identity_status="VERIFIED",
+            verified_at=now,
+        ),
+        Journal(
+            id="00000000-0000-4000-8000-000000000104",
+            publisher_id=publishers[1].id,
+            name="Contract Journal B",
+            platform_code="MANUAL_PLATFORM",
+            identity_status="VERIFIED",
+            verified_at=now,
+        ),
+    ]
+    session.add_all(journals)
+    session.flush()
+    session.add_all([
+        JournalSubmissionPortal(
+            id="00000000-0000-4000-8000-000000000105",
+            journal_id=journals[0].id,
+            original_url="https://contract-a.example/submit",
+            final_url="https://contract-a.example/submit",
+            redirect_chain=[],
+            verification_status="VERIFIED",
+            access_status="ACCESSIBLE",
+            platform_code="EDITORIAL_MANAGER",
+            confidence=1.0,
+            evidence_summary=[],
+            normalized_host="contract-a.example",
+            adapter_support_status="SUPPORTED",
+            adapter_allowed_domains=["contract-a.example"],
+            adapter_last_verified_at=now,
+            support_status="SUPPORTED",
+        ),
+        JournalSubmissionPortal(
+            id="00000000-0000-4000-8000-000000000106",
+            journal_id=journals[1].id,
+            original_url="https://contract-b.example/submit",
+            final_url="https://contract-b.example/submit",
+            redirect_chain=[],
+            verification_status="VERIFIED",
+            access_status="ACCESSIBLE",
+            platform_code="MANUAL_PLATFORM",
+            confidence=1.0,
+            evidence_summary=[],
+            normalized_host="contract-b.example",
+            adapter_support_status="UNSUPPORTED",
+            adapter_allowed_domains=[],
+            adapter_last_verified_at=now,
+            support_status="UNSUPPORTED",
+        ),
+    ])
+
     expired_author = Author(
         id="00000000-0000-4000-8000-000000000005",
         display_name="Expired Grant Author",
@@ -189,7 +272,6 @@ try:
     )
     session.add(expired_author)
     session.flush()
-    now = datetime.now(UTC).replace(tzinfo=None)
     session.add(AuthorAuthorization(
         user_id=users["expired-operator"].id,
         author_id=expired_author.id,

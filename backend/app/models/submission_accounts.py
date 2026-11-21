@@ -40,6 +40,9 @@ class JournalAccount(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     login_name: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
     normalized_login_name: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
     credential_ref: Mapped[str] = mapped_column(VARCHAR(64), nullable=False)
+    retired_credential_ref: Mapped[str | None] = mapped_column(
+        VARCHAR(64), nullable=True
+    )
     session_ref: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     status: Mapped[str] = mapped_column(
         VARCHAR(32), default="pending_verification", nullable=False

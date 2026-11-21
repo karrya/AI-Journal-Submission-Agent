@@ -1,6 +1,7 @@
 import json
 import stat
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -19,6 +20,7 @@ from app.services.credentials import (
     MacOSKeychainCredentialStore,
     SessionCipher,
 )
+from app.services.audit import AuditService
 from app.services.submission_accounts import JournalAccountService
 
 PASSWORD = "correct horse battery staple"
@@ -60,9 +62,52 @@ def create_account(db_session, operator, submission_records, fake_keyring):
     )
 
 
+def fail_next_delete(fake_keyring, monkeypatch):
+    original = fake_keyring.delete_password
+    failed = False
+
+    def fail_once(service, reference):
+        nonlocal failed
+        if not failed:
+            failed = True
+            raise RuntimeError("injected Keychain delete failure")
+        original(service, reference)
+
+    monkeypatch.setattr(fake_keyring, "delete_password", fail_once)
+
+
+def reconciled_store(fake_keyring, test_storage_root):
+    store = MacOSKeychainCredentialStore(
+        keyring=fake_keyring, service="asa-test", storage_root=test_storage_root
+    )
+    store.reconcile()
+    return store
+
+
+def attach_session(
+    db_session, operator, submission_records, fake_keyring, test_storage_root
+):
+    response = create_account(db_session, operator, submission_records, fake_keyring)
+    sessions = EncryptedSessionStore(
+        account_store(fake_keyring), storage_root=test_storage_root
+    )
+    session_ref = sessions.save(str(response.id), {"cookies": []})
+    account = db_session.get(JournalAccount, str(response.id))
+    account.session_ref = session_ref
+    db_session.commit()
+    path = test_storage_root / "accounts" / str(response.id) / "session.enc"
+    return account, session_ref, path
+
+
 def test_account_response_never_contains_secret_fields():
     fields = JournalAccountResponse.model_fields
-    assert not {"password", "credential_ref", "session_ref", "cookies"} & set(fields)
+    assert not {
+        "password",
+        "credential_ref",
+        "retired_credential_ref",
+        "session_ref",
+        "cookies",
+    } & set(fields)
 
 
 def test_keychain_store_uses_opaque_reference(fake_keyring):
@@ -263,9 +308,13 @@ def test_account_api_redacts_secrets_and_enforces_author_scope(
     assert created.status_code == 201, created.text
     assert created.json()["login_name"] == "A***@example.test"
     assert PASSWORD not in created.text
-    assert {"password", "credential_ref", "session_ref", "cookies"}.isdisjoint(
-        created.json()
-    )
+    assert {
+        "password",
+        "credential_ref",
+        "retired_credential_ref",
+        "session_ref",
+        "cookies",
+    }.isdisjoint(created.json())
     account_id = created.json()["id"]
 
     listed = client.get(
@@ -306,3 +355,208 @@ def test_account_create_requires_csrf_before_writing_keychain(
     )
     assert response.status_code == 403
     assert fake_keyring.secrets == {}
+
+
+def test_duplicate_cleanup_failure_preserves_conflict_and_reconciles_secret(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    created = create_account(db_session, operator, submission_records, fake_keyring)
+    original_ref = db_session.get(JournalAccount, str(created.id)).credential_ref
+    fail_next_delete(fake_keyring, monkeypatch)
+
+    with pytest.raises(AppError) as caught:
+        create_account(db_session, operator, submission_records, fake_keyring)
+    assert caught.value.status_code == 409
+    assert caught.value.code == "JOURNAL_ACCOUNT_CONFLICT"
+    assert len(fake_keyring.secrets) == 2
+
+    reconciled_store(fake_keyring, test_storage_root)
+    assert set(fake_keyring.secrets.values()) == {PASSWORD}
+    assert [key[1] for key in fake_keyring.secrets] == [original_ref]
+
+
+def test_rotation_delete_failure_returns_committed_result_and_reconciles_old_secret(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    created = create_account(db_session, operator, submission_records, fake_keyring)
+    account = db_session.get(JournalAccount, str(created.id))
+    old_ref = account.credential_ref
+    fail_next_delete(fake_keyring, monkeypatch)
+
+    response = account_service(db_session, operator, fake_keyring).update(
+        str(created.id), JournalAccountUpdate(password="replacement-password")
+    )
+    assert str(response.id) == str(created.id)
+    assert account.credential_ref != old_ref
+    assert old_ref in [key[1] for key in fake_keyring.secrets]
+
+    reconciled_store(fake_keyring, test_storage_root)
+    assert old_ref not in [key[1] for key in fake_keyring.secrets]
+    assert account_store(fake_keyring).get(account.credential_ref) == (
+        "replacement-password"
+    )
+
+
+def test_session_save_cleanup_failure_preserves_error_and_reconciles_key(
+    fake_keyring, test_storage_root, monkeypatch
+):
+    fail_next_delete(fake_keyring, monkeypatch)
+    sessions = EncryptedSessionStore(account_store(fake_keyring), test_storage_root)
+    with pytest.raises(TypeError):
+        sessions.save(str(uuid4()), {"not_json": object()})
+    assert len(fake_keyring.secrets) == 1
+
+    reconciled_store(fake_keyring, test_storage_root)
+    assert fake_keyring.secrets == {}
+
+
+def test_revoke_keychain_delete_failure_is_durable_and_retryable(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    account, session_ref, path = attach_session(
+        db_session, operator, submission_records, fake_keyring, test_storage_root
+    )
+    fail_next_delete(fake_keyring, monkeypatch)
+
+    response = account_service(db_session, operator, fake_keyring).revoke_session(
+        account.id
+    )
+    assert response.has_session is False
+    assert account.session_ref is None
+    assert not path.exists()
+    assert account_store(fake_keyring).get(session_ref) is not None
+
+    reconciled_store(fake_keyring, test_storage_root)
+    assert account_store(fake_keyring).get(session_ref) is None
+
+
+def test_ciphertext_delete_failure_keeps_retry_reference_and_hides_dead_session(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    account, session_ref, path = attach_session(
+        db_session, operator, submission_records, fake_keyring, test_storage_root
+    )
+    original_unlink = Path.unlink
+
+    def fail_ciphertext_delete(target, *args, **kwargs):
+        if target == path:
+            raise OSError("injected ciphertext delete failure")
+        return original_unlink(target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", fail_ciphertext_delete)
+    service = account_service(db_session, operator, fake_keyring)
+    with pytest.raises(OSError, match="injected ciphertext delete failure"):
+        service.revoke_session(account.id)
+    monkeypatch.setattr(Path, "unlink", original_unlink)
+
+    db_session.expire_all()
+    account = db_session.get(JournalAccount, account.id)
+    assert account.session_ref == session_ref
+    assert path.exists()
+    assert account_store(fake_keyring).get(session_ref) is None
+    assert service.get(account.id).has_session is False
+
+    assert service.revoke_session(account.id).has_session is False
+    assert not path.exists()
+    assert account.session_ref is None
+
+
+@pytest.mark.parametrize("operation", ["revoke", "disable"])
+@pytest.mark.parametrize("stage", ["audit", "flush", "commit"])
+def test_post_delete_database_failures_are_retryable_and_never_report_live_session(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+    operation,
+    stage,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    account, session_ref, path = attach_session(
+        db_session, operator, submission_records, fake_keyring, test_storage_root
+    )
+    service = account_service(db_session, operator, fake_keyring)
+    action = (
+        "journal_account.revoke_session"
+        if operation == "revoke"
+        else "journal_account.update"
+    )
+
+    if stage == "audit":
+        original_record = AuditService.record
+
+        def fail_audit(audit, **kwargs):
+            if kwargs.get("action") == action:
+                raise RuntimeError("injected account audit failure")
+            return original_record(audit, **kwargs)
+
+        monkeypatch.setattr(AuditService, "record", fail_audit)
+    elif stage == "flush":
+        db_session.autoflush = False
+        original_flush = db_session.flush
+        monkeypatch.setattr(
+            db_session,
+            "flush",
+            lambda: (_ for _ in ()).throw(RuntimeError("injected account flush failure")),
+        )
+    else:
+        original_commit = db_session.commit
+        monkeypatch.setattr(
+            db_session,
+            "commit",
+            lambda: (_ for _ in ()).throw(RuntimeError("injected account commit failure")),
+        )
+
+    def revoke_or_disable():
+        if operation == "revoke":
+            return service.revoke_session(account.id)
+        return service.update(account.id, JournalAccountUpdate(status="disabled"))
+
+    with pytest.raises(RuntimeError, match=f"injected account {stage} failure"):
+        revoke_or_disable()
+    if stage == "audit":
+        monkeypatch.setattr(AuditService, "record", original_record)
+    elif stage == "flush":
+        monkeypatch.setattr(db_session, "flush", original_flush)
+    else:
+        monkeypatch.setattr(db_session, "commit", original_commit)
+
+    db_session.expire_all()
+    account = db_session.get(JournalAccount, account.id)
+    assert account.session_ref == session_ref
+    assert account_store(fake_keyring).get(session_ref) is None
+    assert not path.exists()
+    assert service.get(account.id).has_session is False
+    assert revoke_or_disable().has_session is False
+    assert account.session_ref is None

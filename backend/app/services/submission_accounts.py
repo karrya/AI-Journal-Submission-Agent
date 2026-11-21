@@ -18,6 +18,7 @@ from app.schemas.submission_accounts import (
 from app.services.audit import AuditService
 from app.services.credentials import (
     CredentialStore,
+    CredentialStoreError,
     EncryptedSessionStore,
     MacOSKeychainCredentialStore,
 )
@@ -126,21 +127,41 @@ class JournalAccountService:
             allowed_fields=_AUDIT_FIELDS,
         )
 
-    @staticmethod
-    def _response(account: JournalAccount) -> JournalAccountResponse:
+    def _response(self, account: JournalAccount) -> JournalAccountResponse:
         return JournalAccountResponse(
             id=account.id,
             author_id=account.author_id,
             portal_id=account.portal_id,
             login_name=_masked_login(account.login_name),
             status=account.status,
-            has_session=account.session_ref is not None,
+            has_session=self.sessions.has_live_session(
+                account.id, account.session_ref
+            ),
             last_login_at=_utc(account.last_login_at),
             last_verified_at=_utc(account.last_verified_at),
             created_at=_utc(account.created_at),
             updated_at=_utc(account.updated_at),
             created_by=account.created_by,
         )
+
+    def _cleanup_credential(self, reference: str) -> None:
+        try:
+            self.credentials.delete(reference)
+        except CredentialStoreError:
+            # Cleanup must never replace the original business/persistence error.
+            pass
+
+    def _reconcile_retired_credential(self, account: JournalAccount) -> None:
+        reference = account.retired_credential_ref
+        if reference is None:
+            return
+        try:
+            self.credentials.delete(reference)
+            account.retired_credential_ref = None
+            self.db.commit()
+        except Exception:
+            # The retired reference remains durable and will be retried later.
+            self.db.rollback()
 
     def create(self, payload: JournalAccountCreate) -> JournalAccountResponse:
         author_id = str(payload.author_id)
@@ -178,7 +199,7 @@ class JournalAccountService:
         except IntegrityError as exc:
             self.db.rollback()
             if credential_ref is not None:
-                self.credentials.delete(credential_ref)
+                self._cleanup_credential(credential_ref)
             if _is_unique_violation(exc):
                 raise AppError(
                     409, "JOURNAL_ACCOUNT_CONFLICT", "同一投稿入口的登录账号已存在"
@@ -187,7 +208,7 @@ class JournalAccountService:
         except Exception:
             self.db.rollback()
             if credential_ref is not None:
-                self.credentials.delete(credential_ref)
+                self._cleanup_credential(credential_ref)
             raise
 
     def list(
@@ -205,13 +226,17 @@ class JournalAccountService:
         total = self.db.scalar(
             select(func.count()).select_from(JournalAccount).where(*predicates)
         )
-        records = self.db.scalars(
-            select(JournalAccount)
-            .where(*predicates)
-            .order_by(JournalAccount.created_at.desc(), JournalAccount.id.asc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
+        records = list(
+            self.db.scalars(
+                select(JournalAccount)
+                .where(*predicates)
+                .order_by(JournalAccount.created_at.desc(), JournalAccount.id.asc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
         )
+        for record in records:
+            self._reconcile_retired_credential(record)
         return JournalAccountPage(
             items=[self._response(record) for record in records],
             page=page,
@@ -222,6 +247,7 @@ class JournalAccountService:
     def get(self, account_id: str) -> JournalAccountResponse:
         account = self._account(account_id)
         self._require_author(account.author_id, Permission.SUBMISSION_READ)
+        self._reconcile_retired_credential(account)
         return self._response(account)
 
     def _revoke_material(self, account: JournalAccount) -> None:
@@ -240,14 +266,18 @@ class JournalAccountService:
                 Permission.SUBMISSION_READ,
                 Permission.SUBMISSION_MANAGE,
             )
+            self._reconcile_retired_credential(account)
             before = {"status": account.status}
             if payload.password is not None:
+                if account.retired_credential_ref is not None:
+                    raise CredentialStoreError("previous credential cleanup is pending")
                 old_credential_ref = account.credential_ref
                 new_credential_ref = self.credentials.put(
                     login_name=account.login_name,
                     secret=payload.password.get_secret_value(),
                 )
                 account.credential_ref = new_credential_ref
+                account.retired_credential_ref = old_credential_ref
             if payload.status is not None:
                 account.status = payload.status
             if account.status == "disabled":
@@ -264,10 +294,9 @@ class JournalAccountService:
         except Exception:
             self.db.rollback()
             if new_credential_ref is not None:
-                self.credentials.delete(new_credential_ref)
+                self._cleanup_credential(new_credential_ref)
             raise
-        if old_credential_ref is not None:
-            self.credentials.delete(old_credential_ref)
+        self._reconcile_retired_credential(account)
         return response
 
     def revoke_session(self, account_id: str) -> JournalAccountResponse:

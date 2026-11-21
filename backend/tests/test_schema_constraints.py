@@ -276,7 +276,7 @@ EXPECTED_NEW_COLUMNS = {
     },
     "journal_accounts": {
         "id", "author_id", "portal_id", "login_name", "normalized_login_name",
-        "credential_ref", "session_ref", "status", "last_login_at",
+        "credential_ref", "retired_credential_ref", "session_ref", "status", "last_login_at",
         "last_verified_at", "created_at", "updated_at", "created_by",
     },
     "operation_logs": {

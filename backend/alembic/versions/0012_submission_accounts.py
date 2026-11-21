@@ -36,6 +36,7 @@ def upgrade() -> None:
         sa.Column("login_name", sa.VARCHAR(255), nullable=False),
         sa.Column("normalized_login_name", sa.VARCHAR(255), nullable=False),
         sa.Column("credential_ref", sa.VARCHAR(64), nullable=False),
+        sa.Column("retired_credential_ref", sa.VARCHAR(64), nullable=True),
         sa.Column("session_ref", sa.VARCHAR(64), nullable=True),
         sa.Column("status", sa.VARCHAR(32), nullable=False),
         sa.Column("last_login_at", DATETIME(fsp=6), nullable=True),

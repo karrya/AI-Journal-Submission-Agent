@@ -95,6 +95,33 @@ class SubmissionTaskResponse(OutputModel):
     updated_at: datetime
 
 
+class SubmissionHistoryResponse(OutputModel):
+    id: UUID
+    submission_id: UUID
+    from_status: SubmissionStatus | None
+    to_status: SubmissionStatus
+    source: str
+    task_id: UUID | None
+    actor_user_id: UUID | None
+    note: str
+    created_at: datetime
+
+
+class SubmissionHistoryListResponse(OutputModel):
+    items: list[SubmissionHistoryResponse]
+
+
+class SubmissionEvidenceResponse(OutputModel):
+    id: UUID
+    submission_id: UUID
+    submission_task_id: UUID | None
+    kind: str
+    content_type: str
+    sha256: str
+    collected_at: datetime
+    created_at: datetime
+
+
 class SubmissionResponse(OutputModel):
     id: UUID
     manuscript_id: UUID

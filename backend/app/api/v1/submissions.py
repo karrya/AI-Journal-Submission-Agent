@@ -1,73 +1,31 @@
-"""Authorized submission detail, manual transition, and history APIs."""
+"""Authorized submission detail, transitions, history, and evidence APIs."""
 
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
 from app.core.database import get_db
-from app.models import SubmissionStatusHistory
-from app.schemas.common import OutputModel
+from app.models import SubmissionEvidence
 from app.schemas.submissions import (
+    SubmissionEvidenceResponse,
+    SubmissionHistoryListResponse,
     SubmissionPrepare,
     SubmissionResponse,
-    SubmissionStatus,
     SubmissionTaskResponse,
     SubmissionTransition,
+)
+from app.services.permissions import Permission
+from app.services.submission_evidence import (
+    MAX_EVIDENCE_SIZE,
+    SubmissionEvidenceService,
 )
 from app.services.submission_preparation import SubmissionPreparationService
 from app.services.submissions import SubmissionService
 
 router = APIRouter(prefix="/api/v1", tags=["submissions"])
-
-
-class SubmissionHistoryResponse(OutputModel):
-    id: UUID
-    submission_id: UUID
-    from_status: SubmissionStatus | None
-    to_status: SubmissionStatus
-    source: str
-    task_id: UUID | None
-    actor_user_id: UUID | None
-    note: str
-    created_at: datetime
-
-
-class SubmissionHistoryListResponse(OutputModel):
-    items: list[SubmissionHistoryResponse]
-
-
-class _SubmissionApiService(SubmissionService):
-    def history(self, submission_id: str) -> SubmissionHistoryListResponse:
-        self.get(submission_id)
-        records = self.db.scalars(
-            select(SubmissionStatusHistory)
-            .where(SubmissionStatusHistory.submission_id == submission_id)
-            .order_by(SubmissionStatusHistory.created_at, SubmissionStatusHistory.id)
-        )
-        items = []
-        for record in records:
-            created_at = record.created_at
-            if created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=UTC)
-            items.append(
-                SubmissionHistoryResponse(
-                    id=record.id,
-                    submission_id=record.submission_id,
-                    from_status=record.from_status,
-                    to_status=record.to_status,
-                    source=record.source,
-                    task_id=record.task_id,
-                    actor_user_id=record.actor_user_id,
-                    note=record.note,
-                    created_at=created_at,
-                )
-            )
-        return SubmissionHistoryListResponse(items=items)
 
 
 @router.get(
@@ -131,6 +89,84 @@ def list_submission_history(
     db: Annotated[Session, Depends(get_db)],
     principal: Annotated[Principal, Depends(get_principal)],
 ) -> SubmissionHistoryListResponse:
-    return _SubmissionApiService(db, principal.user, request.state.request_id).history(
+    return SubmissionService(db, principal.user, request.state.request_id).history(
         str(submission_id)
+    )
+
+
+@router.post(
+    "/submissions/{submission_id}/evidence",
+    response_model=SubmissionEvidenceResponse,
+    response_model_exclude_none=True,
+    status_code=201,
+)
+def upload_submission_evidence(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+    file: Annotated[UploadFile, File()],
+    kind: Annotated[str, Form(min_length=1, max_length=64)],
+) -> SubmissionEvidenceResponse:
+    submission = SubmissionService(
+        db, principal.user, request.state.request_id
+    ).get_mutable_record(
+        str(submission_id),
+        Permission.SUBMISSION_READ,
+        Permission.SUBMISSION_MANAGE,
+        lock=True,
+    )
+    service = SubmissionEvidenceService(db)
+    record = None
+    try:
+        record = service.save(
+            submission=submission,
+            task=None,
+            kind=kind,
+            content_type=file.content_type or "",
+            content=file.file.read(MAX_EVIDENCE_SIZE + 1),
+        )
+        response = service.response(record)
+        db.commit()
+        return response
+    except Exception:
+        db.rollback()
+        if record is not None:
+            try:
+                persisted = db.get(SubmissionEvidence, record.id)
+            except Exception:
+                persisted = record
+            if persisted is None:
+                try:
+                    service.remove_orphan(record)
+                except OSError:
+                    pass
+        raise
+
+
+@router.get(
+    "/submissions/{submission_id}/evidence/{evidence_id}",
+    response_class=Response,
+)
+def download_submission_evidence(
+    request: Request,
+    submission_id: UUID,
+    evidence_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> Response:
+    SubmissionService(db, principal.user, request.state.request_id).get_record(
+        str(submission_id)
+    )
+    record, content = SubmissionEvidenceService(db).open(
+        str(submission_id), str(evidence_id)
+    )
+    return Response(
+        content=content,
+        media_type=record.content_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "Content-Length": str(len(content)),
+        },
     )

@@ -111,6 +111,20 @@ def delete_manuscript(
     return Response(status_code=204)
 
 
+@router.post(
+    "/manuscripts/{manuscript_id}/archive",
+    response_model=ManuscriptResponse,
+    response_model_exclude_none=True,
+)
+def archive_manuscript(
+    request: Request,
+    manuscript_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> ManuscriptResponse:
+    return _service(request, db, principal).archive(str(manuscript_id))
+
+
 @router.get(
     "/manuscripts/{manuscript_id}/submissions",
     response_model=SubmissionPage,

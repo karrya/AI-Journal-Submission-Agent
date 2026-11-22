@@ -139,6 +139,7 @@ def test_submission_routes_require_authentication(
     assert client.get(list_path).status_code == 401
     assert create_submission(client, submission_records).status_code == 401
     assert client.get(f"/api/v1/submissions/{uuid4()}").status_code == 401
+    assert client.get(f"/api/v1/submissions/{uuid4()}/history").status_code == 401
     assert client.post(
         f"/api/v1/submissions/{uuid4()}/transitions",
         json={"target": "cancelled", "note": "Cancel"},
@@ -198,6 +199,10 @@ def test_cross_author_access_is_denied_without_exposing_submission_data(
         client.get(f"/api/v1/submissions/{submission_id}/history"),
         client.get(
             f"/api/v1/manuscripts/{submission_records.manuscript.id}/submissions"
+        ),
+        client.post(
+            f"/api/v1/manuscripts/{submission_records.manuscript.id}/submissions",
+            json=submission_payload(submission_records),
         ),
         client.post(
             f"/api/v1/submissions/{submission_id}/transitions",

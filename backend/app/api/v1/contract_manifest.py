@@ -114,6 +114,19 @@ CONTRACTS: tuple[RouteContract, ...] = (
         "/submissions/{submission_id}/history",
         "SubmissionHistoryListResponse",
     ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/evidence",
+        "SubmissionEvidenceResponse",
+    ),
+    RouteContract(
+        "GET",
+        "/submissions/{submission_id}/evidence/{evidence_id}",
+        "EvidenceContent",
+    ),
+    RouteContract(
+        "POST", "/manuscripts/{manuscript_id}/archive", "ManuscriptResponse"
+    ),
     RouteContract("GET", "/journal-accounts", "JournalAccountPage"),
     RouteContract("POST", "/journal-accounts", "JournalAccountResponse"),
     RouteContract("GET", "/journal-accounts/{account_id}", "JournalAccountResponse"),

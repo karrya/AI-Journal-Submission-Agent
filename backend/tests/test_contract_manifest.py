@@ -115,6 +115,17 @@ EXPECTED_ROUTES = {
         "/submissions/{submission_id}/history",
         "SubmissionHistoryListResponse",
     ),
+    (
+        "POST",
+        "/submissions/{submission_id}/evidence",
+        "SubmissionEvidenceResponse",
+    ),
+    (
+        "GET",
+        "/submissions/{submission_id}/evidence/{evidence_id}",
+        "EvidenceContent",
+    ),
+    ("POST", "/manuscripts/{manuscript_id}/archive", "ManuscriptResponse"),
     ("GET", "/journal-accounts", "JournalAccountPage"),
     ("POST", "/journal-accounts", "JournalAccountResponse"),
     ("GET", "/journal-accounts/{account_id}", "JournalAccountResponse"),
@@ -236,12 +247,23 @@ def test_submission_openapi_contract_uses_dedicated_schemas_and_localized_metada
         "/api/v1/submissions/{submission_id}/history": {
             "get": ("获取投稿状态历史", "SubmissionHistoryListResponse"),
         },
+        "/api/v1/submissions/{submission_id}/evidence": {
+            "post": ("上传人工投稿证据", "SubmissionEvidenceResponse"),
+        },
+        "/api/v1/manuscripts/{manuscript_id}/archive": {
+            "post": ("归档稿件", "ManuscriptResponse"),
+        },
     }
     for path, methods in expected.items():
         for method, (summary, response_name) in methods.items():
             operation = document["paths"][path][method]
             assert operation["summary"] == summary
-            success_status = "201" if method == "post" and "manuscripts" in path else "200"
+            success_status = (
+                "201"
+                if method == "post"
+                and (path.endswith("/submissions") or path.endswith("/evidence"))
+                else "200"
+            )
             assert operation["responses"][success_status]["content"][
                 "application/json"
             ]["schema"] == {"$ref": f"#/components/schemas/{response_name}"}
@@ -274,7 +296,7 @@ def test_manifest_response_names_resolve_to_schema_exports():
         for name in dir(module)
         if not name.startswith("_")
     }
-    exported_names.update(("FileContent", "None"))
+    exported_names.update(("FileContent", "EvidenceContent", "None"))
     assert {item.response_schema for item in CONTRACTS} <= exported_names
 
 

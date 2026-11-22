@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,6 +12,7 @@ from app.core.errors import AppError
 from app.models import (
     Author,
     Journal,
+    JournalSubmissionPortal,
     Publisher,
     Submission,
     SubmissionStatusHistory,
@@ -20,6 +22,8 @@ from app.repositories.submissions import SubmissionRepository
 from app.schemas.submissions import (
     SUBMISSION_STATUSES,
     SubmissionCreate,
+    SubmissionHistoryListResponse,
+    SubmissionHistoryResponse,
     SubmissionPage,
     SubmissionResponse,
     SubmissionTransition,
@@ -160,7 +164,9 @@ class SubmissionService:
             values[field] = _utc(values[field])
         return SubmissionResponse.model_validate(values)
 
-    def _validate_create_target(self, manuscript, payload: SubmissionCreate) -> Journal:
+    def _validate_create_target(
+        self, manuscript, payload: SubmissionCreate
+    ) -> tuple[Journal, JournalSubmissionPortal]:
         author_id = str(payload.author_id)
         journal_id = str(payload.journal_id)
         portal_id = str(payload.portal_id)
@@ -178,7 +184,7 @@ class SubmissionService:
             raise _validation("期刊与投稿入口不匹配或不可用")
         if not (journal.platform_code or portal.platform_code):
             raise _validation("投稿入口缺少平台信息")
-        return journal
+        return journal, portal
 
     def create_for_manuscript(
         self, manuscript_id: str, payload: SubmissionCreate
@@ -189,7 +195,7 @@ class SubmissionService:
                 raise _not_found()
             if manuscript.status == "archived":
                 raise AppError(409, "INVALID_MANUSCRIPT_STATE", "归档稿件不能新建投稿")
-            journal = self._validate_create_target(manuscript, payload)
+            journal, portal = self._validate_create_target(manuscript, payload)
             self._require_author(
                 str(payload.author_id),
                 Permission.SUBMISSION_READ,
@@ -205,8 +211,7 @@ class SubmissionService:
                         manuscript_id=manuscript.id, journal_id=journal.id
                     ),
                     status="planned",
-                    platform_code=journal.platform_code
-                    or self.repository.get_portal(str(payload.portal_id)).platform_code,
+                    platform_code=journal.platform_code or portal.platform_code,
                     notes=payload.notes,
                     created_by=self.user.id,
                 )
@@ -270,33 +275,86 @@ class SubmissionService:
             total=total,
         )
 
-    def get(self, submission_id: str) -> SubmissionResponse:
-        submission = self.repository.get(submission_id)
+    def get_record(
+        self,
+        submission_id: str,
+        *permissions: Permission,
+        lock: bool = False,
+    ) -> Submission:
+        submission = self.repository.get(submission_id, lock=lock)
         if submission is None:
             raise _not_found()
-        self._require_author(submission.author_id, Permission.SUBMISSION_READ)
-        return self._response(submission)
+        self._require_author(
+            submission.author_id, *(permissions or (Permission.SUBMISSION_READ,))
+        )
+        return submission
+
+    def get_mutable_record(
+        self,
+        submission_id: str,
+        *permissions: Permission,
+        lock: bool = False,
+    ) -> Submission:
+        submission = self.get_record(submission_id, *permissions, lock=lock)
+        manuscript = (
+            self.repository.lock_manuscript(submission.manuscript_id)
+            if lock
+            else self.repository.get_manuscript(submission.manuscript_id)
+        )
+        if manuscript is None:
+            raise _not_found()
+        if manuscript.status == "archived":
+            raise AppError(409, "INVALID_MANUSCRIPT_STATE", "归档稿件不能修改投稿")
+        return submission
+
+    def get(self, submission_id: str) -> SubmissionResponse:
+        return self._response(self.get_record(submission_id))
+
+    def history(self, submission_id: str) -> SubmissionHistoryListResponse:
+        self.get_record(submission_id)
+        records = self.db.scalars(
+            select(SubmissionStatusHistory)
+            .where(SubmissionStatusHistory.submission_id == submission_id)
+            .order_by(SubmissionStatusHistory.created_at, SubmissionStatusHistory.id)
+        )
+        items = []
+        for record in records:
+            items.append(
+                SubmissionHistoryResponse.model_validate(
+                    {
+                        "id": record.id,
+                        "submission_id": record.submission_id,
+                        "from_status": record.from_status,
+                        "to_status": record.to_status,
+                        "source": record.source,
+                        "task_id": record.task_id,
+                        "actor_user_id": record.actor_user_id,
+                        "note": record.note,
+                        "created_at": _utc(record.created_at),
+                    }
+                )
+            )
+        return SubmissionHistoryListResponse(items=items)
 
     def transition(
         self, submission_id: str, payload: SubmissionTransition
     ) -> SubmissionResponse:
         try:
-            submission = self.repository.get(submission_id, lock=True)
-            if submission is None:
-                raise _not_found()
-            self._require_author(
-                submission.author_id,
+            submission = self.get_mutable_record(
+                submission_id,
                 Permission.SUBMISSION_READ,
                 Permission.SUBMISSION_MANAGE,
+                lock=True,
             )
             if not payload.note or not payload.note.strip():
                 raise _validation("状态流转备注不能为空")
             if payload.target == "submitted" and payload.submitted_at is None:
                 raise _validation("人工登记已投稿时必须提供实际投稿时间")
+            submitted_at = payload.submitted_at
             previous_status = submission.status
             self.workflow.transition(submission, payload.target)
-            if payload.target == "submitted":
-                submission.submitted_at = _mysql_utc(payload.submitted_at)
+            if payload.target == "submitted" and submitted_at is not None:
+                submission.submitted_at = _mysql_utc(submitted_at)
             if payload.external_manuscript_id is not None:
                 submission.external_manuscript_id = payload.external_manuscript_id
             if payload.external_status is not None:
@@ -313,8 +371,8 @@ class SubmissionService:
             )
             self.db.flush()
             after: dict[str, Any] = {"status": submission.status}
-            if payload.target == "submitted":
-                after["submitted_at"] = submission.submitted_at.isoformat()
+            if payload.target == "submitted" and submitted_at is not None:
+                after["submitted_at"] = submitted_at.isoformat()
             if payload.external_manuscript_id is not None:
                 after["external_manuscript_id"] = submission.external_manuscript_id
             if payload.external_status is not None:

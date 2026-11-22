@@ -2108,6 +2108,81 @@
         }
       }
     },
+    "/api/v1/manuscripts/{manuscript_id}/archive": {
+      "post": {
+        "tags": [
+          "manuscripts"
+        ],
+        "summary": "归档稿件",
+        "operationId": "archive_manuscript_api_v1_manuscripts__manuscript_id__archive_post",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManuscriptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/submissions": {
       "get": {
         "tags": [
@@ -2864,6 +2939,137 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/evidence": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "上传人工投稿证据",
+        "operationId": "upload_submission_evidence_api_v1_submissions__submission_id__evidence_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_submission_evidence_api_v1_submissions__submission_id__evidence_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionEvidenceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/evidence/{evidence_id}": {
+      "get": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "读取受控投稿证据",
+        "operationId": "download_submission_evidence_api_v1_submissions__submission_id__evidence__evidence_id__get",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "证据 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功"
           },
           "422": {
             "description": "请求参数校验失败",
@@ -8449,6 +8655,27 @@
         ],
         "title": "稿件文件上传请求"
       },
+      "Body_upload_submission_evidence_api_v1_submissions__submission_id__evidence_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "文件"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "证据类型标识"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "kind"
+        ],
+        "title": "人工投稿证据上传请求"
+      },
       "ChangePasswordRequest": {
         "properties": {
           "current_password": {
@@ -13319,6 +13546,67 @@
           "portal_id"
         ],
         "title": "投稿创建请求"
+      },
+      "SubmissionEvidenceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "投稿 ID"
+          },
+          "submission_task_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "投稿任务 ID"
+          },
+          "kind": {
+            "type": "string",
+            "title": "证据类型标识"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "证据内容类型"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "SHA-256 校验值"
+          },
+          "collected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "证据采集时间"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "submission_id",
+          "submission_task_id",
+          "kind",
+          "content_type",
+          "sha256",
+          "collected_at",
+          "created_at"
+        ],
+        "title": "投稿证据响应"
       },
       "SubmissionFileInput": {
         "properties": {

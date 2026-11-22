@@ -4,6 +4,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
@@ -15,7 +16,10 @@ from app.automation.adapters import (
     PreparationResult,
     SubmissionReceipt,
 )
+from app.core.errors import AppError
 from app.models import (
+    Manuscript,
+    ManuscriptAuthor,
     Submission,
     SubmissionConfirmation,
     SubmissionEvidence,
@@ -23,12 +27,17 @@ from app.models import (
     SubmissionTask,
     utc_now,
 )
-from app.schemas.submissions import SubmissionFileInput, SubmissionPrepare
+from app.schemas.submissions import (
+    SubmissionCreate,
+    SubmissionFileInput,
+    SubmissionPrepare,
+)
 from app.services.credentials import DEFAULT_KEYCHAIN_SERVICE
 from app.services.submission_preparation import (
     SubmissionPreparationService,
     canonical_payload_hash,
 )
+from app.services.submissions import SubmissionService
 from app.workers.submission_worker import FINAL_SUBMIT_ACTION, SubmissionWorker
 
 
@@ -473,3 +482,120 @@ def test_stale_claim_owner_cannot_run_adapter(
     worker.execute_claimed(task.id)
     assert adapter.prepare_calls == []
     assert get_task(db_engine, task.id).worker_id == "another-owner"
+
+
+def test_lease_transfer_during_execution_construction_prevents_prepare(
+    db_engine, pending_submission_task, test_storage_root
+):
+    task_id = pending_submission_task.id
+
+    class LeaseStealingCredentialStore:
+        def get(self, reference):
+            with Session(bind=db_engine) as session:
+                task = session.get(SubmissionTask, task_id)
+                assert task.worker_id == "worker-test"
+                task.worker_id = "another-owner"
+                session.commit()
+            return "test-only-submission-secret"
+
+    adapter = RecordingAdapter()
+    worker = make_worker(
+        db_engine,
+        adapter,
+        credential_store=LeaseStealingCredentialStore(),
+    )
+    worker.run_one()
+
+    assert adapter.prepare_calls == []
+    assert adapter.submit_calls == []
+    assert get_task(db_engine, task_id).worker_id == "another-owner"
+    assert list((test_storage_root / "temp").glob("submission-*")) == []
+
+
+def test_two_tasks_for_one_account_cannot_overlap_active_execution(
+    db_session,
+    db_engine,
+    operator,
+    pending_submission_task,
+    prepared_submission,
+    submission_records,
+    journal_account,
+    version_file_factory,
+):
+    first = pending_submission_task
+    second_manuscript = Manuscript(
+        internal_number=f"M-{uuid4()}",
+        owner_author_id=submission_records.author.id,
+        title="Second account serialization study",
+        abstract="Abstract",
+        keywords=[],
+        article_type="research",
+        language="en",
+    )
+    db_session.add(second_manuscript)
+    db_session.flush()
+    db_session.add(
+        ManuscriptAuthor(
+            manuscript_id=second_manuscript.id,
+            author_id=submission_records.author.id,
+            position=1,
+            is_corresponding=True,
+        )
+    )
+    db_session.commit()
+    second_submission = SubmissionService(
+        db_session, operator, "account-serialization-submission"
+    ).create_for_manuscript(
+        second_manuscript.id,
+        SubmissionCreate(
+            author_id=submission_records.author.id,
+            journal_id=submission_records.journal.id,
+            portal_id=submission_records.portal.id,
+        ),
+    )
+    second_version, second_file = version_file_factory(
+        manuscript_id=second_manuscript.id,
+        content=b"%PDF-1.4\nsecond account task\n%%EOF\n",
+    )
+    payload = SubmissionPrepare(
+        manuscript_version_id=second_version.id,
+        journal_account_id=journal_account.id,
+        idempotency_key="worker-prepare-key-0002",
+        declarations={"original_work": True},
+        files=[
+            SubmissionFileInput(
+                manuscript_file_id=second_file.id,
+                purpose="main_document",
+            )
+        ],
+    )
+    preparation = SubmissionPreparationService(
+        db_session, operator, "account-serialization-preparation"
+    )
+    with pytest.raises(AppError) as blocked:
+        preparation.prepare(second_submission.id, payload)
+    assert blocked.value.status_code == 409
+    assert blocked.value.code == "JOURNAL_ACCOUNT_ACTIVE"
+
+    first = db_session.get(SubmissionTask, first.id)
+    first.task_status = "FAILED"
+    first.retryable = True
+    db_session.commit()
+    second = preparation.prepare(second_submission.id, payload)
+    assert second.journal_account_id == first.journal_account_id
+
+    with pytest.raises(AppError) as overlap:
+        SubmissionService(
+            db_session, operator, "account-serialization-retry"
+        ).retry(str(prepared_submission.id))
+    assert overlap.value.status_code == 409
+    assert overlap.value.code == "SUBMISSION_TASK_ACTIVE"
+
+    adapter = RecordingAdapter()
+    assert make_worker(db_engine, adapter).run_one() is True
+    assert get_task(db_engine, first.id).task_status == "FAILED"
+    assert get_task(db_engine, second.id).task_status == (
+        "NEEDS_SUBMISSION_CONFIRMATION"
+    )
+    assert len(adapter.prepare_calls) == 1
+    assert adapter.prepare_calls[0].files[0].sha256 == second_file.sha256

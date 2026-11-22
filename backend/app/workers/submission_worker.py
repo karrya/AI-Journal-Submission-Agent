@@ -587,6 +587,40 @@ class SubmissionWorker:
                 shutil.rmtree(temporary_directory, ignore_errors=True)
             raise
 
+    def _renew_preparation_lease(self, task_id: str) -> None:
+        """Close the construction-to-adapter handoff with a valid owned lease."""
+        now = utc_now()
+        with Session(bind=self.engine) as session:
+            renewed = session.execute(
+                update(SubmissionTask)
+                .where(
+                    SubmissionTask.id == task_id,
+                    SubmissionTask.worker_id == self.worker_id,
+                    SubmissionTask.task_status == "PROCESSING",
+                    SubmissionTask.cancel_requested.is_(False),
+                    SubmissionTask.last_external_action.is_(None),
+                    SubmissionTask.lease_expires_at > now,
+                )
+                .values(
+                    lease_expires_at=now + timedelta(seconds=self.lease_seconds),
+                    last_heartbeat_at=now,
+                    last_activity_at=now,
+                )
+                .execution_options(synchronize_session=False)
+            )
+            if renewed.rowcount != 1:
+                session.rollback()
+                cancelled = session.scalar(
+                    select(SubmissionTask.cancel_requested).where(
+                        SubmissionTask.id == task_id,
+                        SubmissionTask.worker_id == self.worker_id,
+                    )
+                )
+                if cancelled:
+                    raise TaskCancelled()
+                raise TaskLeaseLost()
+            session.commit()
+
     def _start_final_submit(self, task_id: str) -> None:
         now = utc_now()
         with Session(bind=self.engine, expire_on_commit=False) as session:
@@ -859,6 +893,7 @@ class SubmissionWorker:
         try:
             execution = self._build_execution(str(task_id))
             if execution.confirmation is None:
+                self._renew_preparation_lease(str(task_id))
                 result = execution.adapter.prepare(execution.context)
                 self._validate_preparation(result)
                 self._save_preparation(str(task_id), result)

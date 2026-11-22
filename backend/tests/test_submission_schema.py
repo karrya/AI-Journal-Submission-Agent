@@ -30,12 +30,17 @@ def make_submission(
     )
 
 
-def test_submission_schema_is_at_0012(db_engine):
+def test_submission_schema_is_at_0013(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
-    assert {"submissions", "submission_status_history"} <= set(
-        inspect(db_engine).get_table_names()
-    )
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
+    assert {
+        "submissions",
+        "submission_status_history",
+        "submission_tasks",
+        "submission_files",
+        "submission_confirmations",
+        "submission_evidence",
+    } <= set(inspect(db_engine).get_table_names())
 
 
 def test_active_scope_only_blocks_unfinished_rounds():

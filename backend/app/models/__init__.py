@@ -19,6 +19,12 @@ from app.models.journals import Journal, Publisher
 from app.models.manuscripts import Manuscript, ManuscriptAuthor, ManuscriptVersion
 from app.models.registration import RegistrationConfirmation, RegistrationTask
 from app.models.submission_accounts import JournalAccount
+from app.models.submission_automation import (
+    SubmissionConfirmation,
+    SubmissionEvidence,
+    SubmissionFile,
+    SubmissionTask,
+)
 from app.models.submissions import (
     TERMINAL_SUBMISSION_STATUSES,
     Submission,
@@ -50,7 +56,11 @@ __all__ = [
     "RegistrationTask",
     "Role",
     "Submission",
+    "SubmissionConfirmation",
+    "SubmissionEvidence",
+    "SubmissionFile",
     "SubmissionStatusHistory",
+    "SubmissionTask",
     "TERMINAL_SUBMISSION_STATUSES",
     "User",
     "UserRole",

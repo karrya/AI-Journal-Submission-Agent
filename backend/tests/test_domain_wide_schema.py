@@ -34,6 +34,10 @@ EXPECTED_TABLES = {
     "submissions",
     "submission_status_history",
     "journal_accounts",
+    "submission_tasks",
+    "submission_files",
+    "submission_confirmations",
+    "submission_evidence",
 }
 
 

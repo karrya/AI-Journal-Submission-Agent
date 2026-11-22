@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -52,6 +52,47 @@ class SubmissionTransition(InputModel):
         default=None, min_length=1, max_length=255
     )
     external_status: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+class SubmissionFileInput(InputModel):
+    manuscript_file_id: UUID
+    purpose: str = Field(min_length=1, max_length=64)
+
+
+class SubmissionPrepare(InputModel):
+    manuscript_version_id: UUID
+    journal_account_id: UUID
+    idempotency_key: str = Field(min_length=16, max_length=128)
+    declarations: dict[str, bool] = Field(min_length=1)
+    files: list[SubmissionFileInput] = Field(min_length=1, max_length=100)
+
+
+class SubmissionTaskResponse(OutputModel):
+    id: UUID
+    submission_id: UUID
+    manuscript_version_id: UUID
+    journal_account_id: UUID
+    portal_id: UUID
+    registration_task_id: UUID | None
+    task_type: str
+    task_status: str
+    current_step: str | None
+    adapter_code: str
+    adapter_version: str
+    metadata_snapshot: dict[str, Any]
+    authors_snapshot: list[dict[str, Any]]
+    declarations: dict[str, bool]
+    checkpoint: dict[str, Any]
+    confirmation_summary: dict[str, Any] | None
+    payload_hash: str
+    retry_count: int
+    retryable: bool
+    available_at: datetime
+    cancel_requested: bool
+    error_code: str | None
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class SubmissionResponse(OutputModel):

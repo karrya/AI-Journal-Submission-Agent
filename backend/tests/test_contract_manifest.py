@@ -108,6 +108,7 @@ EXPECTED_ROUTES = {
     ("GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"),
     ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
     ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    ("POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"),
     ("POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"),
     (
         "GET",
@@ -225,6 +226,9 @@ def test_submission_openapi_contract_uses_dedicated_schemas_and_localized_metada
         },
         "/api/v1/submissions/{submission_id}": {
             "get": ("获取投稿详情", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/prepare": {
+            "post": ("冻结材料并创建投稿准备任务", "SubmissionTaskResponse"),
         },
         "/api/v1/submissions/{submission_id}/transitions": {
             "post": ("执行人工投稿状态流转", "SubmissionResponse"),

@@ -13,10 +13,13 @@ from app.core.database import get_db
 from app.models import SubmissionStatusHistory
 from app.schemas.common import OutputModel
 from app.schemas.submissions import (
+    SubmissionPrepare,
     SubmissionResponse,
     SubmissionStatus,
+    SubmissionTaskResponse,
     SubmissionTransition,
 )
+from app.services.submission_preparation import SubmissionPreparationService
 from app.services.submissions import SubmissionService
 
 router = APIRouter(prefix="/api/v1", tags=["submissions"])
@@ -81,6 +84,24 @@ def get_submission(
     return SubmissionService(db, principal.user, request.state.request_id).get(
         str(submission_id)
     )
+
+
+@router.post(
+    "/submissions/{submission_id}/prepare",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def prepare_submission(
+    request: Request,
+    submission_id: UUID,
+    payload: SubmissionPrepare,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    task = SubmissionPreparationService(
+        db, principal.user, request.state.request_id
+    ).prepare(str(submission_id), payload)
+    return SubmissionTaskResponse.model_validate(task)
 
 
 @router.post(

@@ -6,11 +6,15 @@ from sqlalchemy.orm import Session
 from app.models import (
     Author,
     Journal,
+    JournalAccount,
     JournalSubmissionPortal,
     Manuscript,
     ManuscriptAuthor,
+    ManuscriptFile,
+    ManuscriptVersion,
     Submission,
     SubmissionStatusHistory,
+    SubmissionTask,
 )
 
 
@@ -56,17 +60,25 @@ class SubmissionRepository:
             is not None
         )
 
-    def get_journal(self, journal_id: str) -> Journal | None:
-        return self.db.scalar(
-            select(Journal).where(
-                Journal.id == journal_id,
-                Journal.deleted_at.is_(None),
-                Journal.status == "active",
-            )
+    def get_journal(self, journal_id: str, *, lock: bool = False) -> Journal | None:
+        statement = select(Journal).where(
+            Journal.id == journal_id,
+            Journal.deleted_at.is_(None),
+            Journal.status == "active",
         )
+        if lock:
+            statement = statement.with_for_update()
+        return self.db.scalar(statement)
 
-    def get_portal(self, portal_id: str) -> JournalSubmissionPortal | None:
-        return self.db.get(JournalSubmissionPortal, portal_id)
+    def get_portal(
+        self, portal_id: str, *, lock: bool = False
+    ) -> JournalSubmissionPortal | None:
+        statement = select(JournalSubmissionPortal).where(
+            JournalSubmissionPortal.id == portal_id
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return self.db.scalar(statement)
 
     def next_round_number(self, *, manuscript_id: str, journal_id: str) -> int:
         latest = self.db.scalar(
@@ -112,3 +124,48 @@ class SubmissionRepository:
 
     def add_history(self, history: SubmissionStatusHistory) -> None:
         self.db.add(history)
+
+    def lock_account(self, account_id: str) -> JournalAccount | None:
+        return self.db.scalar(
+            select(JournalAccount)
+            .where(JournalAccount.id == account_id)
+            .with_for_update()
+        )
+
+    def get_version(
+        self, version_id: str, *, lock: bool = False
+    ) -> ManuscriptVersion | None:
+        statement = select(ManuscriptVersion).where(ManuscriptVersion.id == version_id)
+        if lock:
+            statement = statement.with_for_update()
+        return self.db.scalar(statement)
+
+    def list_files(
+        self, file_ids: list[str], *, lock: bool = False
+    ) -> list[ManuscriptFile]:
+        statement = select(ManuscriptFile).where(ManuscriptFile.id.in_(file_ids))
+        if lock:
+            statement = statement.with_for_update()
+        return list(self.db.scalars(statement))
+
+    def task_by_idempotency(
+        self, idempotency_key: str, *, lock: bool = False
+    ) -> SubmissionTask | None:
+        statement = select(SubmissionTask).where(
+            SubmissionTask.idempotency_key == idempotency_key
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return self.db.scalar(statement)
+
+    def active_task(
+        self, *, submission_id: str | None = None, account_id: str | None = None
+    ) -> SubmissionTask | None:
+        predicates = [SubmissionTask.active_scope == "BLOCKED"]
+        if submission_id is not None:
+            predicates.append(SubmissionTask.submission_id == submission_id)
+        if account_id is not None:
+            predicates.append(SubmissionTask.journal_account_id == account_id)
+        return self.db.scalars(
+            select(SubmissionTask).where(*predicates).with_for_update()
+        ).first()

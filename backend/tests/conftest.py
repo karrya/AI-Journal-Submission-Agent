@@ -61,6 +61,10 @@ def clear_test_data(connection: Connection) -> None:
     if "users" in table_names:
         connection.execute(text("UPDATE users SET created_by = NULL"))
     for table in (
+        "submission_confirmations",
+        "submission_evidence",
+        "submission_files",
+        "submission_tasks",
         "journal_accounts",
         "submission_status_history",
         "submissions",
@@ -618,3 +622,150 @@ def submission_records(db_session):
         manuscript=record,
         authorship=authorship,
     )
+
+
+@pytest.fixture
+def prepared_submission(db_session, operator, submission_records, grant_factory):
+    from app.schemas.submissions import SubmissionCreate
+    from app.services.submissions import SubmissionService
+
+    grant_factory(
+        user=operator,
+        author=submission_records.author,
+        permissions=[
+            "manuscript:read",
+            "manuscript:update",
+            "manuscript:file:manage",
+            "submission:read",
+            "submission:manage",
+            "submission:prepare",
+            "credential:use",
+        ],
+        valid_from=datetime.now(UTC) - timedelta(minutes=5),
+        valid_to=datetime.now(UTC) + timedelta(hours=1),
+    )
+    return SubmissionService(
+        db_session, operator, "fixture-submission"
+    ).create_for_manuscript(
+        submission_records.manuscript.id,
+        SubmissionCreate(
+            author_id=submission_records.author.id,
+            journal_id=submission_records.journal.id,
+            portal_id=submission_records.portal.id,
+        ),
+    )
+
+
+@pytest.fixture
+def journal_account(db_session, submission_records):
+    from app.models import JournalAccount
+
+    record = JournalAccount(
+        author_id=submission_records.author.id,
+        portal_id=submission_records.portal.id,
+        login_name="author@example.test",
+        normalized_login_name="author@example.test",
+        credential_ref=str(uuid4()),
+        status="active",
+    )
+    db_session.add(record)
+    db_session.commit()
+    return record
+
+
+@pytest.fixture
+def version_file_factory(db_session, test_storage_root):
+    from hashlib import sha256
+
+    from app.models import FileFamily, Manuscript, ManuscriptFile, ManuscriptVersion
+    from app.services.storage import StorageService
+
+    def create(
+        *,
+        manuscript_id: str,
+        version_number: int = 1,
+        original_filename: str = "main.pdf",
+        content: bytes = b"%PDF-1.4\n% frozen submission fixture\n%%EOF\n",
+    ):
+        version = ManuscriptVersion(
+            manuscript_id=str(manuscript_id),
+            version_number=version_number,
+            label=f"Version {version_number}",
+            change_note="Submission preparation fixture",
+            metadata_snapshot={
+                "title": f"Frozen study v{version_number}",
+                "abstract": "Frozen abstract",
+                "keywords": ["submission", "snapshot"],
+                "article_type": "research",
+                "language": "en",
+            },
+        )
+        family = FileFamily(
+            manuscript_id=str(manuscript_id),
+            author_id=db_session.get(
+                Manuscript, str(manuscript_id)
+            ).owner_author_id,
+            file_type="main_manuscript",
+            display_name=f"Main document v{version_number}",
+        )
+        db_session.add_all([version, family])
+        db_session.flush()
+        file_id = str(uuid4())
+        storage = StorageService(test_storage_root)
+        relative = storage.relative_path(
+            family.author_id,
+            str(manuscript_id),
+            version.id,
+            file_id,
+            ".pdf",
+        )
+        destination = storage.resolve(relative)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(content)
+        record = ManuscriptFile(
+            id=file_id,
+            file_family_id=family.id,
+            manuscript_id=str(manuscript_id),
+            manuscript_version_id=version.id,
+            file_version=1,
+            original_filename=original_filename,
+            stored_filename=original_filename,
+            storage_path=relative.as_posix(),
+            mime_type="application/pdf",
+            extension=".pdf",
+            size_bytes=len(content),
+            sha256=sha256(content).hexdigest(),
+            scan_status="not_scanned",
+            integrity_status="normal",
+            status="active",
+        )
+        db_session.add(record)
+        db_session.commit()
+        return version, record
+
+    return create
+
+
+@pytest.fixture
+def primary_version_file(version_file_factory, prepared_submission):
+    return version_file_factory(manuscript_id=str(prepared_submission.manuscript_id))
+
+
+@pytest.fixture
+def manuscript_version(primary_version_file):
+    return primary_version_file[0]
+
+
+@pytest.fixture
+def manuscript_file(primary_version_file):
+    return primary_version_file[1]
+
+
+@pytest.fixture
+def other_version_file(version_file_factory, prepared_submission):
+    return version_file_factory(
+        manuscript_id=str(prepared_submission.manuscript_id),
+        version_number=2,
+        original_filename="other.pdf",
+        content=b"%PDF-1.4\n% other version\n%%EOF\n",
+    )[1]

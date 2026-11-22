@@ -104,6 +104,9 @@ CONTRACTS: tuple[RouteContract, ...] = (
     ),
     RouteContract("GET", "/submissions/{submission_id}", "SubmissionResponse"),
     RouteContract(
+        "POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"
+    ),
+    RouteContract(
         "POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"
     ),
     RouteContract(

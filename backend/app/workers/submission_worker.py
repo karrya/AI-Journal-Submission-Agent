@@ -30,6 +30,7 @@ from app.automation.adapters import (
     SubmissionAdapter,
     SubmissionReceipt,
 )
+from app.automation.registry import AdapterRegistry
 from app.core.errors import AppError
 from app.models import (
     JournalAccount,
@@ -402,7 +403,9 @@ class SubmissionWorker:
 
     run_once = run_one
 
-    def _adapter(self, task: SubmissionTask) -> SubmissionAdapter:
+    def _adapter(
+        self, task: SubmissionTask, portal: JournalSubmissionPortal
+    ) -> SubmissionAdapter:
         if self.adapter_registry is None:
             raise AdapterExecutionError(
                 "no adapter registry configured",
@@ -410,7 +413,10 @@ class SubmissionWorker:
                 code="ADAPTER_UNSUPPORTED",
             )
         try:
-            adapter = self.adapter_registry.get(task.adapter_code, task.adapter_version)
+            registry = self.adapter_registry
+            if isinstance(registry, AdapterRegistry):
+                registry = registry.for_portal(portal)
+            adapter = registry.get(task.adapter_code, task.adapter_version)
         except AdapterExecutionError:
             raise
         except (KeyError, LookupError):
@@ -426,6 +432,15 @@ class SubmissionWorker:
                 code="ADAPTER_UNSUPPORTED",
             )
         return cast(SubmissionAdapter, adapter)
+
+    @staticmethod
+    def _close_adapter(adapter: SubmissionAdapter) -> None:
+        close = getattr(adapter, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                logger.error("could not close submission adapter browser")
 
     @staticmethod
     def _file_integrity_error() -> AdapterExecutionError:
@@ -483,6 +498,7 @@ class SubmissionWorker:
 
     def _build_execution(self, task_id: str) -> _Execution:
         temporary_directory: Path | None = None
+        adapter: SubmissionAdapter | None = None
         try:
             with Session(bind=self.engine, expire_on_commit=False) as session:
                 task = session.get(SubmissionTask, task_id)
@@ -491,7 +507,6 @@ class SubmissionWorker:
                 self._ensure_owned(task)
                 if task.last_external_action is not None:
                     raise TaskLeaseLost()
-                adapter = self._adapter(task)
                 account = session.get(JournalAccount, task.journal_account_id)
                 portal = session.get(JournalSubmissionPortal, task.portal_id)
                 submission = session.get(Submission, task.submission_id)
@@ -555,11 +570,23 @@ class SubmissionWorker:
                     record = session.get(ManuscriptFile, snapshot.manuscript_file_id)
                     if record is None:
                         raise self._file_integrity_error()
+                    filename = snapshot.original_filename
+                    if (
+                        not filename
+                        or filename in {".", ".."}
+                        or Path(filename).name != filename
+                        or "/" in filename
+                        or "\\" in filename
+                        or "\x00" in filename
+                    ):
+                        raise self._file_integrity_error()
+                    upload_directory = temporary_directory / f"{index:03d}"
+                    upload_directory.mkdir(mode=0o700)
                     uploads.append(
                         self._copy_verified_upload(
                             record,
                             snapshot,
-                            temporary_directory / f"{index:03d}.upload",
+                            upload_directory / filename,
                         )
                     )
                 if not uploads:
@@ -575,6 +602,7 @@ class SubmissionWorker:
                     files=tuple(uploads),
                     checkpoint=deepcopy(task.checkpoint),
                 )
+                adapter = self._adapter(task, portal)
                 return _Execution(
                     adapter=adapter,
                     context=context,
@@ -583,6 +611,8 @@ class SubmissionWorker:
                     temporary_directory=temporary_directory,
                 )
         except Exception:
+            if adapter is not None:
+                self._close_adapter(adapter)
             if temporary_directory is not None:
                 shutil.rmtree(temporary_directory, ignore_errors=True)
             raise
@@ -932,6 +962,7 @@ class SubmissionWorker:
             )
         finally:
             if execution is not None:
+                self._close_adapter(execution.adapter)
                 shutil.rmtree(execution.temporary_directory, ignore_errors=True)
 
     def _retry_delay(self, retry_count: int) -> int:

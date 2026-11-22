@@ -769,3 +769,88 @@ def other_version_file(version_file_factory, prepared_submission):
         original_filename="other.pdf",
         content=b"%PDF-1.4\n% other version\n%%EOF\n",
     )[1]
+
+
+@pytest.fixture
+def em_server():
+    """Run one loopback simulator per test and always release its resources."""
+    import socket
+    import tempfile
+    import threading
+    import time
+
+    import uvicorn
+
+    from app.automation.network_policy import BrowserNetworkPolicy
+    from em_simulator.app import create_em_app
+
+    temporary = tempfile.TemporaryDirectory(prefix="em-simulator-")
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    host, port = listener.getsockname()
+    app = create_em_app(Path(temporary.name))
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        access_log=False,
+        log_level="error",
+        lifespan="off",
+        ws="none",
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(
+        target=server.run,
+        kwargs={"sockets": [listener]},
+        name="editorial-manager-simulator",
+        daemon=True,
+    )
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    if not server.started:
+        server.should_exit = True
+        thread.join(timeout=2)
+        listener.close()
+        temporary.cleanup()
+        raise RuntimeError("Editorial Manager simulator did not start")
+
+    def configure(**changes):
+        allowed = {
+            "captcha",
+            "dom_drift",
+            "submit_timeout_seconds",
+            "receipt_available",
+        }
+        if unknown := set(changes) - allowed:
+            raise ValueError(f"unknown simulator behaviors: {sorted(unknown)}")
+        for name, value in changes.items():
+            setattr(app.state.behavior, name, value)
+
+    origin = f"http://{host}:{port}"
+    handle = SimpleNamespace(
+        app=app,
+        host=host,
+        port=port,
+        origin=origin,
+        url=f"{origin}/login",
+        policy=BrowserNetworkPolicy(
+            allowed_hosts=(host,), allow_loopback=True, environment="test"
+        ),
+        configure=configure,
+    )
+    try:
+        yield handle
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        if thread.is_alive():
+            server.force_exit = True
+            thread.join(timeout=5)
+        listener.close()
+        temporary.cleanup()
+        if thread.is_alive():
+            raise RuntimeError("Editorial Manager simulator did not stop")

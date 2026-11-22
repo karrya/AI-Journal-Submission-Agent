@@ -209,6 +209,7 @@ class EditorialManagerAdapter:
             self._verify_local_upload(upload)
             if index:
                 self.browser.goto(self._url(context, self.config.new_submission_path))
+                self._assert_current_url(context, self.config.new_submission_path)
                 self._assert_edit_page(context)
             self.browser.set_input_files(
                 self._selector(f"upload:{upload.purpose}"), upload.path

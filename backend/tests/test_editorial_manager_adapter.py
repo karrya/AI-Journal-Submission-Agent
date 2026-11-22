@@ -55,6 +55,7 @@ ADAPTER_CONFIG = {
         "declaration": "#declaration-{name}",
         "save_declarations": "#save-declarations",
         "upload:main_document": "#main-document",
+        "upload:cover_letter": "#cover-document",
         "upload": "#upload",
         "review_article_type": "#review-article-type",
         "review_title": "#review-title",
@@ -111,6 +112,8 @@ def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
     draft = app.state.adapter_drafts[draft_id]
     unknown = ["surprise_field"] if app.state.adapter_unknown_required else []
     required = sorted(EXPECTED_REQUIRED_FIELDS) + unknown
+    if app.state.adapter_multi_file:
+        required.append("cover_letter")
     dom_version = "drifted" if app.state.adapter_dom_drift else "em-test-v1"
     metadata = draft["metadata"]
     authors = draft["authors"]
@@ -126,6 +129,11 @@ def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
     declaration_input = (
         '<input id="declaration-original_work" name="declaration-original_work" '
         f'value="{str(declarations.get("original_work", "")).lower()}">'
+    )
+    cover_input = (
+        '<input id="cover-document" name="cover_document" type="file">'
+        if app.state.adapter_multi_file
+        else ""
     )
     body = (
         f'<div id="account">{html.escape(draft["account"])}</div>'
@@ -146,6 +154,7 @@ def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
         f'<form method="post" action="/adapter/submission/{draft_id}/upload" '
         'enctype="multipart/form-data">'
         '<input id="main-document" name="document" type="file">'
+        f'{cover_input}'
         '<button id="upload" type="submit">Upload</button></form>'
     )
     return HTMLResponse(f"<!doctype html><html><body>{body}</body></html>")
@@ -204,6 +213,7 @@ def install_adapter_pages(em_server) -> None:
     app.state.adapter_review_title_override = None
     app.state.adapter_review_metadata_overrides = {}
     app.state.adapter_redirect_stage = None
+    app.state.adapter_multi_file = False
 
     def new_draft(account: str) -> dict:
         for draft in app.state.adapter_drafts.values():
@@ -271,6 +281,10 @@ def install_adapter_pages(em_server) -> None:
         draft_id = next(
             key for key, value in app.state.adapter_drafts.items() if value is draft
         )
+        if app.state.adapter_redirect_stage == "second_upload" and draft["files"]:
+            return RedirectResponse(
+                f"/adapter/unexpected/{draft_id}/edit", status_code=303
+            )
         return _edit_page(request, draft_id)
 
     @app.post("/adapter/submission/{draft_id}/metadata", response_class=HTMLResponse)
@@ -341,17 +355,30 @@ def install_adapter_pages(em_server) -> None:
         if draft is None:
             return HTMLResponse("Unknown draft", status_code=404)
         form = await request.form()
-        document = form.get("document")
-        if not isinstance(document, UploadFile):
+        document = None
+        purpose = ""
+        for candidate_purpose, field in (
+            ("main_document", "document"),
+            ("cover_letter", "cover_document"),
+        ):
+            candidate = form.get(field)
+            if isinstance(candidate, UploadFile) and candidate.filename:
+                document = candidate
+                purpose = candidate_purpose
+                break
+        if document is None:
             return HTMLResponse("Upload required", status_code=422)
         content = await document.read()
         await document.close()
+        for item in form.values():
+            if isinstance(item, UploadFile) and item is not document:
+                await item.close()
         draft["files"] = [
-            item for item in draft["files"] if item["purpose"] != "main_document"
+            item for item in draft["files"] if item["purpose"] != purpose
         ]
         draft["files"].append(
             {
-                "purpose": "main_document",
+                "purpose": purpose,
                 "filename": document.filename,
                 "size_bytes": len(content),
                 "platform_sha256": sha256(content).hexdigest(),
@@ -538,6 +565,36 @@ def test_prepare_rejects_unexpected_same_origin_transition(
     em_server.app.state.adapter_redirect_stage = stage
     with pytest.raises(AdapterContractError):
         adapter.prepare(adapter_context)
+    assert em_server.app.state.adapter_submit_count == 0
+
+
+def test_prepare_rejects_second_upload_navigation_redirect(
+    em_server, adapter, adapter_context, tmp_path
+):
+    cover = tmp_path / "cover.pdf"
+    cover.write_bytes(b"%PDF-1.4\nsecond frozen upload\n%%EOF\n")
+    context = AdapterContext(
+        **{
+            **adapter_context.__dict__,
+            "files": (
+                *adapter_context.files,
+                FrozenUpload(
+                    path=cover,
+                    purpose="cover_letter",
+                    filename="cover.pdf",
+                    sha256=sha256(cover.read_bytes()).hexdigest(),
+                ),
+            ),
+        }
+    )
+    em_server.app.state.adapter_multi_file = True
+    em_server.app.state.adapter_redirect_stage = "second_upload"
+
+    with pytest.raises(AdapterContractError):
+        adapter.prepare(context)
+
+    draft = em_server.app.state.adapter_drafts["EM-0001"]
+    assert [item["purpose"] for item in draft["files"]] == ["main_document"]
     assert em_server.app.state.adapter_submit_count == 0
 
 

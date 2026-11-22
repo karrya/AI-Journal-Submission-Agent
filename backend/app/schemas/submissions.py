@@ -54,6 +54,37 @@ class SubmissionTransition(InputModel):
     external_status: str | None = Field(default=None, min_length=1, max_length=255)
 
 
+class SubmissionConfirmationContextResponse(OutputModel):
+    submission_id: UUID
+    task_id: UUID
+    task_status: str
+    summary: dict[str, Any]
+    summary_hash: str
+    evidence_ids: list[UUID]
+    allowed_actions: list[str]
+
+
+class SubmissionConfirmationChallengeResponse(OutputModel):
+    id: UUID
+    token: str
+    summary_hash: str
+
+
+class SubmissionConfirmationRequest(InputModel):
+    confirmation_id: UUID
+    token: str = Field(min_length=1, max_length=512)
+    summary_hash: str = Field(min_length=64, max_length=64)
+
+
+class SubmissionReconcile(InputModel):
+    outcome: Literal["submitted", "not_submitted"]
+    note: str = Field(min_length=1, max_length=2000)
+    external_manuscript_id: str | None = Field(
+        default=None, min_length=1, max_length=255
+    )
+    evidence_ids: list[UUID] = Field(default_factory=list, max_length=100)
+
+
 class SubmissionFileInput(InputModel):
     manuscript_file_id: UUID
     purpose: str = Field(min_length=1, max_length=64)

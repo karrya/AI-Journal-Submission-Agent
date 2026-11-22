@@ -10,19 +10,25 @@ from app.api.v1.deps import Principal, get_principal, require_csrf
 from app.core.database import get_db
 from app.models import SubmissionEvidence
 from app.schemas.submissions import (
+    SubmissionConfirmationChallengeResponse,
+    SubmissionConfirmationContextResponse,
+    SubmissionConfirmationRequest,
     SubmissionEvidenceResponse,
     SubmissionHistoryListResponse,
     SubmissionPrepare,
+    SubmissionReconcile,
     SubmissionResponse,
     SubmissionTaskResponse,
     SubmissionTransition,
 )
 from app.services.permissions import Permission
+from app.services.submission_confirmation import SubmissionConfirmationService
 from app.services.submission_evidence import (
     MAX_EVIDENCE_SIZE,
     SubmissionEvidenceService,
 )
 from app.services.submission_preparation import SubmissionPreparationService
+from app.services.submission_reconciliation import SubmissionReconciliationService
 from app.services.submissions import SubmissionService
 
 router = APIRouter(prefix="/api/v1", tags=["submissions"])
@@ -60,6 +66,84 @@ def prepare_submission(
         db, principal.user, request.state.request_id
     ).prepare(str(submission_id), payload)
     return SubmissionTaskResponse.model_validate(task)
+
+
+@router.get(
+    "/submissions/{submission_id}/confirmation-context",
+    response_model=SubmissionConfirmationContextResponse,
+)
+def get_submission_confirmation_context(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> SubmissionConfirmationContextResponse:
+    service = SubmissionConfirmationService(db, request.state.request_id)
+    task = service.latest_task(str(submission_id))
+    return service.context(task=task, user=principal.user)
+
+
+@router.post(
+    "/submissions/{submission_id}/confirmation-challenges",
+    response_model=SubmissionConfirmationChallengeResponse,
+)
+def create_submission_confirmation_challenge(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionConfirmationChallengeResponse:
+    service = SubmissionConfirmationService(db, request.state.request_id)
+    task = service.latest_task(str(submission_id))
+    try:
+        challenge = service.create_challenge(task=task, user=principal.user)
+        response = SubmissionConfirmationChallengeResponse.model_validate(challenge)
+        db.commit()
+        return response
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post(
+    "/submissions/{submission_id}/confirm-submission",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def confirm_submission(
+    request: Request,
+    submission_id: UUID,
+    payload: SubmissionConfirmationRequest,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    service = SubmissionConfirmationService(db, request.state.request_id)
+    task = service.latest_task(str(submission_id))
+    service.consume(
+        task=task,
+        confirmation_id=str(payload.confirmation_id),
+        token=payload.token,
+        summary_hash=payload.summary_hash,
+        user=principal.user,
+    )
+    return SubmissionTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/submissions/{submission_id}/reconcile",
+    response_model=SubmissionResponse,
+    response_model_exclude_none=True,
+)
+def reconcile_submission(
+    request: Request,
+    submission_id: UUID,
+    payload: SubmissionReconcile,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionResponse:
+    return SubmissionReconciliationService(
+        db, principal.user, request.state.request_id
+    ).reconcile(str(submission_id), payload)
 
 
 @router.post(

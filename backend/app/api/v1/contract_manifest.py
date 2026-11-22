@@ -107,6 +107,24 @@ CONTRACTS: tuple[RouteContract, ...] = (
         "POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"
     ),
     RouteContract(
+        "GET",
+        "/submissions/{submission_id}/confirmation-context",
+        "SubmissionConfirmationContextResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/confirmation-challenges",
+        "SubmissionConfirmationChallengeResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/confirm-submission",
+        "SubmissionTaskResponse",
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/reconcile", "SubmissionResponse"
+    ),
+    RouteContract(
         "POST", "/submissions/{submission_id}/cancel", "SubmissionTaskResponse"
     ),
     RouteContract(

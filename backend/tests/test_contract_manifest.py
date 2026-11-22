@@ -109,6 +109,22 @@ EXPECTED_ROUTES = {
     ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
     ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
     ("POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"),
+    (
+        "GET",
+        "/submissions/{submission_id}/confirmation-context",
+        "SubmissionConfirmationContextResponse",
+    ),
+    (
+        "POST",
+        "/submissions/{submission_id}/confirmation-challenges",
+        "SubmissionConfirmationChallengeResponse",
+    ),
+    (
+        "POST",
+        "/submissions/{submission_id}/confirm-submission",
+        "SubmissionTaskResponse",
+    ),
+    ("POST", "/submissions/{submission_id}/reconcile", "SubmissionResponse"),
     ("POST", "/submissions/{submission_id}/cancel", "SubmissionTaskResponse"),
     ("POST", "/submissions/{submission_id}/retry", "SubmissionTaskResponse"),
     ("POST", "/submissions/{submission_id}/resume", "SubmissionTaskResponse"),
@@ -243,6 +259,18 @@ def test_submission_openapi_contract_uses_dedicated_schemas_and_localized_metada
         },
         "/api/v1/submissions/{submission_id}/prepare": {
             "post": ("冻结材料并创建投稿准备任务", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirmation-context": {
+            "get": ("获取最终投稿确认上下文", "SubmissionConfirmationContextResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirmation-challenges": {
+            "post": ("签发一次性最终投稿确认挑战", "SubmissionConfirmationChallengeResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirm-submission": {
+            "post": ("消费确认并授权最终投稿", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/reconcile": {
+            "post": ("人工核查最终投稿结果", "SubmissionResponse"),
         },
         "/api/v1/submissions/{submission_id}/cancel": {
             "post": ("取消投稿自动化任务", "SubmissionTaskResponse"),

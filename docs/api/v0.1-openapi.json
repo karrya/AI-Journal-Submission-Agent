@@ -2825,6 +2825,294 @@
         }
       }
     },
+    "/api/v1/submissions/{submission_id}/confirmation-context": {
+      "get": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "获取最终投稿确认上下文",
+        "operationId": "get_submission_confirmation_context_api_v1_submissions__submission_id__confirmation_context_get",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConfirmationContextResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/confirmation-challenges": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "签发一次性最终投稿确认挑战",
+        "operationId": "create_submission_confirmation_challenge_api_v1_submissions__submission_id__confirmation_challenges_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConfirmationChallengeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/confirm-submission": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "消费确认并授权最终投稿",
+        "operationId": "confirm_submission_api_v1_submissions__submission_id__confirm_submission_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionConfirmationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/submissions/{submission_id}/reconcile": {
+      "post": {
+        "tags": [
+          "submissions"
+        ],
+        "summary": "人工核查最终投稿结果",
+        "operationId": "reconcile_submission_api_v1_submissions__submission_id__reconcile_post",
+        "parameters": [
+          {
+            "name": "submission_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "投稿 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionReconcile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/submissions/{submission_id}/cancel": {
       "post": {
         "tags": [
@@ -13734,6 +14022,114 @@
         ],
         "title": "注册任务响应"
       },
+      "SubmissionConfirmationChallengeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "token": {
+            "type": "string",
+            "title": "一次性确认令牌"
+          },
+          "summary_hash": {
+            "type": "string",
+            "title": "冻结摘要哈希"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "summary_hash"
+        ],
+        "title": "最终投稿确认挑战响应"
+      },
+      "SubmissionConfirmationContextResponse": {
+        "properties": {
+          "submission_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "投稿 ID"
+          },
+          "task_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "任务 ID"
+          },
+          "task_status": {
+            "type": "string",
+            "title": "任务状态"
+          },
+          "summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "冻结摘要"
+          },
+          "summary_hash": {
+            "type": "string",
+            "title": "冻结摘要哈希"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "证据 ID 列表"
+          },
+          "allowed_actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "可用操作"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "submission_id",
+          "task_id",
+          "task_status",
+          "summary",
+          "summary_hash",
+          "evidence_ids",
+          "allowed_actions"
+        ],
+        "title": "最终投稿确认上下文响应"
+      },
+      "SubmissionConfirmationRequest": {
+        "properties": {
+          "confirmation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "确认记录 ID"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "一次性确认令牌"
+          },
+          "summary_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "冻结摘要哈希"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation_id",
+          "token",
+          "summary_hash"
+        ],
+        "title": "最终投稿确认请求"
+      },
       "SubmissionCreate": {
         "properties": {
           "author_id": {
@@ -14189,6 +14585,53 @@
           "files"
         ],
         "title": "投稿准备请求"
+      },
+      "SubmissionReconcile": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "not_submitted"
+            ],
+            "title": "人工核查结果"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "流转备注"
+          },
+          "external_manuscript_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "外部稿件编号"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "证据 ID 列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "note"
+        ],
+        "title": "投稿结果人工核查请求"
       },
       "SubmissionResponse": {
         "properties": {

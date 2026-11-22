@@ -63,6 +63,57 @@ def prepare_submission(
 
 
 @router.post(
+    "/submissions/{submission_id}/cancel",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def cancel_submission(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    task = SubmissionService(db, principal.user, request.state.request_id).cancel(
+        str(submission_id)
+    )
+    return SubmissionTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/submissions/{submission_id}/retry",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def retry_submission(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    task = SubmissionService(db, principal.user, request.state.request_id).retry(
+        str(submission_id)
+    )
+    return SubmissionTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/submissions/{submission_id}/resume",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def resume_submission(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    task = SubmissionService(db, principal.user, request.state.request_id).resume(
+        str(submission_id)
+    )
+    return SubmissionTaskResponse.model_validate(task)
+
+
+@router.post(
     "/submissions/{submission_id}/transitions",
     response_model=SubmissionResponse,
     response_model_exclude_none=True,

@@ -15,7 +15,9 @@ from app.models import (
     JournalSubmissionPortal,
     Publisher,
     Submission,
+    SubmissionConfirmation,
     SubmissionStatusHistory,
+    SubmissionTask,
     User,
 )
 from app.repositories.submissions import SubmissionRepository
@@ -30,6 +32,7 @@ from app.schemas.submissions import (
 )
 from app.services.audit import AuditService
 from app.services.permissions import Permission, require_author_permission
+from app.services.submission_task_workflow import SubmissionTaskWorkflowService
 from app.services.submission_workflow import SubmissionWorkflowService
 
 _AUDIT_FIELDS = frozenset(
@@ -83,6 +86,7 @@ class SubmissionService:
         self.request_id = request_id or str(uuid4())
         self.repository = SubmissionRepository(db)
         self.workflow = SubmissionWorkflowService()
+        self.task_workflow = SubmissionTaskWorkflowService()
         self.audit = AuditService(db)
 
     def _require_author(self, author_id: str, *permissions: Permission) -> Author:
@@ -335,6 +339,122 @@ class SubmissionService:
                 )
             )
         return SubmissionHistoryListResponse(items=items)
+
+    def _latest_task_for_update(self, submission_id: str) -> SubmissionTask:
+        task = self.db.scalar(
+            select(SubmissionTask)
+            .where(SubmissionTask.submission_id == submission_id)
+            .order_by(SubmissionTask.created_at.desc(), SubmissionTask.id.desc())
+            .limit(1)
+            .with_for_update()
+        )
+        if task is None:
+            raise _not_found()
+        return task
+
+    def _action_target(
+        self, submission_id: str
+    ) -> tuple[Submission, SubmissionTask]:
+        submission = self.get_mutable_record(
+            submission_id,
+            Permission.SUBMISSION_READ,
+            Permission.SUBMISSION_MANAGE,
+            lock=True,
+        )
+        return submission, self._latest_task_for_update(submission.id)
+
+    def cancel(self, submission_id: str) -> SubmissionTask:
+        try:
+            submission, task = self._action_target(submission_id)
+            consumed = self.db.scalar(
+                select(SubmissionConfirmation.id)
+                .where(
+                    SubmissionConfirmation.submission_task_id == task.id,
+                    SubmissionConfirmation.consumed_at.is_not(None),
+                )
+                .limit(1)
+            )
+            if consumed is not None:
+                raise AppError(
+                    409,
+                    "CONFIRMATION_CONSUMED",
+                    "最终确认已消费，不能普通取消投稿任务",
+                )
+            if submission.status not in {"preparing", "awaiting_confirmation"}:
+                raise AppError(
+                    409, "INVALID_SUBMISSION_STATE", "当前投稿状态不能取消自动化任务"
+                )
+            previous = submission.status
+            self.task_workflow.cancel(task)
+            submission.status = "cancelled"
+            self.repository.add_history(
+                SubmissionStatusHistory(
+                    submission_id=submission.id,
+                    from_status=previous,
+                    to_status="cancelled",
+                    source="automation",
+                    task_id=task.id,
+                    actor_user_id=self.user.id,
+                    note="用户取消投稿自动化任务",
+                )
+            )
+            self._audit(
+                action="submission.cancel",
+                submission=submission,
+                before={"status": previous},
+                after={"status": "cancelled"},
+            )
+            self.db.commit()
+            return task
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def retry(self, submission_id: str) -> SubmissionTask:
+        try:
+            submission, task = self._action_target(submission_id)
+            self.task_workflow.retry(task)
+            self._audit(
+                action="submission.retry",
+                submission=submission,
+                before={"status": submission.status},
+                after={"status": submission.status},
+            )
+            self.db.commit()
+            return task
+        except IntegrityError:
+            self.db.rollback()
+            raise AppError(
+                409,
+                "SUBMISSION_TASK_ACTIVE",
+                "同一投稿或期刊账号已有替代任务，不能重试旧任务",
+            ) from None
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def resume(self, submission_id: str) -> SubmissionTask:
+        try:
+            submission, task = self._action_target(submission_id)
+            self.task_workflow.resume(task)
+            self._audit(
+                action="submission.resume",
+                submission=submission,
+                before={"status": submission.status},
+                after={"status": submission.status},
+            )
+            self.db.commit()
+            return task
+        except IntegrityError:
+            self.db.rollback()
+            raise AppError(
+                409,
+                "SUBMISSION_TASK_ACTIVE",
+                "同一投稿或期刊账号已有替代任务，不能恢复旧任务",
+            ) from None
+        except Exception:
+            self.db.rollback()
+            raise
 
     def transition(
         self, submission_id: str, payload: SubmissionTransition

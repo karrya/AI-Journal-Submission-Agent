@@ -55,6 +55,31 @@ class EditorialManagerAdapter:
             raise self._contract_error()
         return f"{parsed.scheme}://{parsed.netloc}{path}"
 
+    def _draft_url_path(self, template: str, draft_id: str) -> str:
+        return template.format(draft_id=quote(draft_id, safe=""))
+
+    def _assert_current_url(self, context: AdapterContext, expected_path: str) -> None:
+        # AutomationBrowser deliberately exposes no page evaluation; only read its URL.
+        page = getattr(self.browser, "_page", None)
+        current_url = getattr(page, "url", None)
+        if not isinstance(current_url, str):
+            raise self._contract_error()
+        expected = urlsplit(self._url(context, expected_path))
+        actual = urlsplit(current_url)
+        expected_port = expected.port or (443 if expected.scheme == "https" else 80)
+        actual_port = actual.port or (443 if actual.scheme == "https" else 80)
+        if (
+            actual.scheme != expected.scheme
+            or actual.hostname != expected.hostname
+            or actual_port != expected_port
+            or actual.path != expected.path
+            or actual.query != expected.query
+            or actual.fragment != expected.fragment
+            or actual.username is not None
+            or actual.password is not None
+        ):
+            raise self._contract_error()
+
     def _selector(self, key: str, **values: Any) -> str:
         try:
             return self.config.selectors[key].format(**values)
@@ -92,20 +117,25 @@ class EditorialManagerAdapter:
 
     def _login(self, context: AdapterContext) -> None:
         self.browser.goto(self._url(context, self.config.login_path))
+        self._assert_current_url(context, self.config.login_path)
         self.browser.fill(self._selector("username"), context.login_name)
         self.browser.fill(self._selector("password"), context.secret)
         self.browser.click(self._selector("login"))
+        self._assert_current_url(context, self.config.new_submission_path)
         self.browser.goto(self._url(context, self.config.new_submission_path))
+        self._assert_current_url(context, self.config.new_submission_path)
         self._assert_edit_page(context)
 
     def _start_draft(self, context: AdapterContext) -> str:
+        self._assert_current_url(context, self.config.new_submission_path)
         self._assert_edit_page(context)
         draft_id = self.browser.text(self._selector("draft_id")).strip()
         if not _DRAFT_ID.fullmatch(draft_id):
             raise self._contract_error()
         return draft_id
 
-    def _fill_metadata(self, metadata: dict[str, Any]) -> None:
+    def _fill_metadata(self, context: AdapterContext) -> None:
+        metadata = context.metadata
         for name in _METADATA_FIELDS:
             if name not in metadata:
                 raise self._contract_error()
@@ -120,8 +150,10 @@ class EditorialManagerAdapter:
                 raise self._contract_error()
             self.browser.fill(self._selector(name), value)
         self.browser.click(self._selector("save_metadata"))
+        self._assert_current_url(context, self.config.new_submission_path)
 
-    def _fill_authors(self, authors: tuple[dict[str, Any], ...]) -> None:
+    def _fill_authors(self, context: AdapterContext) -> None:
+        authors = context.authors
         if not authors:
             raise self._contract_error()
         for position, author in enumerate(authors, start=1):
@@ -141,8 +173,10 @@ class EditorialManagerAdapter:
                 str(author["is_corresponding"]).lower(),
             )
         self.browser.click(self._selector("save_authors"))
+        self._assert_current_url(context, self.config.new_submission_path)
 
-    def _confirm_declarations(self, declarations: dict[str, bool]) -> None:
+    def _confirm_declarations(self, context: AdapterContext) -> None:
+        declarations = context.declarations
         required = self.config.required_declarations
         if set(declarations) != set(required) or any(
             declarations.get(name) is not True for name in required
@@ -151,6 +185,7 @@ class EditorialManagerAdapter:
         for name in required:
             self.browser.fill(self._selector("declaration", name=name), "true")
         self.browser.click(self._selector("save_declarations"))
+        self._assert_current_url(context, self.config.new_submission_path)
 
     def _verify_local_upload(self, upload: FrozenUpload) -> int:
         try:
@@ -163,7 +198,7 @@ class EditorialManagerAdapter:
             raise self._contract_error()
         return len(content)
 
-    def _upload_and_verify(self, context: AdapterContext) -> None:
+    def _upload_and_verify(self, context: AdapterContext, *, draft_id: str) -> None:
         if not context.files or len({item.purpose for item in context.files}) != len(
             context.files
         ):
@@ -179,6 +214,9 @@ class EditorialManagerAdapter:
                 self._selector(f"upload:{upload.purpose}"), upload.path
             )
             self.browser.click(self._selector("upload"))
+            self._assert_current_url(
+                context, self._draft_url_path(self.config.draft_path, draft_id)
+            )
 
     @staticmethod
     def _expected_authors(context: AdapterContext) -> list[dict[str, Any]]:
@@ -194,6 +232,9 @@ class EditorialManagerAdapter:
     def _read_review_summary(
         self, context: AdapterContext, *, draft_id: str
     ) -> dict[str, Any]:
+        self._assert_current_url(
+            context, self._draft_url_path(self.config.draft_path, draft_id)
+        )
         if self.browser.text(self._selector("draft_id")).strip() != draft_id:
             raise self._contract_error()
         metadata = {
@@ -204,6 +245,9 @@ class EditorialManagerAdapter:
         metadata["keywords"] = self._json(
             self.browser.text(self._selector("review_keywords")), list
         )
+        frozen_metadata = {name: context.metadata.get(name) for name in _METADATA_FIELDS}
+        if self._normalized(metadata) != self._normalized(frozen_metadata):
+            raise self._contract_error()
         if any(not metadata[name] for name in _METADATA_FIELDS):
             raise self._contract_error()
         authors = self._json(self.browser.text(self._selector("review_authors")), list)
@@ -267,10 +311,10 @@ class EditorialManagerAdapter:
         try:
             self._login(context)
             draft_id = self._start_draft(context)
-            self._fill_metadata(context.metadata)
-            self._fill_authors(context.authors)
-            self._confirm_declarations(context.declarations)
-            self._upload_and_verify(context)
+            self._fill_metadata(context)
+            self._fill_authors(context)
+            self._confirm_declarations(context)
+            self._upload_and_verify(context, draft_id=draft_id)
             summary = self._read_review_summary(context, draft_id=draft_id)
             evidence = (
                 EvidenceInput(
@@ -293,12 +337,15 @@ class EditorialManagerAdapter:
             if not isinstance(draft_id, str) or not _DRAFT_ID.fullmatch(draft_id):
                 raise self._contract_error()
             self._login(context)
-            path = self.config.draft_path.format(draft_id=quote(draft_id, safe=""))
+            path = self._draft_url_path(self.config.draft_path, draft_id)
             self.browser.goto(self._url(context, path))
             actual_summary = self._read_review_summary(context, draft_id=draft_id)
             if self._normalized(actual_summary) != self._normalized(expected_summary):
                 raise self._contract_error()
             self.browser.click(self._selector("final_submit"))
+            self._assert_current_url(
+                context, self._draft_url_path(self.config.receipt_path, draft_id)
+            )
             try:
                 external_id = self.browser.text(self._selector("receipt_id")).strip()
                 status = self.browser.text(self._selector("receipt_status")).strip()

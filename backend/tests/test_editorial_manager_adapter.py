@@ -32,6 +32,7 @@ ADAPTER_CONFIG = {
     "login_path": "/adapter/login",
     "new_submission_path": "/adapter/submission/new",
     "draft_path": "/adapter/submission/{draft_id}/review",
+    "receipt_path": "/adapter/receipt/{draft_id}",
     "dom_version": "em-test-v1",
     "required_declarations": ["original_work"],
     "selectors": {
@@ -154,6 +155,7 @@ def _review_page(request: Request, draft_id: str) -> HTMLResponse:
     app = request.app
     draft = app.state.adapter_drafts[draft_id]
     metadata = dict(draft["metadata"])
+    metadata.update(app.state.adapter_review_metadata_overrides)
     if app.state.adapter_review_title_override is not None:
         metadata["title"] = app.state.adapter_review_title_override
     files = []
@@ -200,6 +202,8 @@ def install_adapter_pages(em_server) -> None:
     app.state.adapter_include_hash = True
     app.state.adapter_receipt_available = True
     app.state.adapter_review_title_override = None
+    app.state.adapter_review_metadata_overrides = {}
+    app.state.adapter_redirect_stage = None
 
     def new_draft(account: str) -> dict:
         for draft in app.state.adapter_drafts.values():
@@ -215,6 +219,18 @@ def install_adapter_pages(em_server) -> None:
         }
         app.state.adapter_drafts[draft_id] = draft
         return draft
+
+    @app.get("/adapter/unexpected/{draft_id}/edit", response_class=HTMLResponse)
+    async def adapter_unexpected_edit(request: Request, draft_id: str):
+        if _adapter_draft(request, draft_id) is None:
+            return HTMLResponse("Unknown draft", status_code=404)
+        return _edit_page(request, draft_id)
+
+    @app.get("/adapter/unexpected/{draft_id}/review", response_class=HTMLResponse)
+    async def adapter_unexpected_review(request: Request, draft_id: str):
+        if _adapter_draft(request, draft_id) is None:
+            return HTMLResponse("Unknown draft", status_code=404)
+        return _review_page(request, draft_id)
 
     @app.get("/adapter/login", response_class=HTMLResponse)
     async def adapter_login_form():
@@ -237,7 +253,12 @@ def install_adapter_pages(em_server) -> None:
         token = secrets.token_urlsafe(32)
         app.state.sessions[token] = "author@example.test"
         new_draft("author@example.test")
-        response = RedirectResponse("/adapter/submission/new", status_code=303)
+        target = (
+            "/adapter/login"
+            if app.state.adapter_redirect_stage == "login"
+            else "/adapter/submission/new"
+        )
+        response = RedirectResponse(target, status_code=303)
         response.set_cookie("em-test-session", token, httponly=True, samesite="strict")
         return response
 
@@ -265,7 +286,11 @@ def install_adapter_pages(em_server) -> None:
             "keywords": json.loads(str(form.get("keywords", "[]"))),
             "language": str(form.get("language", "")),
         }
-        return _edit_page(request, draft_id)
+        if app.state.adapter_redirect_stage == "metadata":
+            return RedirectResponse(
+                f"/adapter/unexpected/{draft_id}/edit", status_code=303
+            )
+        return RedirectResponse("/adapter/submission/new", status_code=303)
 
     @app.post("/adapter/submission/{draft_id}/authors", response_class=HTMLResponse)
     async def adapter_authors(request: Request, draft_id: str):
@@ -289,7 +314,11 @@ def install_adapter_pages(em_server) -> None:
                 }
             )
         draft["authors"] = authors
-        return _edit_page(request, draft_id)
+        if app.state.adapter_redirect_stage == "authors":
+            return RedirectResponse(
+                f"/adapter/unexpected/{draft_id}/edit", status_code=303
+            )
+        return RedirectResponse("/adapter/submission/new", status_code=303)
 
     @app.post("/adapter/submission/{draft_id}/declarations", response_class=HTMLResponse)
     async def adapter_declarations(request: Request, draft_id: str):
@@ -300,7 +329,11 @@ def install_adapter_pages(em_server) -> None:
         draft["declarations"] = {
             "original_work": form.get("declaration-original_work") == "true"
         }
-        return _edit_page(request, draft_id)
+        if app.state.adapter_redirect_stage == "declarations":
+            return RedirectResponse(
+                f"/adapter/unexpected/{draft_id}/edit", status_code=303
+            )
+        return RedirectResponse("/adapter/submission/new", status_code=303)
 
     @app.post("/adapter/submission/{draft_id}/upload")
     async def adapter_upload(request: Request, draft_id: str):
@@ -324,9 +357,12 @@ def install_adapter_pages(em_server) -> None:
                 "platform_sha256": sha256(content).hexdigest(),
             }
         )
-        return RedirectResponse(
-            f"/adapter/submission/{draft_id}/review", status_code=303
+        target = (
+            f"/adapter/unexpected/{draft_id}/review"
+            if app.state.adapter_redirect_stage == "upload"
+            else f"/adapter/submission/{draft_id}/review"
         )
+        return RedirectResponse(target, status_code=303)
 
     @app.get("/adapter/submission/{draft_id}/review", response_class=HTMLResponse)
     async def adapter_review(request: Request, draft_id: str):
@@ -335,6 +371,10 @@ def install_adapter_pages(em_server) -> None:
             return HTMLResponse("Unknown draft", status_code=404)
         if not draft["files"]:
             return HTMLResponse("Upload required", status_code=409)
+        if app.state.adapter_redirect_stage == "draft":
+            return RedirectResponse(
+                f"/adapter/unexpected/{draft_id}/review", status_code=303
+            )
         return _review_page(request, draft_id)
 
     @app.post("/adapter/submission/{draft_id}/submit")
@@ -445,6 +485,73 @@ def test_platform_hash_is_optional_and_not_claimed_when_absent(
         {"purpose": "main_document", "sha256": adapter_context.files[0].sha256}
     ]
     assert "platform_hash_verified" not in result.summary
+
+
+@pytest.mark.parametrize(
+    ("field", "altered"),
+    [
+        ("article_type", "changed"),
+        ("title", "changed"),
+        ("abstract", "changed"),
+        ("keywords", ["changed"]),
+        ("language", "fr"),
+    ],
+)
+def test_prepare_rejects_altered_frozen_metadata(
+    em_server, adapter, adapter_context, field, altered
+):
+    em_server.app.state.adapter_review_metadata_overrides = {field: altered}
+    with pytest.raises(AdapterContractError):
+        adapter.prepare(adapter_context)
+    assert em_server.app.state.adapter_submit_count == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "altered"),
+    [
+        ("article_type", "changed"),
+        ("title", "changed"),
+        ("abstract", "changed"),
+        ("keywords", ["changed"]),
+        ("language", "fr"),
+    ],
+)
+def test_submit_rejects_altered_platform_metadata(
+    em_server, adapter, adapter_context, field, altered
+):
+    prepared = adapter.prepare(adapter_context)
+    em_server.app.state.adapter_review_metadata_overrides = {field: altered}
+    context = AdapterContext(
+        **{**adapter_context.__dict__, "checkpoint": prepared.checkpoint}
+    )
+    with pytest.raises(AdapterContractError):
+        adapter.submit(context, prepared.summary)
+    assert em_server.app.state.adapter_submit_count == 0
+
+
+@pytest.mark.parametrize(
+    "stage", ["login", "metadata", "authors", "declarations", "upload"]
+)
+def test_prepare_rejects_unexpected_same_origin_transition(
+    em_server, adapter, adapter_context, stage
+):
+    em_server.app.state.adapter_redirect_stage = stage
+    with pytest.raises(AdapterContractError):
+        adapter.prepare(adapter_context)
+    assert em_server.app.state.adapter_submit_count == 0
+
+
+def test_submit_rejects_unexpected_same_origin_draft_redirect(
+    em_server, adapter, adapter_context
+):
+    prepared = adapter.prepare(adapter_context)
+    em_server.app.state.adapter_redirect_stage = "draft"
+    context = AdapterContext(
+        **{**adapter_context.__dict__, "checkpoint": prepared.checkpoint}
+    )
+    with pytest.raises(AdapterContractError):
+        adapter.submit(context, prepared.summary)
+    assert em_server.app.state.adapter_submit_count == 0
 
 
 def test_editorial_manager_refuses_changed_review_summary(

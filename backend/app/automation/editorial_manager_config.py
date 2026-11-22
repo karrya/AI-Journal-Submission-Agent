@@ -56,11 +56,12 @@ class EditorialManagerAdapterConfig(InputModel):
     login_path: str
     new_submission_path: str
     draft_path: str
+    receipt_path: str
     dom_version: str = Field(min_length=1)
     selectors: dict[str, str]
     required_declarations: list[str] = Field(min_length=1)
 
-    @field_validator("login_path", "new_submission_path", "draft_path")
+    @field_validator("login_path", "new_submission_path", "draft_path", "receipt_path")
     @classmethod
     def validate_relative_path(cls, value: str) -> str:
         parsed = urlsplit(value)
@@ -84,7 +85,7 @@ class EditorialManagerAdapterConfig(InputModel):
             raise ValueError("only draft_path may contain a path template")
         return value
 
-    @field_validator("draft_path")
+    @field_validator("draft_path", "receipt_path")
     @classmethod
     def validate_draft_template(cls, value: str) -> str:
         if value.count("{draft_id}") != 1 or value.replace(

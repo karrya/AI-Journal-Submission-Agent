@@ -56,27 +56,28 @@ class MacOSKeychainCredentialStore:
 
     def _schedule_delete(self, reference: str) -> None:
         """Persist a retry marker before acknowledging a failed deletion."""
-        path = self._pending_path(reference)
-        self.pending_root.mkdir(parents=True, mode=0o700, exist_ok=True)
-        os.chmod(self.pending_root, 0o700)
-        temporary = self.pending_root / f".{uuid4()}.tmp"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        if hasattr(os, "O_NOFOLLOW"):
-            flags |= os.O_NOFOLLOW
-        descriptor = os.open(temporary, flags, 0o600)
         try:
-            with os.fdopen(descriptor, "wb") as stream:
-                descriptor = -1
-                stream.write(reference.encode("ascii"))
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
+            path = self._pending_path(reference)
+            self.pending_root.mkdir(parents=True, mode=0o700, exist_ok=True)
+            os.chmod(self.pending_root, 0o700)
+            temporary = self.pending_root / f".{uuid4()}.tmp"
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            descriptor = os.open(temporary, flags, 0o600)
+            try:
+                with os.fdopen(descriptor, "wb") as stream:
+                    descriptor = -1
+                    stream.write(reference.encode("ascii"))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, path)
+            finally:
+                if descriptor >= 0:
+                    os.close(descriptor)
+                temporary.unlink(missing_ok=True)
         except OSError:
             raise CredentialStoreError("credential deletion could not be queued") from None
-        finally:
-            if descriptor >= 0:
-                os.close(descriptor)
-            temporary.unlink(missing_ok=True)
 
     def _discard_delete(self, reference: str) -> None:
         try:

@@ -1,5 +1,8 @@
 import json
+import os
 import stat
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -7,9 +10,10 @@ from uuid import uuid4
 import pytest
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import JournalAccount, OperationLog
+from app.models import JournalAccount, OperationLog, User
 from app.schemas.submission_accounts import (
     JournalAccountCreate,
     JournalAccountResponse,
@@ -74,6 +78,63 @@ def fail_next_delete(fake_keyring, monkeypatch):
         original(service, reference)
 
     monkeypatch.setattr(fake_keyring, "delete_password", fail_once)
+
+
+def fail_tombstone_filesystem(stage, pending_root, monkeypatch):
+    failed = False
+
+    def trip():
+        nonlocal failed
+        if failed:
+            return False
+        failed = True
+        return True
+
+    if stage == "mkdir":
+        original = Path.mkdir
+
+        def fail_mkdir(path, *args, **kwargs):
+            if path == pending_root and trip():
+                raise OSError("injected tombstone mkdir failure")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "mkdir", fail_mkdir)
+    elif stage == "chmod":
+        original = os.chmod
+
+        def fail_chmod(path, *args, **kwargs):
+            if Path(path) == pending_root and trip():
+                raise OSError("injected tombstone chmod failure")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "chmod", fail_chmod)
+    elif stage == "open":
+        original = os.open
+
+        def fail_open(path, *args, **kwargs):
+            if Path(path).parent == pending_root and trip():
+                raise OSError("injected tombstone open failure")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "open", fail_open)
+    elif stage == "replace":
+        original = os.replace
+
+        def fail_replace(source, destination):
+            if Path(destination).parent == pending_root and trip():
+                raise OSError("injected tombstone replace failure")
+            return original(source, destination)
+
+        monkeypatch.setattr(os, "replace", fail_replace)
+    else:
+        original = Path.unlink
+
+        def fail_unlink(path, *args, **kwargs):
+            if path.parent == pending_root and trip():
+                raise OSError("injected tombstone unlink failure")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "unlink", fail_unlink)
 
 
 def reconciled_store(fake_keyring, test_storage_root):
@@ -560,3 +621,119 @@ def test_post_delete_database_failures_are_retryable_and_never_report_live_sessi
     assert service.get(account.id).has_session is False
     assert revoke_or_disable().has_session is False
     assert account.session_ref is None
+
+
+@pytest.mark.parametrize("stage", ["mkdir", "chmod", "open", "replace", "unlink"])
+@pytest.mark.parametrize("target", ["duplicate", "session"])
+def test_tombstone_filesystem_failures_preserve_original_errors(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+    monkeypatch,
+    target,
+    stage,
+):
+    pending_root = test_storage_root / "accounts" / ".credential-deletions"
+    if target == "duplicate":
+        grant_account_access(grant_factory, operator, submission_records.author)
+        create_account(db_session, operator, submission_records, fake_keyring)
+    fail_next_delete(fake_keyring, monkeypatch)
+    fail_tombstone_filesystem(stage, pending_root, monkeypatch)
+
+    if target == "duplicate":
+        with pytest.raises(AppError) as caught:
+            create_account(db_session, operator, submission_records, fake_keyring)
+        assert caught.value.status_code == 409
+        assert caught.value.code == "JOURNAL_ACCOUNT_CONFLICT"
+    else:
+        sessions = EncryptedSessionStore(account_store(fake_keyring), test_storage_root)
+        with pytest.raises(TypeError):
+            sessions.save(str(uuid4()), {"not_json": object()})
+
+
+def test_concurrent_rotations_keep_row_lock_and_track_every_new_secret(
+    db_session,
+    db_engine,
+    operator,
+    submission_records,
+    grant_factory,
+    fake_keyring,
+    test_storage_root,
+):
+    grant_account_access(grant_factory, operator, submission_records.author)
+    created = create_account(db_session, operator, submission_records, fake_keyring)
+    account = db_session.get(JournalAccount, str(created.id))
+    original_ref = account.credential_ref
+    stale_ref = account_store(fake_keyring).put(
+        login_name="stale", secret="stale-secret"
+    )
+    account.retired_credential_ref = stale_ref
+    db_session.commit()
+    account_id = account.id
+    operator_id = operator.id
+    first_deleted_stale = threading.Event()
+    second_finished = threading.Event()
+
+    def rotate(first, password):
+        with Session(bind=db_engine, expire_on_commit=False) as session:
+            store = account_store(fake_keyring)
+            if first:
+                original_delete = store.delete
+
+                def delete_and_signal(reference):
+                    result = original_delete(reference)
+                    if reference == stale_ref:
+                        first_deleted_stale.set()
+                    return result
+
+                store.delete = delete_and_signal
+            service = JournalAccountService(
+                session,
+                session.get(User, operator_id),
+                f"concurrent-{password}",
+                credential_store=store,
+            )
+            if first:
+                original_commit = session.commit
+
+                def pause_after_reconciliation_commit():
+                    current = session.get(JournalAccount, account_id)
+                    is_reconciliation = (
+                        current.credential_ref == original_ref
+                        and current.retired_credential_ref is None
+                    )
+                    original_commit()
+                    if is_reconciliation:
+                        assert second_finished.wait(timeout=10)
+
+                session.commit = pause_after_reconciliation_commit
+            try:
+                return service.update(
+                    account_id, JournalAccountUpdate(password=password)
+                )
+            finally:
+                if not first:
+                    second_finished.set()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(rotate, True, "first-rotation")
+        assert first_deleted_stale.wait(timeout=10)
+        second = executor.submit(rotate, False, "second-rotation")
+        first.result(timeout=20)
+        second.result(timeout=20)
+
+    db_session.expire_all()
+    account = db_session.get(JournalAccount, account_id)
+    secrets = {
+        reference: secret
+        for (service, reference), secret in fake_keyring.secrets.items()
+        if service == "asa-test"
+    }
+    assert account.credential_ref != original_ref
+    tracked_refs = {account.credential_ref, account.retired_credential_ref} - {None}
+    assert set(secrets) == tracked_refs
+    assert original_ref not in secrets
+    assert stale_ref not in secrets

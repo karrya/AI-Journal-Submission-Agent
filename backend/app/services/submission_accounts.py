@@ -151,17 +151,27 @@ class JournalAccountService:
             # Cleanup must never replace the original business/persistence error.
             pass
 
-    def _reconcile_retired_credential(self, account: JournalAccount) -> None:
+    def _reconcile_retired_credential(
+        self, account: JournalAccount, *, commit: bool = True
+    ) -> None:
         reference = account.retired_credential_ref
         if reference is None:
             return
         try:
+            if commit:
+                # Cleanup outside update() must not overwrite a newer rotation.
+                self.db.refresh(account, with_for_update=True)
+                if account.retired_credential_ref != reference:
+                    self.db.rollback()
+                    return
             self.credentials.delete(reference)
             account.retired_credential_ref = None
-            self.db.commit()
+            if commit:
+                self.db.commit()
         except Exception:
             # The retired reference remains durable and will be retried later.
-            self.db.rollback()
+            if commit:
+                self.db.rollback()
 
     def create(self, payload: JournalAccountCreate) -> JournalAccountResponse:
         author_id = str(payload.author_id)
@@ -266,7 +276,7 @@ class JournalAccountService:
                 Permission.SUBMISSION_READ,
                 Permission.SUBMISSION_MANAGE,
             )
-            self._reconcile_retired_credential(account)
+            self._reconcile_retired_credential(account, commit=False)
             before = {"status": account.status}
             if payload.password is not None:
                 if account.retired_credential_ref is not None:

@@ -42,6 +42,7 @@
 - Modify: `backend/app/services/registration.py`
 - Modify: `backend/tests/test_registration_authorization.py`
 - Modify: `backend/tests/test_registration_worker.py`
+- Modify: `backend/tests/test_registration_api.py`
 - Modify: `docs/registration-foundation.md`
 
 **Interfaces:**
@@ -156,7 +157,7 @@ Expected: PASS；无授权、失效授权、跨作者授权、只读角色仍失
 在 `registration-foundation.md` 明确两种代办角色、授权所属用户与实际操作人的区别。
 
 ```bash
-git add backend/app/services/permissions.py backend/app/services/registration_authorization.py backend/app/services/registration.py backend/tests/test_registration_authorization.py backend/tests/test_registration_worker.py docs/registration-foundation.md
+git add backend/app/services/permissions.py backend/app/services/registration_authorization.py backend/app/services/registration.py backend/tests/test_registration_authorization.py backend/tests/test_registration_worker.py backend/tests/test_registration_api.py docs/registration-foundation.md
 git commit -m "feat: allow operators to delegate registration" -m "Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```
 

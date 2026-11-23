@@ -84,15 +84,23 @@ def test_reviewer_cannot_delegate_with_another_users_grant(
 @pytest.mark.parametrize("actor_fixture", ["admin", "operator"])
 def test_delegated_role_task_lifecycle_and_worker_revalidation(
     db_engine, db_session, request, actor_fixture, user_factory,
-    registration_records, approved_input
+    registration_records
 ):
     actor = request.getfixturevalue(actor_fixture)
     owner = user_factory(f"other-owner-{actor_fixture}", roles=("submission_operator",))
     registration_records.grant.user_id = owner.id
     db_session.commit()
+    payload = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        platform_code="TEST_PLATFORM",
+        idempotency_key=f"delegated-role-{actor_fixture}",
+    )
     service = RegistrationService(db_session, actor, "delegated-role")
 
-    delegated = service.create_task(approved_input)
+    delegated = service.create_task(payload)
     assert service.list_tasks()[1] == 1
     assert service.get_task(delegated.id).id == delegated.id
     service.cancel_task(delegated.id)
@@ -945,9 +953,10 @@ class RegistrationAutomationExecutor:
 ```python
 ai_registration_enabled: bool = False
 ai_registration_max_steps: int = Field(default=12, ge=1, le=30)
+ai_registration_timeout_seconds: int = Field(default=120, ge=1, le=600)
 ```
 
-启动脚本在开关启用时构造模型客户端和 `AIRegistrationAdapter`；测试及默认部署保持关闭，验收后再对本地 Worker 显式启用。
+启动脚本在开关启用时构造模型客户端和 `AIRegistrationAdapter`；测试及默认部署保持关闭，验收后再对本地 Worker 显式启用。AI 动作循环使用 `time.monotonic()` 和 `ai_registration_timeout_seconds` 设置截止时间，超时返回人工接管且不得执行下一步；测试通过假时钟让时间从 0 跳到 121，断言浏览器动作次数为零。
 
 - [ ] **Step 6: 验证 AI 安全回归和既有注册测试**
 
@@ -1078,6 +1087,7 @@ Expected: PASS；共享适配器不重复，出版社差异不扩大动作权限
 ```dotenv
 AI_REGISTRATION_ENABLED=false
 AI_REGISTRATION_MAX_STEPS=12
+AI_REGISTRATION_TIMEOUT_SECONDS=120
 ```
 
 文档说明两种代办角色、任务级邮箱确认、AI 自动接续、模型数据最小化、出版社映射和人工接管条件。明确默认关闭只是部署开关，启用后是“适配器优先、AI 自动接续”，不是适配器缺失就人工。

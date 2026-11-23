@@ -93,16 +93,19 @@ def has_author_permission(
     author_id: str,
     permission: Permission,
     now_utc: datetime | None = None,
+    *,
+    allow_delegated_submission: bool = False,
 ) -> bool:
     roles = _active_role_codes(db, user)
     if not _role_allows(roles, permission):
         return False
     if "system_admin" in roles:
         return True
+    can_delegate = allow_delegated_submission and not roles.isdisjoint(
+        DELEGATED_SUBMISSION_ROLES
+    )
     return AuthorizationRepository(db).any_active(
-        user_id=(
-            None if not roles.isdisjoint(DELEGATED_SUBMISSION_ROLES) else user.id
-        ),
+        user_id=None if can_delegate else user.id,
         author_id=author_id,
         permission=permission.value,
         now_utc=_mysql_utc(now_utc),

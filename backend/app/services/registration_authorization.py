@@ -30,7 +30,13 @@ def require_registration_consent(
     can_delegate = has_delegated_submission_role(db, user)
     grant_user_id = None if can_delegate else user.id
     for permission in permissions:
-        if not has_author_permission(db, user, author_id, Permission(permission)):
+        if not has_author_permission(
+            db,
+            user,
+            author_id,
+            Permission(permission),
+            allow_delegated_submission=True,
+        ):
             raise AppError(403, "PERMISSION_DENIED", "当前角色无权执行注册相关操作")
         if not repository.any_active(
             user_id=grant_user_id,

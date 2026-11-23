@@ -181,6 +181,50 @@ def test_phone_is_omitted_without_permission_and_not_audited(
     assert operation_logs(db_session, action="author.phone.read") == []
 
 
+def test_other_users_sensitive_grants_do_not_expose_phone_or_address(
+    client,
+    db_session,
+    operator_context,
+    operator,
+    author,
+    institution,
+    user_factory,
+    grant_factory,
+):
+    author.phone_country_code = "+86"
+    author.phone_number = "private-phone"
+    db_session.add(
+        AuthorInstitution(author_id=author.id, institution_id=institution.id)
+    )
+    db_session.commit()
+    active_grant(
+        grant_factory,
+        user=operator,
+        author=author,
+        permissions=["author:profile:read"],
+    )
+    other = user_factory("other-sensitive-grant-owner", roles=("submission_operator",))
+    active_grant(
+        grant_factory,
+        user=other,
+        author=author,
+        permissions=["author:phone:read", "author:address:read"],
+    )
+
+    detail = client.get(f"/api/v1/authors/{author.id}")
+    links = client.get(f"/api/v1/authors/{author.id}/institutions")
+
+    assert detail.status_code == 200, detail.text
+    assert "phone_number" not in detail.json()
+    assert "phone_country_code" not in detail.json()
+    assert links.status_code == 200, links.text
+    assert links.json()["total"] == 1
+    assert "address_line1" not in links.json()["items"][0]
+    assert "postal_code" not in links.json()["items"][0]
+    assert operation_logs(db_session, action="author.phone.read") == []
+    assert operation_logs(db_session, action="author.address.read") == []
+
+
 def test_author_patch_requires_read_as_well_as_update(
     client, operator_context, operator, author, grant_factory
 ):

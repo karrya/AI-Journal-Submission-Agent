@@ -414,6 +414,7 @@ class RegistrationService:
                 self.user,
                 author_id,
                 Permission.ACCOUNT_REGISTER,
+                allow_delegated_submission=True,
             )
         ]
 

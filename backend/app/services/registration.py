@@ -1,5 +1,6 @@
 """Authorized registration task creation, queries, cancellation, and retry."""
 
+import hashlib
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlsplit
@@ -13,6 +14,7 @@ from app.core.errors import AppError
 from app.models import (
     Author,
     AuthorAuthorization,
+    AuthorEmail,
     Journal,
     JournalSubmissionPortal,
     Publisher,
@@ -67,6 +69,21 @@ class RegistrationService:
             self.request_id,
         )
 
+    def _confirm_registration_email(self, payload: RegistrationTaskCreate) -> AuthorEmail:
+        email = self.db.get(AuthorEmail, str(payload.registration_email_id))
+        if (
+            email is None
+            or email.deleted_at is not None
+            or email.author_id != str(payload.author_id)
+            or email.purpose != "registration"
+        ):
+            raise AppError(
+                422,
+                "REGISTRATION_EMAIL_INVALID",
+                "注册邮箱不属于该作者或用途无效",
+            )
+        return email
+
     def _audit(
         self,
         *,
@@ -104,6 +121,7 @@ class RegistrationService:
             "publisher_id": str(payload.publisher_id),
             "journal_id": str(payload.journal_id),
             "authorization_id": str(payload.authorization_id),
+            "registration_email_id": str(payload.registration_email_id),
             "platform_code": payload.platform_code,
         }
         if payload.platform_code is None:
@@ -279,6 +297,7 @@ class RegistrationService:
         if existing is not None:
             return self._reuse_existing(existing, payload), True
 
+        registration_email = self._confirm_registration_email(payload)
         admission = self._admit_new_target(payload)
         # The portal lock serializes scope checks; recheck idempotency after waiting.
         existing = self.repository.task_by_idempotency(payload.idempotency_key)
@@ -292,6 +311,13 @@ class RegistrationService:
             journal_id=str(payload.journal_id),
             portal_id=admission.portal.id,
             authorization_id=str(payload.authorization_id),
+            registration_email_id=registration_email.id,
+            registration_email_snapshot=registration_email.normalized_email,
+            registration_email_hash=hashlib.sha256(
+                registration_email.normalized_email.encode("utf-8")
+            ).hexdigest(),
+            registration_email_confirmed_by=self.user.id,
+            registration_email_confirmed_at=utc_now(),
             platform_code=payload.platform_code or admission.portal.platform_code,
             adapter_code=admission.portal.adapter_code,
             adapter_version=admission.portal.adapter_version,

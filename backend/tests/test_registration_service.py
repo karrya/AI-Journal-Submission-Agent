@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.models import (
     Author,
     AuthorAuthorization,
+    AuthorEmail,
     Journal,
     JournalSubmissionPortal,
     Publisher,
@@ -30,6 +31,7 @@ from app.services.registration_workflow import RegistrationWorkflowService
 def registration_records(db_session, operator):
     now = utc_now()
     author = Author(display_name="Task Author", alternate_names=[])
+    other_author = Author(display_name="Other Task Author", alternate_names=[])
     publisher = Publisher(
         name="Elsevier",
         normalized_name="elsevier",
@@ -38,8 +40,24 @@ def registration_records(db_session, operator):
         registration_support_level="V0_1",
         registration_official_domains=["register.example"],
     )
-    db_session.add_all([author, publisher])
+    db_session.add_all([author, other_author, publisher])
     db_session.flush()
+    registration_email = AuthorEmail(
+        author_id=author.id,
+        email="synthetic-registration-a",
+        normalized_email="synthetic-registration-a",
+        purpose="registration",
+        verification_status="unverified",
+        authorization_status="unconfirmed",
+    )
+    second_registration_email = AuthorEmail(
+        author_id=author.id,
+        email="synthetic-registration-b",
+        normalized_email="synthetic-registration-b",
+        purpose="registration",
+        verification_status="verified",
+        authorization_status="authorized",
+    )
     journal = Journal(
         publisher_id=publisher.id,
         name="Task Journal",
@@ -74,15 +92,18 @@ def registration_records(db_session, operator):
         valid_from=now - timedelta(minutes=1),
         valid_to=now + timedelta(hours=1),
     )
-    db_session.add_all([portal, grant])
+    db_session.add_all([portal, grant, registration_email, second_registration_email])
     db_session.commit()
     return SimpleNamespace(
         author=author,
+        other_author=other_author,
         publisher=publisher,
         journal=journal,
         support=publisher,
         portal=portal,
         grant=grant,
+        registration_email=registration_email,
+        second_registration_email=second_registration_email,
         user=operator,
     )
 
@@ -94,6 +115,8 @@ def approved_input(registration_records):
         publisher_id=registration_records.publisher.id,
         journal_id=registration_records.journal.id,
         authorization_id=registration_records.grant.id,
+        registration_email_id=registration_records.registration_email.id,
+        confirm_registration_email=True,
         platform_code="TEST_PLATFORM",
         idempotency_key="registration-service-key-0001",
     )

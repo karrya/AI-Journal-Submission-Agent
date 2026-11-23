@@ -12466,6 +12466,16 @@
             "format": "uuid",
             "title": "授权 ID"
           },
+          "registration_email_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "注册邮箱 ID"
+          },
+          "confirm_registration_email": {
+            "type": "boolean",
+            "const": true,
+            "title": "确认使用所选注册邮箱"
+          },
           "platform_code": {
             "anyOf": [
               {
@@ -12492,6 +12502,8 @@
           "publisher_id",
           "journal_id",
           "authorization_id",
+          "registration_email_id",
+          "confirm_registration_email",
           "idempotency_key"
         ],
         "title": "注册任务创建请求"

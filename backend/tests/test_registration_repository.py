@@ -140,6 +140,8 @@ def test_registration_create_rejects_extra_and_sensitive_fields(registration_rec
         "publisher_id": registration_records.publisher.id,
         "journal_id": registration_records.journal.id,
         "authorization_id": registration_records.grant.id,
+        "registration_email_id": str(uuid4()),
+        "confirm_registration_email": True,
         "platform_code": "TEST_PLATFORM",
         "idempotency_key": "registration-key-0003",
     }

@@ -35,6 +35,7 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
         ),
         Index("idx_registration_author_status", "author_id", "task_status"),
         Index("idx_registration_created", "created_at"),
+        Index("idx_registration_email", "registration_email_id"),
         MYSQL_TABLE_OPTIONS,
     )
 
@@ -56,6 +57,23 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
         CHAR(36),
         ForeignKey("author_authorizations.id", ondelete="RESTRICT"),
         nullable=False,
+    )
+    registration_email_id: Mapped[str | None] = mapped_column(
+        CHAR(36),
+        ForeignKey("author_emails.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    registration_email_snapshot: Mapped[str | None] = mapped_column(
+        VARCHAR(254), nullable=True
+    )
+    registration_email_confirmed_by: Mapped[str | None] = mapped_column(
+        CHAR(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    registration_email_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DATETIME(fsp=6), nullable=True
+    )
+    registration_email_hash: Mapped[str | None] = mapped_column(
+        CHAR(64), nullable=True
     )
     platform_code: Mapped[str] = mapped_column(VARCHAR(64), nullable=False)
     adapter_code: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)

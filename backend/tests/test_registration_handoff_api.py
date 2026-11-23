@@ -17,6 +17,8 @@ def handoff_task(db_session, operator, registration_records):
             publisher_id=registration_records.publisher.id,
             journal_id=registration_records.journal.id,
             authorization_id=registration_records.grant.id,
+            registration_email_id=registration_records.registration_email.id,
+            confirm_registration_email=True,
             platform_code="TEST_PLATFORM",
             idempotency_key="registration-handoff-test",
         )

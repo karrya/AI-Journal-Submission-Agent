@@ -1,7 +1,7 @@
 """Typed, credential-free contracts for registration resources."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -17,6 +17,8 @@ class RegistrationTaskCreate(InputModel):
     publisher_id: UUID
     journal_id: UUID
     authorization_id: UUID
+    registration_email_id: UUID = Field(title="注册邮箱 ID")
+    confirm_registration_email: Literal[True] = Field(title="确认使用所选注册邮箱")
     platform_code: str | None = Field(default=None, max_length=64)
     idempotency_key: str = Field(min_length=16, max_length=128)
 

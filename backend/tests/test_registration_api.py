@@ -13,6 +13,7 @@ from app.services.registration_admission import require_supported_registration_t
 from app.models import (
     Author,
     AuthorAuthorization,
+    AuthorEmail,
     Journal,
     JournalSubmissionPortal,
     Publisher,
@@ -36,6 +37,14 @@ def registration_records(db_session, operator):
     )
     db_session.add_all([author, publisher])
     db_session.flush()
+    registration_email = AuthorEmail(
+        author_id=author.id,
+        email="synthetic-api-registration",
+        normalized_email="synthetic-api-registration",
+        purpose="registration",
+        verification_status="unverified",
+        authorization_status="unconfirmed",
+    )
     journal = Journal(
         publisher_id=publisher.id,
         name="Registration API Journal",
@@ -70,7 +79,7 @@ def registration_records(db_session, operator):
         valid_from=now - timedelta(minutes=1),
         valid_to=now + timedelta(hours=1),
     )
-    db_session.add_all([portal, grant])
+    db_session.add_all([portal, grant, registration_email])
     db_session.commit()
     return SimpleNamespace(
         author=author,
@@ -79,6 +88,7 @@ def registration_records(db_session, operator):
         support=publisher,
         portal=portal,
         grant=grant,
+        registration_email=registration_email,
         user=operator,
     )
 
@@ -90,6 +100,8 @@ def approved_input(registration_records):
         "publisher_id": registration_records.publisher.id,
         "journal_id": registration_records.journal.id,
         "authorization_id": registration_records.grant.id,
+        "registration_email_id": registration_records.registration_email.id,
+        "confirm_registration_email": True,
         "platform_code": "TEST_PLATFORM",
         "idempotency_key": "registration-api-key-0001",
     }

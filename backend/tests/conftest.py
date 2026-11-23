@@ -136,6 +136,21 @@ def db_engine(tmp_path_factory: pytest.TempPathFactory):
 
 
 @pytest.fixture
+def registration_migration_config():
+    previous_url = os.environ.get("ALEMBIC_DATABASE_URL")
+    os.environ["ALEMBIC_DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    try:
+        yield config
+    finally:
+        command.upgrade(config, "head")
+        if previous_url is None:
+            os.environ.pop("ALEMBIC_DATABASE_URL", None)
+        else:
+            os.environ["ALEMBIC_DATABASE_URL"] = previous_url
+
+
+@pytest.fixture
 def test_storage_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     root = validate_test_storage_root(tmp_path / "isolated-test-storage")
     root.mkdir()

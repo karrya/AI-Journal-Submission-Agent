@@ -68,7 +68,8 @@ const journals = ref<JournalOption[]>([])
 const journalPortals = ref<SubmissionPortal[]>([])
 const filterJournals = ref<JournalOption[]>([])
 const authorizations = ref<AuthorizationResponse[]>([])
-const registrationEmail = ref<EmailResponse | null>(null)
+const emailItems = ref<EmailResponse[]>([])
+const emailConfirmed = ref(false)
 const tasks = ref<RegistrationTask[]>([])
 const total = ref(0)
 
@@ -87,6 +88,7 @@ const actionMessage = ref('')
 
 const target = reactive({
   author_id: '', authorization_id: '', publisher_id: '', journal_id: '', portal_id: '',
+  registration_email_id: '',
 })
 const filters = reactive({
   page: 1,
@@ -145,8 +147,15 @@ const selectedPortal = computed(() => journalPortals.value.find((item) => (
   item.journal_id === target.journal_id && item.id === target.portal_id
 )) ?? null)
 const selectedAuthorization = computed(() => authorizations.value.find((item) => item.id === target.authorization_id) ?? null)
+const registrationEmailOptions = computed(() => emailItems.value.filter((item) => (
+  item.purpose === 'registration'
+)))
+const selectedRegistrationEmail = computed(() => registrationEmailOptions.value.find((item) => (
+  item.id === target.registration_email_id
+)) ?? null)
 const canCreate = computed(() => Boolean(
   target.author_id && target.authorization_id && target.publisher_id && target.journal_id
+  && target.registration_email_id && selectedRegistrationEmail.value && emailConfirmed.value
   && selectedPublisher.value?.support_status === 'SUPPORTED'
   && selectedAuthorization.value?.validity_status === 'active'
   && !authorDataLoading.value && !journalsLoading.value && !platformsLoading.value && !creating.value,
@@ -264,8 +273,10 @@ async function loadCatalogs(): Promise<void> {
 async function onAuthorChange(): Promise<void> {
   const sequence = ++authorDataSequence
   target.authorization_id = ''
+  target.registration_email_id = ''
+  emailConfirmed.value = false
   authorizations.value = []
-  registrationEmail.value = null
+  emailItems.value = []
   authorDataError.value = ''
   if (!target.author_id) return
   authorDataLoading.value = true
@@ -276,9 +287,7 @@ async function onAuthorChange(): Promise<void> {
     ])
     if (sequence !== authorDataSequence) return
     authorizations.value = authorizationPage.items
-    registrationEmail.value = emailPage.items.find((item) => (
-      item.purpose === 'registration' && item.authorization_status === 'authorized'
-    )) ?? null
+    emailItems.value = emailPage.items
     if (authorizationPage.items.length === 1) target.authorization_id = authorizationPage.items[0].id
   } catch (error) {
     if (sequence === authorDataSequence) {
@@ -287,6 +296,10 @@ async function onAuthorChange(): Promise<void> {
   } finally {
     if (sequence === authorDataSequence) authorDataLoading.value = false
   }
+}
+
+function onRegistrationEmailChange(): void {
+  emailConfirmed.value = false
 }
 
 async function onPublisherChange(): Promise<void> {
@@ -503,6 +516,8 @@ async function submitRegistrationTask(): Promise<void> {
       publisher_id: target.publisher_id,
       journal_id: target.journal_id,
       authorization_id: target.authorization_id,
+      registration_email_id: target.registration_email_id,
+      confirm_registration_email: true as const,
       platform_code: selectedPortal.value?.platform_code,
     }
     const signature = JSON.stringify(confirmedPayload)
@@ -705,6 +720,22 @@ onUnmounted(() => {
             <option value="">请选择有效授权</option>
             <option v-for="grant in authorizations" :key="grant.id" :value="grant.id">{{ authorizationLabel(grant) }}</option>
           </select>
+          <label for="registration-email">注册邮箱</label>
+          <select
+            id="registration-email" v-model="target.registration_email_id" data-test="registration-email"
+            :disabled="!target.author_id || authorDataLoading" @change="onRegistrationEmailChange"
+          >
+            <option value="">请选择注册邮箱</option>
+            <option v-for="item in registrationEmailOptions" :key="item.id" :value="item.id">{{ maskEmail(item.email) }}</option>
+          </select>
+          <p v-if="target.author_id && !authorDataLoading && registrationEmailOptions.length === 0">请先添加注册邮箱；机构、通信和备用邮箱不能用于账号注册。</p>
+          <label class="registration-email-confirmation" for="confirm-registration-email">
+            <input
+              id="confirm-registration-email" v-model="emailConfirmed" data-test="confirm-registration-email"
+              type="checkbox" :disabled="!target.registration_email_id"
+            >
+            我确认使用该邮箱注册
+          </label>
           <p v-if="target.author_id && !authorDataLoading && authorizations.length === 0">该作者没有有效的注册账号授权，请先在“作者授权”中添加注册账号权限。</p>
         </div>
         <div class="target-card">
@@ -772,7 +803,7 @@ onUnmounted(() => {
           <div class="section-heading compact"><h3>只读确认摘要</h3><span>创建前逐项核对</span></div>
           <dl>
             <div><dt>作者</dt><dd>{{ selectedAuthor?.display_name ?? '尚未选择' }}</dd></div>
-            <div><dt>注册邮箱</dt><dd>{{ registrationEmail ? maskEmail(registrationEmail.email) : '未找到已授权注册邮箱' }}</dd></div>
+            <div><dt>注册邮箱</dt><dd>{{ selectedRegistrationEmail ? maskEmail(selectedRegistrationEmail.email) : '尚未选择注册邮箱' }}</dd></div>
             <div><dt>出版社 / 期刊</dt><dd>{{ selectedPublisher?.display_name ?? '尚未选择' }} / {{ selectedJournal?.name ?? '尚未选择' }}</dd></div>
             <div><dt>平台</dt><dd>{{ selectedPortal?.adapter_name ?? '自动匹配，无法自动时转人工' }}</dd></div>
             <div><dt>授权</dt><dd>{{ selectedAuthorization ? `有效至 ${formatDate(selectedAuthorization.valid_to)}` : '尚未选择有效授权' }}</dd></div>
@@ -961,6 +992,8 @@ h3 { font-size: 16px; }
 .target-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px; background: var(--surface-soft); border: 1px solid #dfe5ef; border-radius: 9px; }
 .target-card label { margin-top: 3px; font-size: 13px; font-weight: 650; }
 .target-card p { margin: 2px 0 0; color: var(--ink-secondary); font-size: 12px; line-height: 1.55; }
+.target-card .registration-email-confirmation { display: flex; gap: 8px; align-items: flex-start; line-height: 1.6; }
+.target-card .registration-email-confirmation input { width: auto; min-height: auto; margin-top: 4px; }
 .target-number { display: grid; place-items: center; width: 25px; height: 25px; color: #274f8f; font-size: 12px; font-weight: 700; background: #e8effb; border-radius: 6px; }
 .manual-portal { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .manual-portal .form-grid { margin: 14px 0; }

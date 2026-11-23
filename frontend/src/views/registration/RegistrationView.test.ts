@@ -103,6 +103,112 @@ describe('RegistrationView', () => {
     await wrapper.get('[data-test="registration-platform"]').setValue('portal-1')
   }
 
+  it('requires explicit confirmation for the selected registration email', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        return success(config, { ...task, id: 'created-task' }, 202)
+      }
+      if (config.url === '/registration/publishers') return success(config, { items: [supportedPublisher] })
+      if (config.url === '/registration/publishers/p1/journals') return success(config, { items: [journal] })
+      if (config.url === '/journals/j1/submission-portals') return success(config, { items: [supportedPortal] })
+      if (config.url === '/registration/tasks') return success(config, page([]))
+      if (config.url === '/author-authorizations/options') return success(config, { authors: [{ id: 'a1', display_name: 'Author One' }], users: [] })
+      if (config.url === '/author-authorizations') return success(config, page([authorization]))
+      if (config.url === '/authors/a1/emails') return success(config, page([email]))
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+
+    expect(wrapper.find('[data-test="registration-email"]').exists()).toBe(true)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    const createCall = adapter.mock.calls.find(([config]) => (
+      config.method === 'post' && config.url === '/registration/tasks'
+    ))
+    const payload = JSON.parse(String(createCall?.[0].data))
+    expect(payload.registration_email_id).toBe('email-1')
+    expect(payload.confirm_registration_email).toBe(true)
+  })
+
+  it('does not silently choose between multiple registration emails', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/authors/a1/emails') {
+        return success(config, page([
+          email,
+          { ...email, id: 'email-2', email: 'synthetic-registration-b@example.com' },
+        ]))
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="open-create-registration"]').trigger('click')
+    await wrapper.get('[data-test="registration-author"]').setValue('a1')
+    await flushPromises()
+
+    expect((wrapper.get('[data-test="registration-email"]').element as HTMLSelectElement).value).toBe('')
+  })
+
+  it('does not offer institutional or communication emails for account registration', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/authors/a1/emails') {
+        return success(config, page([
+          { ...email, purpose: 'institutional' },
+          { ...email, id: 'email-2', purpose: 'communication' },
+        ]))
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="open-create-registration"]').trigger('click')
+    await wrapper.get('[data-test="registration-author"]').setValue('a1')
+    await flushPromises()
+
+    const options = wrapper.get('[data-test="registration-email"]').findAll('option')
+    expect(options).toHaveLength(1)
+    expect(wrapper.text()).toContain('请先添加注册邮箱')
+  })
+
+  it('clears the selected email and confirmation when the author changes', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/author-authorizations/options') {
+        return success(config, {
+          authors: [{ id: 'a1', display_name: 'Author One' }, { id: 'a2', display_name: 'Author Two' }],
+          users: [],
+        })
+      }
+      if (config.url === '/authors/a2/emails') {
+        return success(config, page([{ ...email, id: 'email-a2', author_id: 'a2' }]))
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="open-create-registration"]').trigger('click')
+    await wrapper.get('[data-test="registration-author"]').setValue('a1')
+    await flushPromises()
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+
+    await wrapper.get('[data-test="registration-author"]').setValue('a2')
+    expect((wrapper.get('[data-test="registration-email"]').element as HTMLSelectElement).value).toBe('')
+    expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
+    await flushPromises()
+    expect((wrapper.get('[data-test="registration-email"]').element as HTMLSelectElement).value).toBe('')
+    expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
+  })
+
   it('shows workflow steps and disables unsupported targets without exposing secrets', async () => {
     const wrapper = mountView()
     await flushPromises()
@@ -145,6 +251,7 @@ describe('RegistrationView', () => {
     await selectSupportedTarget(wrapper)
 
     expect(adapter.mock.calls.some(([config]) => config.url === '/registration/publishers/p1/journals')).toBe(true)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
     const summary = wrapper.get('[data-test="confirmation-summary"]')
     expect(summary.text()).toContain('Author One')
     expect(summary.text()).toContain('Journal of Tests')
@@ -153,12 +260,14 @@ describe('RegistrationView', () => {
     expect(summary.find('input').exists()).toBe(false)
     expect(summary.find('textarea').exists()).toBe(false)
 
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
     await wrapper.get('[data-test="create-registration-task"]').trigger('click')
     await flushPromises()
     const createCall = adapter.mock.calls.find(([config]) => config.method === 'post' && config.url === '/registration/tasks')
     const payload = JSON.parse(String(createCall?.[0].data))
     expect(payload).toMatchObject({
       author_id: 'a1', publisher_id: 'p1', journal_id: 'j1', authorization_id: 'grant-1', platform_code: 'EM',
+      registration_email_id: 'email-1', confirm_registration_email: true,
     })
     expect(payload.idempotency_key.length).toBeGreaterThanOrEqual(16)
     expect(wrapper.text()).toContain('created-task')
@@ -348,6 +457,8 @@ describe('RegistrationView', () => {
     const wrapper = mountView()
     await flushPromises()
     await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
 
     await wrapper.get('[data-test="create-registration-task"]').trigger('click')
     await flushPromises()
@@ -361,6 +472,46 @@ describe('RegistrationView', () => {
     expect(payloads).toHaveLength(2)
     expect(payloads[1].idempotency_key).toBe(payloads[0].idempotency_key)
     expect(wrapper.text()).toContain('created-after-retry')
+  })
+
+  it('rotates the idempotency key and requires fresh confirmation after changing email', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    let attempts = 0
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        attempts += 1
+        if (attempts === 1) throw new Error('response lost after server commit')
+        return success(config, { ...task, id: 'created-with-new-email' }, 202)
+      }
+      if (config.url === '/authors/a1/emails') {
+        return success(config, page([email, { ...email, id: 'email-2', email: 'second@example.com' }]))
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-test="registration-email"]').setValue('email-2')
+    expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    const payloads = adapter.mock.calls
+      .filter(([config]) => config.method === 'post' && config.url === '/registration/tasks')
+      .map(([config]) => JSON.parse(String(config.data)) as {
+        idempotency_key: string
+        registration_email_id: string
+      })
+    expect(payloads).toHaveLength(2)
+    expect(payloads[1].idempotency_key).not.toBe(payloads[0].idempotency_key)
+    expect(payloads[1].registration_email_id).toBe('email-2')
   })
 
   it('keeps only the latest target journals and clears loading when selection becomes empty', async () => {

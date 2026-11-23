@@ -173,6 +173,12 @@ git commit -m "feat: allow operators to delegate registration" -m "Co-Authored-B
 - Modify: `backend/tests/conftest.py`
 - Create: `backend/tests/test_registration_email_confirmation.py`
 - Modify: `backend/tests/test_registration_service.py`
+- Modify: `backend/tests/test_registration_api.py`
+- Modify: `backend/tests/test_registration_repository.py`
+- Modify: `backend/tests/test_registration_worker.py`
+- Modify: `backend/tests/test_registration_handoff_api.py`
+- Modify: `backend/tests/test_registration_schema.py`
+- Modify: `backend/tests/test_schema_constraints.py`
 - Modify: `docs/api/v0.1-openapi.json`（由生成脚本更新）
 
 **Interfaces:**
@@ -346,7 +352,7 @@ Expected: PASS；OpenAPI 请求契约包含两个必填字段，不返回邮箱�
 - [ ] **Step 6: 提交本任务**
 
 ```bash
-git add backend/alembic/versions/0011_registration_email_confirmation.py backend/app/models/registration.py backend/app/schemas/registration.py backend/app/services/registration.py backend/tests/conftest.py backend/tests/test_registration_email_confirmation.py backend/tests/test_registration_service.py docs/api/v0.1-openapi.json
+git add backend/alembic/versions/0011_registration_email_confirmation.py backend/app/models/registration.py backend/app/schemas/registration.py backend/app/services/registration.py backend/tests/conftest.py backend/tests/test_registration_email_confirmation.py backend/tests/test_registration_service.py backend/tests/test_registration_api.py backend/tests/test_registration_repository.py backend/tests/test_registration_worker.py backend/tests/test_registration_handoff_api.py backend/tests/test_registration_schema.py backend/tests/test_schema_constraints.py docs/api/v0.1-openapi.json
 git commit -m "feat: confirm registration email per task" -m "Co-Authored-By: Claude Code <noreply@anthropic.com>"
 ```
 

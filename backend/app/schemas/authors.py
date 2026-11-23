@@ -23,6 +23,7 @@ PermissionCode = Literal[
     "author:phone:read",
     "author:address:read",
     "author:profile:update",
+    "account:register",
 ]
 
 
@@ -292,7 +293,7 @@ class AuthorizationOptionsResponse(OutputModel):
 class AuthorizationCreate(InputModel):
     author_id: UUID
     user_id: UUID
-    permissions: list[PermissionCode] = Field(min_length=1, max_length=9)
+    permissions: list[PermissionCode] = Field(min_length=1, max_length=10)
     valid_from: AwareDatetime
     valid_to: AwareDatetime
     evidence_ref: str | None = Field(default=None, max_length=1024)
@@ -314,7 +315,7 @@ class AuthorizationCreate(InputModel):
 
 class AuthorizationUpdate(InputModel):
     permissions: list[PermissionCode] | None = Field(
-        default=None, min_length=1, max_length=9
+        default=None, min_length=1, max_length=10
     )
     valid_from: AwareDatetime | None = None
     valid_to: AwareDatetime | None = None
@@ -353,7 +354,7 @@ class AuthorizationResponse(OutputModel):
     id: UUID
     author_id: UUID
     user_id: UUID
-    permissions: list[PermissionCode] = Field(min_length=1, max_length=9)
+    permissions: list[PermissionCode] = Field(min_length=1, max_length=10)
     valid_from: AwareDatetime
     valid_to: AwareDatetime
     evidence_ref: str | None = Field(default=None, max_length=1024)

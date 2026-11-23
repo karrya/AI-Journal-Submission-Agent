@@ -9,10 +9,14 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.automation.registration_contracts import registration_handoff
 from app.core.errors import AppError
-from app.models import RegistrationTask, User, utc_now
+from app.models import JournalSubmissionPortal, RegistrationTask, User, utc_now
 from app.services.audit import AuditService
-from app.services.registration_admission import require_supported_registration_target
+from app.services.registration_admission import (
+    require_manual_registration_target,
+    require_supported_registration_target,
+)
 from app.services.registration_authorization import require_registration_consent
 from app.services.registration_workflow import (
     SUBMISSION_ACTIONS,
@@ -442,6 +446,12 @@ class RegistrationWorker:
         portal_id = task.portal_id
         if journal_id is None or portal_id is None:
             raise AppError(409, "INVALID_TASK_STATE", "注册任务缺少期刊或投稿入口")
+        portal = session.get(JournalSubmissionPortal, portal_id)
+        if portal is not None and portal.access_status == "MANUAL_REVIEW":
+            require_manual_registration_target(
+                session, task.publisher_id, journal_id, portal_id
+            )
+            return
         require_supported_registration_target(
             session,
             task.publisher_id,
@@ -452,10 +462,11 @@ class RegistrationWorker:
 
     @staticmethod
     def _default_executor(task, session) -> RegistrationExecutionResult:
-        return RegistrationExecutionResult(
-            "NEEDS_MANUAL_REVIEW",
-            checkpoint={"current_step": "MANUAL_REVIEW_REQUIRED_NO_EXTERNAL_ACTION"},
+        portal = session.get(JournalSubmissionPortal, task.portal_id)
+        receipt = registration_handoff(
+            "HANDOFF_MANUAL_REVIEW", portal.final_url if portal else ""
         )
+        return RegistrationExecutionResult(receipt.status, receipt.checkpoint)
 
     def _revalidate_claimed(self, task_id: UUID | str) -> None:
         with Session(bind=self.engine, expire_on_commit=False) as session:

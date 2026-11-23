@@ -82,9 +82,9 @@ curl --fail --silent http://127.0.0.1:5173/ >/dev/null
 
 - 注册相关操作要求登录会话；创建、取消和重试任务还要求 CSRF。出版社支持字段及投稿入口/内联适配器配置仅系统管理员可修改，并要求 CSRF。入口响应不包含适配器能力配置或内部验收说明。
 - `account:register`、`email:verification:read` 和 `credential:use` 是三个独立权限，任何一个都不能由其他权限或 `manuscript:read` 替代。
-- 注册任务要求当前角色具备 `account:register` 能力，并且请求中的 `authorization_id` 对应当前用户、当前作者的有效 `author_authorizations` 记录。授权必须已生效、未到期、未撤销，且包含该权限。
-- 系统管理员也不能省略作者显式授权；只读角色即使持有授权记录也仍被角色能力拒绝。
-- 任务查询、取消和重试沿用同一作者及授权边界。Worker 在执行前、检查点和完成写入前重新校验授权及目标，执行中撤销授权或禁用入口会阻止后续动作。
+- 注册任务要求当前角色具备 `account:register` 能力，并且请求中的 `authorization_id` 对应当前作者的有效 `author_authorizations` 记录。普通操作员只能使用本人授权；系统管理员可以代办并使用其他用户名下的有效授权。授权必须已生效、未到期、未撤销，且包含该权限，授权所属用户必须处于有效状态。
+- 系统管理员不能省略作者显式授权；只读角色即使持有授权记录也仍被角色能力拒绝。代办任务仍记录实际操作员为系统管理员，授权来源由任务的 `authorization_id` 保留。
+- 任务查询、取消和重试沿用同一作者及授权边界，管理员可以管理使用他人有效授权创建的代办任务。Worker 在执行前、检查点和完成写入前重新校验授权及目标，执行中撤销授权或禁用入口会阻止后续动作。
 
 ### 4.2 目标准入必须全部通过
 
@@ -93,6 +93,8 @@ curl --fail --silent http://127.0.0.1:5173/ >/dev/null
 3. 投稿入口属于该期刊，`support_status=SUPPORTED` 且 `verification_status=VERIFIED`。
 4. 入口的 `adapter_support_status` 为 `SUPPORTED`，适配器代码和版本完整，入口平台代码与请求平台代码一致。
 5. 入口最终 URL 必须使用 HTTPS 和标准 TLS 端口（缺省或 443），其精确主机名与入口 `normalized_host` 一致，并位于入口 `adapter_allowed_domains` 集合中；大小写和末尾点规范化不放宽主机匹配。
+
+创建任务时 `platform_code` 可以省略：系统会自动匹配当前期刊的已核验入口。没有可用自动入口、但期刊已有 `submission_url` 时，系统创建 `MANUAL_REVIEW` 入口和人工复核任务；该入口不伪造适配器，Worker 不执行自动访问，人工接管不提供会重复预检的恢复按钮。没有自动入口且没有人工 URL 时仍拒绝创建。
 
 ## 5. 任务、Worker 恢复与确认防重放
 

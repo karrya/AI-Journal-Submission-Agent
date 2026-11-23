@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '../../api/client'
+import { useAuthStore } from '../../stores/auth'
 import RegistrationView from './RegistrationView.vue'
 
 const now = '2026-11-19T08:00:00Z'
@@ -162,6 +163,23 @@ describe('RegistrationView', () => {
     expect(payload.idempotency_key.length).toBeGreaterThanOrEqual(16)
     expect(wrapper.text()).toContain('created-task')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('allows admins to select another users grant and identifies its owner', async () => {
+    useAuthStore().setSession({
+      id: 'admin-1', username: 'admin', display_name: 'Administrator', roles: ['system_admin'],
+      status: 'active', must_change_password: false, last_login_at: null,
+    }, 'csrf')
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="open-create-registration"]').trigger('click')
+    await wrapper.get('[data-test="registration-author"]').setValue('a1')
+    await flushPromises()
+
+    const request = adapter.mock.calls.filter(([config]) => config.url === '/author-authorizations').at(-1)?.[0]
+    expect(request?.params).toMatchObject({ permission: 'account:register', validity_status: 'active' })
+    expect(request?.params.user_id).toBeUndefined()
+    expect(wrapper.get('[data-test="registration-authorization"]').text()).toContain('Operator')
   })
 
   it('applies task status and time filters with timezone-aware dates', async () => {

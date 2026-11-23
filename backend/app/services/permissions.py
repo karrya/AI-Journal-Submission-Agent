@@ -69,6 +69,10 @@ def _active_role_codes(db: Session, user: User) -> set[str]:
     return set(db.scalars(statement).all())
 
 
+def is_system_admin(db: Session, user: User) -> bool:
+    return "system_admin" in _active_role_codes(db, user)
+
+
 def _role_allows(roles: set[str], permission: Permission) -> bool:
     if "system_admin" in roles:
         return True

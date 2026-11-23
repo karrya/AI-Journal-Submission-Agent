@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from sqlalchemy import ColumnElement, func, select
@@ -23,9 +24,10 @@ from app.repositories.authorizations import AuthorizationRepository
 from app.repositories.registration import RegistrationRepository
 from app.schemas.registration import RegistrationTaskCreate
 from app.services.audit import AuditService
-from app.services.permissions import Permission, has_author_permission
+from app.services.permissions import Permission, has_author_permission, is_system_admin
 from app.services.registration_admission import (
     AdmissionResult,
+    require_manual_registration_target,
     require_supported_registration_target,
 )
 from app.services.registration_authorization import require_registration_consent
@@ -100,6 +102,8 @@ class RegistrationService:
             "authorization_id": str(payload.authorization_id),
             "platform_code": payload.platform_code,
         }
+        if payload.platform_code is None:
+            expected.pop("platform_code")
         return all(getattr(task, field) == value for field, value in expected.items())
 
     def _reuse_existing(
@@ -115,6 +119,12 @@ class RegistrationService:
         portal_id = task.portal_id
         if journal_id is None or portal_id is None:
             raise AppError(409, "INVALID_TASK_STATE", "注册任务缺少期刊或投稿入口")
+        portal = self.db.get(JournalSubmissionPortal, portal_id)
+        if portal is not None and portal.access_status == "MANUAL_REVIEW":
+            require_manual_registration_target(
+                self.db, task.publisher_id, journal_id, portal_id
+            )
+            return task
         require_supported_registration_target(
             self.db,
             task.publisher_id,
@@ -132,7 +142,11 @@ class RegistrationService:
                 select(JournalSubmissionPortal.id)
                 .where(
                     JournalSubmissionPortal.journal_id == str(payload.journal_id),
-                    JournalSubmissionPortal.platform_code == payload.platform_code,
+                    *(
+                        [JournalSubmissionPortal.platform_code == payload.platform_code]
+                        if payload.platform_code is not None
+                        else []
+                    ),
                 )
                 .order_by(
                     JournalSubmissionPortal.created_at.desc(),
@@ -143,20 +157,79 @@ class RegistrationService:
         )
         first_error: AppError | None = None
         for portal_id in portal_ids:
+            portal = self.db.get(JournalSubmissionPortal, portal_id)
+            if portal is None:
+                continue
             try:
                 return require_supported_registration_target(
                     self.db,
                     str(payload.publisher_id),
                     str(payload.journal_id),
                     portal_id,
-                    payload.platform_code,
+                    payload.platform_code or portal.platform_code,
                 )
             except AppError as exc:
                 if first_error is None:
                     first_error = exc
-        if first_error is not None:
-            raise first_error
-        raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
+        if payload.platform_code is not None:
+            if first_error is not None:
+                raise first_error
+            raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
+        return self._manual_target(payload, portal_ids)
+
+    def _manual_target(
+        self, payload: RegistrationTaskCreate, portal_ids: list[str]
+    ) -> AdmissionResult:
+        for portal_id in portal_ids:
+            portal = self.db.get(JournalSubmissionPortal, portal_id)
+            if portal is not None and portal.access_status == "MANUAL_REVIEW":
+                return require_manual_registration_target(
+                    self.db,
+                    str(payload.publisher_id),
+                    str(payload.journal_id),
+                    portal_id,
+                )
+        journal = self.db.get(Journal, str(payload.journal_id))
+        if journal is None or journal.deleted_at is not None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
+        manual_url = (journal.submission_url or "").strip()
+        if not manual_url:
+            raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊没有可用的人工处理入口")
+        try:
+            parsed = urlsplit(manual_url)
+            host = (parsed.hostname or "").lower().rstrip(".")
+            port = parsed.port
+        except ValueError:
+            raise AppError(422, "VALIDATION_ERROR", "人工处理入口 URL 无效") from None
+        if (
+            parsed.scheme.lower() != "https"
+            or not host
+            or port not in {None, 443}
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise AppError(422, "VALIDATION_ERROR", "人工处理入口 URL 无效")
+        portal = JournalSubmissionPortal(
+            id=str(uuid4()),
+            journal_id=journal.id,
+            original_url=manual_url,
+            final_url=manual_url,
+            redirect_chain=[],
+            verification_status="UNVERIFIED",
+            access_status="MANUAL_REVIEW",
+            platform_code="UNKNOWN",
+            confidence=0.0,
+            evidence_summary=[],
+            normalized_host=host,
+            adapter_allowed_domains=[host],
+            support_status="TESTING",
+            created_by=self.user.id,
+        )
+        self.db.add(portal)
+        self.db.flush()
+        return require_manual_registration_target(
+            self.db, str(payload.publisher_id), journal.id, portal.id
+        )
 
     def _reject_conflicting_task(self, payload: RegistrationTaskCreate, portal_id: str) -> None:
         conflict = self.db.scalar(
@@ -215,7 +288,7 @@ class RegistrationService:
             journal_id=str(payload.journal_id),
             portal_id=admission.portal.id,
             authorization_id=str(payload.authorization_id),
-            platform_code=payload.platform_code,
+            platform_code=payload.platform_code or admission.portal.platform_code,
             adapter_code=admission.portal.adapter_code,
             adapter_version=admission.portal.adapter_version,
             task_status="PENDING",
@@ -315,7 +388,7 @@ class RegistrationService:
 
     def _authorized_grant_ids(self) -> list[str]:
         active_grants = AuthorizationRepository.active_grant_query(
-            user_id=self.user.id,
+            user_id=None if is_system_admin(self.db, self.user) else self.user.id,
             author_id=AuthorAuthorization.author_id,
             permission="account:register",
             now_utc=utc_now(),

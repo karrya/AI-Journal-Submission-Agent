@@ -59,6 +59,27 @@ def test_admin_with_explicit_author_registration_grant_is_allowed(
     assert result.id == author.id
 
 
+def test_only_admin_can_delegate_registration_to_another_users_grant(
+    db_session, admin, operator, author
+):
+    operator_grant = create_grant(db_session, operator, author, ["account:register"])
+    result = require_registration_consent(
+        db_session,
+        admin,
+        author.id,
+        operator_grant.id,
+        {"account:register"},
+        "request-id",
+    )
+    assert result.id == author.id
+
+    admin_grant = create_grant(db_session, admin, author, ["account:register"])
+    error = assert_denied(
+        db_session, operator, author.id, admin_grant.id, {"account:register"}
+    )
+    assert error.code == "AUTHORIZATION_INVALID"
+
+
 def test_explicit_grant_allows_operator(db_session, operator, author):
     grant = create_grant(
         db_session, operator, author, ["account:register", "author:profile:read"]

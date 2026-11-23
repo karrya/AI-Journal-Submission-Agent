@@ -4,6 +4,7 @@ import {
   getAuthorizationOptions,
   listAuthorizations,
   listEmails,
+  type AuthorizationOptions,
   type AuthorizationResponse,
   type EmailResponse,
 } from '../../api/authors'
@@ -62,6 +63,7 @@ const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED
 
 const publishers = ref<RegistrationPublisher[]>([])
 const authors = ref<Array<{ id: string; display_name: string }>>([])
+const authorizationUsers = ref<AuthorizationOptions['users']>([])
 const journals = ref<JournalOption[]>([])
 const journalPortals = ref<SubmissionPortal[]>([])
 const filterJournals = ref<JournalOption[]>([])
@@ -144,11 +146,8 @@ const selectedPortal = computed(() => journalPortals.value.find((item) => (
 )) ?? null)
 const selectedAuthorization = computed(() => authorizations.value.find((item) => item.id === target.authorization_id) ?? null)
 const canCreate = computed(() => Boolean(
-  target.author_id && target.authorization_id && target.publisher_id && target.journal_id && target.portal_id
+  target.author_id && target.authorization_id && target.publisher_id && target.journal_id
   && selectedPublisher.value?.support_status === 'SUPPORTED'
-  && selectedPortal.value?.adapter_support_status === 'SUPPORTED'
-  && selectedPortal.value?.support_status === 'SUPPORTED'
-  && selectedPortal.value?.verification_status === 'VERIFIED'
   && selectedAuthorization.value?.validity_status === 'active'
   && !authorDataLoading.value && !journalsLoading.value && !platformsLoading.value && !creating.value,
 ))
@@ -220,6 +219,14 @@ function formatDate(value: string | null): string {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
+function authorizationLabel(grant: AuthorizationResponse): string {
+  const validity = `有效至 ${formatDate(grant.valid_to)}`
+  if (!isAdmin.value) return validity
+  const owner = authorizationUsers.value.find((user) => user.id === grant.user_id)
+  const ownerLabel = owner ? `${owner.display_name}（@${owner.username}）` : grant.user_id
+  return `授权用户：${ownerLabel} · ${validity}`
+}
+
 function isoDate(value: string): string | undefined {
   if (!value) return undefined
   const date = new Date(value)
@@ -246,6 +253,7 @@ async function loadCatalogs(): Promise<void> {
     ])
     publishers.value = publisherItems
     authors.value = options.authors
+    authorizationUsers.value = options.users
   } catch (error) {
     catalogError.value = safeError(error, '无法加载注册目标选项，请稍后重试。')
   } finally {
@@ -263,7 +271,7 @@ async function onAuthorChange(): Promise<void> {
   authorDataLoading.value = true
   try {
     const [authorizationPage, emailPage] = await Promise.all([
-      listAuthorizations({ author_id: target.author_id, validity_status: 'active', page_size: 100 }),
+      listAuthorizations({ author_id: target.author_id, user_id: isAdmin.value ? undefined : auth.user?.id, validity_status: 'active', permission: 'account:register', page_size: 100 }),
       listEmails(target.author_id),
     ])
     if (sequence !== authorDataSequence) return
@@ -495,7 +503,7 @@ async function submitRegistrationTask(): Promise<void> {
       publisher_id: target.publisher_id,
       journal_id: target.journal_id,
       authorization_id: target.authorization_id,
-      platform_code: selectedPortal.value!.platform_code,
+      platform_code: selectedPortal.value?.platform_code,
     }
     const signature = JSON.stringify(confirmedPayload)
     if (!createAttempt || createAttempt.signature !== signature) {
@@ -695,8 +703,9 @@ onUnmounted(() => {
           <label for="registration-authorization">有效授权</label>
           <select id="registration-authorization" v-model="target.authorization_id" data-test="registration-authorization" :disabled="!target.author_id || authorDataLoading">
             <option value="">请选择有效授权</option>
-            <option v-for="grant in authorizations" :key="grant.id" :value="grant.id">有效至 {{ formatDate(grant.valid_to) }}</option>
+            <option v-for="grant in authorizations" :key="grant.id" :value="grant.id">{{ authorizationLabel(grant) }}</option>
           </select>
+          <p v-if="target.author_id && !authorDataLoading && authorizations.length === 0">该作者没有有效的注册账号授权，请先在“作者授权”中添加注册账号权限。</p>
         </div>
         <div class="target-card">
           <span class="target-number">2</span>
@@ -725,7 +734,7 @@ onUnmounted(() => {
           <span class="target-number">4</span>
           <label for="registration-platform">投稿平台</label>
           <select id="registration-platform" v-model="target.portal_id" data-test="registration-platform" :disabled="catalogLoading || !target.journal_id || platformsLoading">
-            <option value="">{{ platformsLoading ? '正在加载已绑定平台…' : '请选择投稿平台' }}</option>
+            <option value="">{{ platformsLoading ? '正在加载已绑定平台…' : target.journal_id ? '自动匹配（无入口时转人工）' : '请选择投稿平台' }}</option>
             <option
               v-for="platform in platformOptions" :key="platform.id" :value="platform.id"
               :disabled="platform.support_status !== 'SUPPORTED' || platform.adapter_support_status !== 'SUPPORTED'"
@@ -765,7 +774,7 @@ onUnmounted(() => {
             <div><dt>作者</dt><dd>{{ selectedAuthor?.display_name ?? '尚未选择' }}</dd></div>
             <div><dt>注册邮箱</dt><dd>{{ registrationEmail ? maskEmail(registrationEmail.email) : '未找到已授权注册邮箱' }}</dd></div>
             <div><dt>出版社 / 期刊</dt><dd>{{ selectedPublisher?.display_name ?? '尚未选择' }} / {{ selectedJournal?.name ?? '尚未选择' }}</dd></div>
-            <div><dt>平台</dt><dd>{{ selectedPortal?.adapter_name ?? '尚未选择' }}</dd></div>
+            <div><dt>平台</dt><dd>{{ selectedPortal?.adapter_name ?? '自动匹配，无法自动时转人工' }}</dd></div>
             <div><dt>授权</dt><dd>{{ selectedAuthorization ? `有效至 ${formatDate(selectedAuthorization.valid_to)}` : '尚未选择有效授权' }}</dd></div>
             <div><dt>文件</dt><dd>注册任务不接收或发送稿件文件</dd></div>
           </dl>

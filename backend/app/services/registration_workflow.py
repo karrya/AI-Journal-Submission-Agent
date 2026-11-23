@@ -293,6 +293,7 @@ class RegistrationWorkflowService:
             "HANDOFF_SESSION_EXPIRED",
             "HANDOFF_SUBMISSION_UNKNOWN",
             "HANDOFF_PREFLIGHT",
+            "HANDOFF_MANUAL_REVIEW",
         }
         return (
             task.task_status == "NEEDS_MANUAL_REVIEW"

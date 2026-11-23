@@ -155,6 +155,46 @@ def test_worker_persists_successful_execution(db_engine, db_session, task):
     assert completed.retryable is False
 
 
+def test_admin_delegated_task_is_listed_and_passes_worker_revalidation(
+    db_engine, db_session, admin, registration_records
+):
+    payload = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        platform_code="TEST_PLATFORM",
+        idempotency_key="admin-delegated-worker-test",
+    )
+    service = RegistrationService(db_session, admin, "admin-delegated-worker")
+    delegated = service.create_task(payload)
+    assert delegated.created_by == admin.id
+    assert delegated.authorization_id == registration_records.grant.id
+    assert service.list_tasks()[1] == 1
+    assert service.get_task(delegated.id).id == delegated.id
+    service.cancel_task(delegated.id)
+    assert service.retry_task(delegated.id).task_status == "PENDING"
+    db_session.commit()
+
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-admin-delegated",
+        executor=lambda task, db: RegistrationExecutionResult(
+            "REGISTERED",
+            checkpoint={"external_evidence_ref": "delegated-registration-evidence"},
+        ),
+    )
+    claimed = worker.claim_next()
+    assert claimed == delegated.id
+    worker.execute_claimed(claimed)
+    completed = refresh_task(db_session, delegated.id)
+    assert (completed.task_status, completed.error_code, completed.error_message) == (
+        "REGISTERED",
+        None,
+        None,
+    )
+
+
 def test_expired_lease_can_be_reclaimed(db_engine, db_session, task):
     task.task_status = "PROCESSING"
     task.worker_id = "dead-worker"
@@ -362,7 +402,7 @@ def test_default_executor_only_admits_then_requests_manual_review(
 
     review = refresh_task(db_session, task.id)
     assert review.task_status == "NEEDS_MANUAL_REVIEW"
-    assert review.current_step == "MANUAL_REVIEW_REQUIRED_NO_EXTERNAL_ACTION"
+    assert review.current_step == "HANDOFF_MANUAL_REVIEW"
     assert review.error_code is None
     assert review.worker_id is None
 

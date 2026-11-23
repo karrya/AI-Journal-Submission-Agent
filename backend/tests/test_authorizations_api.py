@@ -125,6 +125,26 @@ def test_admin_can_create_filter_read_update_and_revoke_authorization(
     assert revoked.json()["validity_status"] == "revoked"
 
 
+def test_admin_can_grant_registration_permission_with_all_existing_permissions(
+    client, admin_context, author, operator
+):
+    permissions = [
+        "manuscript:read",
+        "manuscript:create",
+        "manuscript:update",
+        "manuscript:file:manage",
+        "author:profile:read",
+        "author:email:read",
+        "author:phone:read",
+        "author:address:read",
+        "author:profile:update",
+        "account:register",
+    ]
+    response = create_authorization(client, author, operator, permissions=permissions)
+    assert response.status_code == 201
+    assert response.json()["permissions"] == sorted(permissions)
+
+
 def test_authorization_management_is_admin_only(
     client, operator_context, author, operator
 ):

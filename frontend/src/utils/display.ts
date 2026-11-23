@@ -17,6 +17,7 @@ export const PERMISSION_LABELS: Readonly<Record<string, string>> = {
   'author:phone:read': '查看作者电话',
   'author:address:read': '查看作者地址',
   'author:profile:update': '更新作者资料',
+  'account:register': '注册账号',
 }
 
 export const AUTHOR_STATUS_LABELS: Readonly<Record<string, string>> = {

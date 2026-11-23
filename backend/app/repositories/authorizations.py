@@ -109,17 +109,19 @@ class AuthorizationRepository:
 
     @staticmethod
     def _active_subject_predicates(
-        user_id: str,
+        user_id: str | ColumnElement[str] | InstrumentedAttribute[str] | None,
         author_id: str | ColumnElement[str] | InstrumentedAttribute[str],
     ):
-        return (
-            AuthorAuthorization.user_id == user_id,
+        predicates = [
             AuthorAuthorization.author_id == author_id,
             User.status == "active",
             User.deleted_at.is_(None),
             Author.status == "active",
             Author.deleted_at.is_(None),
-        )
+        ]
+        if user_id is not None:
+            predicates.insert(0, AuthorAuthorization.user_id == user_id)
+        return tuple(predicates)
 
     @staticmethod
     def _current_grant_predicates(now_utc: datetime):
@@ -133,7 +135,7 @@ class AuthorizationRepository:
     def active_grant_query(
         cls,
         *,
-        user_id: str,
+        user_id: str | ColumnElement[str] | InstrumentedAttribute[str] | None,
         author_id: str | ColumnElement[str] | InstrumentedAttribute[str],
         permission: str,
         now_utc: datetime,
@@ -155,7 +157,7 @@ class AuthorizationRepository:
     def any_active(
         self,
         *,
-        user_id: str,
+        user_id: str | None,
         author_id: str,
         permission: str,
         now_utc: datetime,

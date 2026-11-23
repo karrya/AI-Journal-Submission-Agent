@@ -2860,7 +2860,8 @@
                     "author:email:read",
                     "author:phone:read",
                     "author:address:read",
-                    "author:profile:update"
+                    "author:profile:update",
+                    "account:register"
                   ],
                   "type": "string"
                 },
@@ -7462,11 +7463,12 @@
                 "author:email:read",
                 "author:phone:read",
                 "author:address:read",
-                "author:profile:update"
+                "author:profile:update",
+                "account:register"
               ]
             },
             "type": "array",
-            "maxItems": 9,
+            "maxItems": 10,
             "minItems": 1,
             "title": "权限列表"
           },
@@ -7569,11 +7571,12 @@
                 "author:email:read",
                 "author:phone:read",
                 "author:address:read",
-                "author:profile:update"
+                "author:profile:update",
+                "account:register"
               ]
             },
             "type": "array",
-            "maxItems": 9,
+            "maxItems": 10,
             "minItems": 1,
             "title": "权限列表"
           },
@@ -7721,11 +7724,12 @@
                     "author:email:read",
                     "author:phone:read",
                     "author:address:read",
-                    "author:profile:update"
+                    "author:profile:update",
+                    "account:register"
                   ]
                 },
                 "type": "array",
-                "maxItems": 9,
+                "maxItems": 10,
                 "minItems": 1
               },
               {
@@ -12463,8 +12467,15 @@
             "title": "授权 ID"
           },
           "platform_code": {
-            "type": "string",
-            "maxLength": 64,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "平台代码"
           },
           "idempotency_key": {
@@ -12481,7 +12492,6 @@
           "publisher_id",
           "journal_id",
           "authorization_id",
-          "platform_code",
           "idempotency_key"
         ],
         "title": "注册任务创建请求"

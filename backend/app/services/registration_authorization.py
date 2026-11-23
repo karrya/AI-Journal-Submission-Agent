@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.models import Author, User, utc_now
 from app.repositories.authorizations import AuthorizationRepository
-from app.services.permissions import Permission, has_author_permission
+from app.services.permissions import Permission, has_author_permission, is_system_admin
 
 REGISTRATION_PERMISSIONS = frozenset(
     {"account:register", "email:verification:read", "credential:use"}
@@ -23,11 +23,12 @@ def require_registration_consent(
     request_id: str | None,
 ) -> Author:
     repository = AuthorizationRepository(db)
+    delegated_by_admin = is_system_admin(db, user)
     for permission in permissions:
         if not has_author_permission(db, user, author_id, Permission(permission)):
             raise AppError(403, "PERMISSION_DENIED", "当前角色无权执行注册相关操作")
         if not repository.any_active(
-            user_id=user.id,
+            user_id=None if delegated_by_admin else user.id,
             author_id=author_id,
             permission=permission,
             now_utc=utc_now(),

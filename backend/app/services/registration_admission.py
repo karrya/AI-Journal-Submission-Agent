@@ -1,4 +1,4 @@
-"""Validate that a registration target is supported and verified."""
+"""Validate supported or explicitly manual registration targets."""
 
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -21,15 +21,10 @@ class AdmissionResult:
     portal: JournalSubmissionPortal
 
 
-def require_supported_registration_target(
-    db: Session,
-    publisher_id: str,
-    journal_id: str,
-    portal_id: str,
-    platform_code: str,
-) -> AdmissionResult:
-    repository = RegistrationRepository(db)
-    publisher = repository.publisher_support(publisher_id)
+def _require_publisher_and_journal(
+    db: Session, publisher_id: str, journal_id: str
+) -> tuple[Publisher, Journal]:
+    publisher = RegistrationRepository(db).publisher_support(publisher_id)
     if (
         publisher is None
         or publisher.registration_code not in V01_PUBLISHER_CODES
@@ -39,29 +34,15 @@ def require_supported_registration_target(
         raise AppError(
             403, "PUBLISHER_NOT_IN_V01_WHITELIST", "出版社不在 V0.1 支持范围"
         )
-
     journal = db.get(Journal, journal_id)
     if journal is None or journal.deleted_at is not None:
         raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
     if journal.publisher_id != publisher_id:
         raise AppError(409, "JOURNAL_PUBLISHER_MISMATCH", "期刊与出版社归属不一致")
+    return publisher, journal
 
-    portal = repository.supported_portal(portal_id)
-    if portal is None or portal.journal_id != journal_id:
-        raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
-    if portal.support_status != "SUPPORTED":
-        raise AppError(409, "JOURNAL_ENDPOINT_NOT_SUPPORTED", "期刊入口尚未开放")
-    if portal.verification_status != "VERIFIED":
-        raise AppError(409, "JOURNAL_ENDPOINT_NOT_VERIFIED", "期刊入口尚未核验")
 
-    if (
-        not portal.adapter_code
-        or not portal.adapter_version
-        or portal.adapter_support_status != "SUPPORTED"
-        or portal.platform_code != platform_code
-    ):
-        raise AppError(409, "PLATFORM_ADAPTER_NOT_SUPPORTED", "平台适配器尚未验收")
-
+def _portal_host(portal: JournalSubmissionPortal) -> str:
     try:
         parsed = urlsplit(portal.final_url)
         host = (parsed.hostname or "").lower().rstrip(".")
@@ -70,17 +51,54 @@ def require_supported_registration_target(
         raise AppError(
             403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标入口 URL 或端口不受信任"
         ) from None
+    if parsed.scheme.lower() != "https" or port not in {None, 443} or not host:
+        raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单")
+    return host
+
+
+def require_supported_registration_target(
+    db: Session,
+    publisher_id: str,
+    journal_id: str,
+    portal_id: str,
+    platform_code: str,
+) -> AdmissionResult:
+    publisher, journal = _require_publisher_and_journal(db, publisher_id, journal_id)
+    repository = RegistrationRepository(db)
+    portal = repository.supported_portal(portal_id)
+    if portal is None or portal.journal_id != journal_id:
+        raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
+    if portal.support_status != "SUPPORTED":
+        raise AppError(409, "JOURNAL_ENDPOINT_NOT_SUPPORTED", "期刊入口尚未开放")
+    if portal.verification_status != "VERIFIED":
+        raise AppError(409, "JOURNAL_ENDPOINT_NOT_VERIFIED", "期刊入口尚未核验")
+    if (
+        not portal.adapter_code
+        or not portal.adapter_version
+        or portal.adapter_support_status != "SUPPORTED"
+        or portal.platform_code != platform_code
+    ):
+        raise AppError(409, "PLATFORM_ADAPTER_NOT_SUPPORTED", "平台适配器尚未验收")
+    host = _portal_host(portal)
     normalized_host = (portal.normalized_host or "").lower().rstrip(".")
     allowed_domains = {
         str(domain).lower().rstrip(".") for domain in portal.adapter_allowed_domains or []
     }
-    if (
-        parsed.scheme.lower() != "https"
-        or port not in {None, 443}
-        or not host
-        or normalized_host != host
-        or host not in allowed_domains
-    ):
+    if normalized_host != host or host not in allowed_domains:
         raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单")
+    return AdmissionResult(publisher=publisher, journal=journal, portal=portal)
 
+
+def require_manual_registration_target(
+    db: Session, publisher_id: str, journal_id: str, portal_id: str
+) -> AdmissionResult:
+    publisher, journal = _require_publisher_and_journal(db, publisher_id, journal_id)
+    portal = RegistrationRepository(db).supported_portal(portal_id)
+    if portal is None or portal.journal_id != journal_id:
+        raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
+    if portal.access_status != "MANUAL_REVIEW":
+        raise AppError(409, "INVALID_TASK_STATE", "该入口不是人工复核入口")
+    host = _portal_host(portal)
+    if (portal.normalized_host or "").lower().rstrip(".") != host:
+        raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "人工入口主机名不一致")
     return AdmissionResult(publisher=publisher, journal=journal, portal=portal)

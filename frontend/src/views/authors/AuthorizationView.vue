@@ -270,7 +270,7 @@ watch(() => props.authorId, () => {
 <template>
   <section class="management-page" aria-labelledby="authorization-title">
     <h1 id="authorization-title">作者授权</h1>
-    <p>授权仅限九项既定权限，且必须设置明确的开始和结束时间。</p>
+    <p>授权仅限十项既定权限，且必须设置明确的开始和结束时间。</p>
     <div class="toolbar">
       <label>用户 ID<input v-model="query.user_id" @change="query.page = 1; load()"></label>
       <label>排序<select v-model="query.sort" @change="sortChanged"><option value="created_at">创建时间</option><option value="updated_at">更新时间</option><option value="valid_from">开始时间</option><option value="valid_to">结束时间</option></select></label>

@@ -202,6 +202,7 @@ _HANDOFF_REASONS = {
     "HANDOFF_BROWSER_ERROR": "浏览器步骤异常，请人工处理",
     "HANDOFF_SUBMISSION_UNKNOWN": "提交结果未知，请核查平台实际状态",
     "HANDOFF_SESSION_EXPIRED": "浏览器会话已失效，请使用官方人工页面",
+    "HANDOFF_MANUAL_REVIEW": "当前目标需要人工处理",
 }
 
 

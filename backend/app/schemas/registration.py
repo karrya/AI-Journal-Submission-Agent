@@ -17,7 +17,7 @@ class RegistrationTaskCreate(InputModel):
     publisher_id: UUID
     journal_id: UUID
     authorization_id: UUID
-    platform_code: str = Field(max_length=64)
+    platform_code: str | None = Field(default=None, max_length=64)
     idempotency_key: str = Field(min_length=16, max_length=128)
 
 

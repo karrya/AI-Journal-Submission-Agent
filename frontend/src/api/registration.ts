@@ -34,7 +34,7 @@ export interface RegistrationTaskCreate {
   publisher_id: string
   journal_id: string
   authorization_id: string
-  platform_code: string
+  platform_code?: string
   idempotency_key: string
 }
 

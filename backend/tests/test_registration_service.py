@@ -218,7 +218,7 @@ def test_admin_cannot_create_without_explicit_author_consent(
 ):
     with pytest.raises(AppError) as caught:
         RegistrationService(db_session, admin, "request-admin").create_task(
-            approved_input
+            approved_input.model_copy(update={"authorization_id": uuid4()})
         )
 
     assert_app_error(caught, 403, "AUTHORIZATION_INVALID")

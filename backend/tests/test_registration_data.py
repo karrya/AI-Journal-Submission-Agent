@@ -131,8 +131,9 @@ def test_loads_author_data_and_keeps_secret_out_of_checkpoint(db_session):
     assert "password" not in data.checkpoint
 
 
-def test_missing_registration_email_returns_manual_error_without_secret(db_session):
+def test_legacy_task_still_requires_verified_authorized_email(db_session):
     task = build_task(db_session)
+    task.registration_email_id = None
     db_session.query(AuthorEmail).delete()
     db_session.commit()
     store = FakeCredentialStore()

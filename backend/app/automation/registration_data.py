@@ -34,13 +34,7 @@ class RegistrationDataProvider:
     def __init__(self, *, store: RegistrationCredentialStore | None = None):
         self.store = store or KeychainRegistrationCredentialStore()
 
-    def load(self, task, session) -> RegistrationData:
-        author = session.get(Author, task.author_id)
-        portal = session.get(JournalSubmissionPortal, task.portal_id)
-        if author is None or portal is None:
-            raise RegistrationAutomationError(
-                "REGISTRATION_DATA_INCOMPLETE", "注册所需的作者或入口资料不完整"
-            )
+    def _load_legacy_verified_email(self, task, session) -> str | None:
         registration_email = session.scalar(
             select(AuthorEmail)
             .where(
@@ -53,11 +47,29 @@ class RegistrationDataProvider:
             .order_by(AuthorEmail.is_primary.desc(), AuthorEmail.created_at.asc())
             .limit(1)
         )
-        if (
-            registration_email is None
-            or not author.given_name
-            or not author.family_name
-        ):
+        return registration_email.email if registration_email is not None else None
+
+    def load(self, task, session) -> RegistrationData:
+        author = session.get(Author, task.author_id)
+        portal = session.get(JournalSubmissionPortal, task.portal_id)
+        if author is None or portal is None:
+            raise RegistrationAutomationError(
+                "REGISTRATION_DATA_INCOMPLETE", "注册所需的作者或入口资料不完整"
+            )
+        if task.registration_email_id is not None:
+            if (
+                not task.registration_email_snapshot
+                or not task.registration_email_confirmed_by
+                or not task.registration_email_confirmed_at
+                or not task.registration_email_hash
+            ):
+                raise RegistrationAutomationError(
+                    "REGISTRATION_DATA_INCOMPLETE", "注册邮箱确认证据不完整"
+                )
+            login_name = task.registration_email_snapshot
+        else:
+            login_name = self._load_legacy_verified_email(task, session)
+        if login_name is None or not author.given_name or not author.family_name:
             raise RegistrationAutomationError(
                 "REGISTRATION_DATA_INCOMPLETE", "注册所需的姓名或已授权注册邮箱不完整"
             )
@@ -69,7 +81,7 @@ class RegistrationDataProvider:
             self.store.put(login_name=credential_reference, secret=secret)
         return RegistrationData(
             task_id=task.id,
-            login_name=registration_email.email,
+            login_name=login_name,
             secret=secret,
             profile={
                 "given_name": author.given_name,

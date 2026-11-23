@@ -7,9 +7,12 @@ import pytest
 from alembic import command
 from pydantic import ValidationError
 from sqlalchemy import inspect, text
+from test_registration_data import FakeCredentialStore
 from test_registration_service import approved_input as approved_input_fixture
 from test_registration_service import registration_records as registration_records_fixture
 
+from app.automation.registration_contracts import RegistrationAutomationError
+from app.automation.registration_data import RegistrationDataProvider
 from app.core.errors import AppError
 from app.models import utc_now
 from app.schemas.registration import RegistrationTaskCreate
@@ -66,6 +69,57 @@ def test_confirmed_email_is_frozen_without_changing_global_status(
     assert len(task.registration_email_hash) == 64
     assert email.verification_status == "unverified"
     assert email.authorization_status == "unconfirmed"
+
+
+def test_provider_uses_confirmed_snapshot_even_after_author_email_changes(
+    db_session, operator, approved_input, registration_records
+):
+    email = registration_records.registration_email
+    registration_records.author.given_name = "Ada"
+    registration_records.author.family_name = "Lovelace"
+    email.verification_status = "unverified"
+    email.authorization_status = "unconfirmed"
+    db_session.commit()
+    payload = approved_input.model_copy(
+        update={"registration_email_id": email.id, "confirm_registration_email": True}
+    )
+    task = RegistrationService(db_session, operator, "snapshot").create_task(payload)
+    email.normalized_email = "synthetic-changed-after-confirmation"
+    email.email = "synthetic-changed-after-confirmation"
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(task, db_session)
+
+    assert data.login_name == task.registration_email_snapshot
+    assert data.login_name != email.normalized_email
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "registration_email_snapshot",
+        "registration_email_confirmed_by",
+        "registration_email_confirmed_at",
+        "registration_email_hash",
+    ],
+)
+def test_provider_fails_closed_when_snapshot_evidence_is_missing(
+    db_session, operator, approved_input, registration_records, field
+):
+    registration_records.author.given_name = "Ada"
+    registration_records.author.family_name = "Lovelace"
+    task = RegistrationService(db_session, operator, "snapshot-evidence").create_task(
+        approved_input
+    )
+    setattr(task, field, None)
+    db_session.commit()
+    store = FakeCredentialStore()
+
+    with pytest.raises(RegistrationAutomationError) as caught:
+        RegistrationDataProvider(store=store).load(task, db_session)
+
+    assert caught.value.code == "REGISTRATION_DATA_INCOMPLETE"
+    assert store.values == {}
 
 
 @pytest.mark.parametrize("problem", ["other_author", "institutional", "deleted"])

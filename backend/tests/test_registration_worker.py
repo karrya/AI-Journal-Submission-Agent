@@ -3,8 +3,10 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from test_registration_data import FakeCredentialStore
 
 from app.automation.registration_contracts import RegistrationData, RegistrationReceipt
+from app.automation.registration_data import RegistrationDataProvider
 from app.automation.registration_executor import RegistrationAutomationExecutor
 from app.models import (
     Author,
@@ -381,6 +383,59 @@ def test_retryable_failures_use_bounded_exponential_backoff(
     assert second_attempt.available_at - second_attempt.last_heartbeat_at == timedelta(
         seconds=3
     )
+
+
+def test_worker_retry_reuses_frozen_email_and_credential(
+    db_engine, db_session, task, registration_records, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.workers.registration_worker.random.uniform", lambda low, high: 0
+    )
+    email = registration_records.registration_email
+    registration_records.author.given_name = "Ada"
+    registration_records.author.family_name = "Lovelace"
+    email.verification_status = "verified"
+    email.authorization_status = "authorized"
+    db_session.commit()
+    store = FakeCredentialStore()
+    provider = RegistrationDataProvider(store=store)
+    observed = []
+
+    def execute(claimed, session):
+        data = provider.load(claimed, session)
+        observed.append((data.login_name, data.secret))
+        if len(observed) == 1:
+            email.normalized_email = "synthetic-worker-changed"
+            email.email = "synthetic-worker-changed"
+            db_session.commit()
+            raise RegistrationExecutionError("temporary outage", retryable=True)
+        return RegistrationExecutionResult(
+            "REGISTERED", checkpoint={"external_evidence_ref": "snapshot-retry"}
+        )
+
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-snapshot-retry",
+        executor=execute,
+        retry_base_seconds=2,
+        max_retry_delay_seconds=3,
+    )
+
+    assert worker.run_once() is True
+    pending = refresh_task(db_session, task.id)
+    assert pending.task_status == "PENDING"
+    pending.available_at = utc_now() - timedelta(seconds=1)
+    db_session.commit()
+    assert worker.run_once() is True
+
+    assert [login_name for login_name, secret in observed] == [
+        task.registration_email_snapshot,
+        task.registration_email_snapshot,
+    ]
+    assert observed[0][1] == observed[1][1]
+    assert observed[0][1] == store.get(f"registration:{task.id}")
+    assert len(store.values) == 1
+    assert refresh_task(db_session, task.id).task_status == "REGISTERED"
 
 
 def test_retryable_error_after_submit_becomes_unknown_without_replay(

@@ -46,6 +46,7 @@ _ROLE_PERMISSIONS = {
     "author": _READ_PERMISSIONS,
     "auditor": frozenset(),
 }
+DELEGATED_SUBMISSION_ROLES = frozenset({"system_admin", "submission_operator"})
 
 
 def _mysql_utc(value: datetime | None) -> datetime:
@@ -73,6 +74,10 @@ def is_system_admin(db: Session, user: User) -> bool:
     return "system_admin" in _active_role_codes(db, user)
 
 
+def has_delegated_submission_role(db: Session, user: User) -> bool:
+    return not _active_role_codes(db, user).isdisjoint(DELEGATED_SUBMISSION_ROLES)
+
+
 def _role_allows(roles: set[str], permission: Permission) -> bool:
     if "system_admin" in roles:
         return True
@@ -95,7 +100,9 @@ def has_author_permission(
     if "system_admin" in roles:
         return True
     return AuthorizationRepository(db).any_active(
-        user_id=user.id,
+        user_id=(
+            None if not roles.isdisjoint(DELEGATED_SUBMISSION_ROLES) else user.id
+        ),
         author_id=author_id,
         permission=permission.value,
         now_utc=_mysql_utc(now_utc),

@@ -155,20 +155,33 @@ def test_worker_persists_successful_execution(db_engine, db_session, task):
     assert completed.retryable is False
 
 
-def test_admin_delegated_task_is_listed_and_passes_worker_revalidation(
-    db_engine, db_session, admin, registration_records
+@pytest.mark.parametrize("actor_fixture", ["admin", "operator"])
+def test_delegated_role_task_lifecycle_and_worker_revalidation(
+    db_engine,
+    db_session,
+    request,
+    actor_fixture,
+    user_factory,
+    registration_records,
 ):
+    actor = request.getfixturevalue(actor_fixture)
+    owner = user_factory(
+        f"other-owner-{actor_fixture}", roles=("submission_operator",)
+    )
+    registration_records.grant.user_id = owner.id
+    db_session.commit()
     payload = RegistrationTaskCreate(
         author_id=registration_records.author.id,
         publisher_id=registration_records.publisher.id,
         journal_id=registration_records.journal.id,
         authorization_id=registration_records.grant.id,
         platform_code="TEST_PLATFORM",
-        idempotency_key="admin-delegated-worker-test",
+        idempotency_key=f"delegated-role-{actor_fixture}",
     )
-    service = RegistrationService(db_session, admin, "admin-delegated-worker")
+    service = RegistrationService(db_session, actor, "delegated-role")
+
     delegated = service.create_task(payload)
-    assert delegated.created_by == admin.id
+    assert delegated.created_by == actor.id
     assert delegated.authorization_id == registration_records.grant.id
     assert service.list_tasks()[1] == 1
     assert service.get_task(delegated.id).id == delegated.id
@@ -178,15 +191,13 @@ def test_admin_delegated_task_is_listed_and_passes_worker_revalidation(
 
     worker = RegistrationWorker(
         db_engine,
-        worker_id="worker-admin-delegated",
-        executor=lambda task, db: RegistrationExecutionResult(
-            "REGISTERED",
-            checkpoint={"external_evidence_ref": "delegated-registration-evidence"},
+        worker_id=f"worker-{actor_fixture}",
+        executor=lambda task, session: RegistrationExecutionResult(
+            "REGISTERED", checkpoint={"external_evidence_ref": "delegated-evidence"}
         ),
     )
-    claimed = worker.claim_next()
-    assert claimed == delegated.id
-    worker.execute_claimed(claimed)
+    assert worker.claim_next() == delegated.id
+    worker.execute_claimed(delegated.id)
     completed = refresh_task(db_session, delegated.id)
     assert (completed.task_status, completed.error_code, completed.error_message) == (
         "REGISTERED",

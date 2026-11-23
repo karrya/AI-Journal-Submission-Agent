@@ -164,7 +164,7 @@ def test_registration_catalogs_expose_only_safe_target_metadata(
         assert "cookie" not in response.text.lower()
 
 
-def test_registration_task_queries_are_limited_to_current_authorization(
+def test_delegated_operator_can_query_task_with_another_users_grant(
     client,
     operator_context,
     approved_input,
@@ -195,8 +195,10 @@ def test_registration_task_queries_are_limited_to_current_authorization(
     other_list = client.get("/api/v1/registration/tasks")
     other_detail = client.get(f"/api/v1/registration/tasks/{created['id']}")
     assert other_list.status_code == 200, other_list.text
-    assert other_list.json() == {"items": [], "page": 1, "page_size": 20, "total": 0}
-    assert_error(other_detail, 403, "PERMISSION_DENIED")
+    assert other_list.json()["total"] == 1
+    assert [item["id"] for item in other_list.json()["items"]] == [created["id"]]
+    assert other_detail.status_code == 200, other_detail.text
+    assert other_detail.json()["id"] == created["id"]
 
 
 def test_registration_task_cancel_and_retry_require_csrf(

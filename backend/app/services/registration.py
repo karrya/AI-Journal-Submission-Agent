@@ -24,7 +24,11 @@ from app.repositories.authorizations import AuthorizationRepository
 from app.repositories.registration import RegistrationRepository
 from app.schemas.registration import RegistrationTaskCreate
 from app.services.audit import AuditService
-from app.services.permissions import Permission, has_author_permission, is_system_admin
+from app.services.permissions import (
+    Permission,
+    has_author_permission,
+    has_delegated_submission_role,
+)
 from app.services.registration_admission import (
     AdmissionResult,
     require_manual_registration_target,
@@ -388,7 +392,11 @@ class RegistrationService:
 
     def _authorized_grant_ids(self) -> list[str]:
         active_grants = AuthorizationRepository.active_grant_query(
-            user_id=None if is_system_admin(self.db, self.user) else self.user.id,
+            user_id=(
+                None
+                if has_delegated_submission_role(self.db, self.user)
+                else self.user.id
+            ),
             author_id=AuthorAuthorization.author_id,
             permission="account:register",
             now_utc=utc_now(),

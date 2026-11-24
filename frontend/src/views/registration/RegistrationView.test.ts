@@ -437,6 +437,44 @@ describe('RegistrationView', () => {
     expect(wrapper.find('[data-test="task-t1"]').exists()).toBe(true)
   })
 
+  it('confirms a manually completed registration with evidence', async () => {
+    const handoffTask = {
+      ...task, task_status: 'NEEDS_MANUAL_REVIEW', current_step: 'HANDOFF_DATA_INCOMPLETE',
+    }
+    let confirmed = false
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/publishers') return success(config, { items: [supportedPublisher] })
+      if (config.url === '/author-authorizations/options') return success(config, { authors: [], users: [] })
+      if (config.url === '/registration/tasks') return success(config, page([handoffTask]))
+      if (config.url === '/registration/tasks/t1/handoff') {
+        return success(config, {
+          task_id: 't1', reason: '资料不完整', manual_url: 'https://register.example/start',
+          browser_handoff_id: 'h1', current_step: 'HANDOFF_DATA_INCOMPLETE', resumable: false,
+        })
+      }
+      if (config.method === 'post' && config.url === '/registration/tasks/t1/manual-confirm') {
+        confirmed = true
+        return success(config, { ...handoffTask, task_status: 'REGISTERED', current_step: 'COMPLETED' })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
+    await wrapper.get('[data-test="manual-evidence"]').setValue('account-123')
+    await wrapper.get('[data-test="confirm-manual-registration"]').trigger('click')
+    await flushPromises()
+
+    expect(confirmed).toBe(true)
+    const call = adapter.mock.calls.find(([config]) => (
+      config.method === 'post' && config.url === '/registration/tasks/t1/manual-confirm'
+    ))
+    expect(JSON.parse(String(call?.[0].data))).toEqual({ evidence_ref: 'account-123' })
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('已记录人工注册完成')
+  })
+
   it('requires fresh confirmation when reopening after a successful create', async () => {
     const defaultAdapter = adapter.getMockImplementation()!
     let createCount = 0

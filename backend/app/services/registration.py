@@ -46,6 +46,8 @@ _AUDIT_FIELDS = frozenset(
         "retryable",
         "retry_count",
         "reused",
+        "evidence_sha256",
+        "evidence_recorded",
     }
 )
 
@@ -593,3 +595,68 @@ class RegistrationService:
             )
             self.db.commit()
             raise conflict from exc
+
+    def confirm_manual_registration(
+        self, task_id: str, *, evidence_ref: str
+    ) -> RegistrationTask:
+        evidence = evidence_ref.strip()
+        try:
+            task = self._task_for_update(task_id)
+            if task.task_status not in {
+                "NEEDS_MANUAL_REVIEW",
+                "SUBMISSION_UNKNOWN",
+            }:
+                raise AppError(
+                    409,
+                    "INVALID_TASK_STATE",
+                    "只有人工复核或结果未知的任务可以人工确认注册",
+                )
+            if not evidence:
+                raise AppError(422, "VALIDATION_ERROR", "请提供人工注册证据")
+            before = {
+                "task_status": task.task_status,
+                "current_step": task.current_step,
+                "retryable": task.retryable,
+            }
+            self.workflow.mark_registered(
+                task,
+                actor_id=self.user.id,
+                evidence_ref=evidence,
+                reason="COMPLETED",
+            )
+            task.completed_at = utc_now()
+            task.retryable = False
+            task.worker_id = None
+            task.lease_expires_at = None
+            task.error_code = None
+            task.error_message = None
+            self._audit(
+                action="registration.task.manual_confirm",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                before=before,
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "retryable": task.retryable,
+                    "evidence_recorded": True,
+                    "evidence_sha256": hashlib.sha256(
+                        evidence.encode("utf-8")
+                    ).hexdigest(),
+                },
+            )
+            self.db.commit()
+            return task
+        except AppError as exc:
+            self.db.rollback()
+            failed_task = self.db.get(RegistrationTask, str(task_id))
+            self._audit(
+                action="registration.task.manual_confirm",
+                target_id=str(task_id),
+                author_id=failed_task.author_id if failed_task else None,
+                result="failure",
+                error=exc,
+            )
+            self.db.commit()
+            raise

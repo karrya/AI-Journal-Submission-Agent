@@ -5094,6 +5094,91 @@
         }
       }
     },
+    "/api/v1/registration/tasks/{task_id}/manual-confirm": {
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "Confirm Manual Registration",
+        "operationId": "confirm_manual_registration_api_v1_registration_tasks__task_id__manual_confirm_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRegistrationConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
     "/api/v1/registration/tasks/{task_id}": {
       "get": {
         "tags": [
@@ -10210,6 +10295,22 @@
           "updated_at"
         ],
         "title": "用户管理响应"
+      },
+      "ManualRegistrationConfirmRequest": {
+        "properties": {
+          "evidence_ref": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "证据引用"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "evidence_ref"
+        ],
+        "title": "人工确认注册完成请求"
       },
       "ManuscriptAuthorInput": {
         "properties": {

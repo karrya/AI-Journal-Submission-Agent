@@ -88,6 +88,17 @@ export async function getRegistrationHandoff(taskId: string): Promise<Registrati
   return response.data
 }
 
+export async function confirmRegistrationManually(
+  taskId: string,
+  evidenceRef: string,
+): Promise<RegistrationTask> {
+  const response = await api.post<RegistrationTask>(
+    `/registration/tasks/${encodeURIComponent(taskId)}/manual-confirm`,
+    { evidence_ref: evidenceRef },
+  )
+  return response.data
+}
+
 export async function resumeRegistrationTask(taskId: string): Promise<RegistrationTask> {
   const response = await api.post<RegistrationTask>(
     `/registration/tasks/${encodeURIComponent(taskId)}/resume`,

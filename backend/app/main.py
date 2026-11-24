@@ -443,6 +443,7 @@ _OPENAPI_COMPONENT_TITLES = {
     "PublisherSupportListResponse": "出版社注册支持列表响应",
     "RegistrationPortalUpdate": "注册入口配置更新请求",
     "RegistrationPortalCreate": "人工核验投稿入口创建请求",
+    "ManualRegistrationConfirmRequest": "人工确认注册完成请求",
     "RegistrationHandoffResponse": "注册任务人工接管信息响应",
     "RegistrationTaskCreate": "注册任务创建请求",
     "RegistrationTaskResponse": "注册任务响应",

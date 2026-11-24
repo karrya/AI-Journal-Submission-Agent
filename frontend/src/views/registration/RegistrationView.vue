@@ -22,6 +22,7 @@ import {
   getRegistrationHandoff,
   getRegistrationPublishers,
   getRegistrationTasks,
+  confirmRegistrationManually,
   resumeRegistrationTask,
   retryRegistrationTask,
   type RegistrationHandoff,
@@ -103,6 +104,7 @@ const filters = reactive({
 const selectedTaskId = ref('')
 const handoff = ref<RegistrationHandoff | null>(null)
 const handoffBusy = ref(false)
+const handoffError = ref('')
 let handoffTimer: ReturnType<typeof setInterval> | undefined
 const showCreate = ref(false)
 const showManualPortal = ref(false)
@@ -447,6 +449,7 @@ async function refreshHandoff(): Promise<void> {
     || !(task.current_step ?? '').startsWith('HANDOFF_')
   ) {
     handoff.value = null
+    handoffError.value = ''
     return
   }
   try {
@@ -467,10 +470,29 @@ async function refreshHandoff(): Promise<void> {
 async function resumeHandoff(taskId: string): Promise<void> {
   if (handoffBusy.value) return
   handoffBusy.value = true
+  handoffError.value = ''
   try {
     await resumeRegistrationTask(taskId)
     handoff.value = null
     await loadTasks()
+  } catch (error) {
+    handoffError.value = safeError(error, '无法恢复任务，请稍后重试。')
+  } finally {
+    handoffBusy.value = false
+  }
+}
+
+async function confirmHandoff(taskId: string, evidenceRef: string): Promise<void> {
+  if (handoffBusy.value) return
+  handoffBusy.value = true
+  handoffError.value = ''
+  try {
+    await confirmRegistrationManually(taskId, evidenceRef)
+    handoff.value = null
+    actionMessage.value = '已记录人工注册完成。'
+    await loadTasks()
+  } catch (error) {
+    handoffError.value = safeError(error, '无法记录人工注册完成，请稍后重试。')
   } finally {
     handoffBusy.value = false
   }
@@ -943,7 +965,9 @@ onUnmounted(() => {
       v-if="handoff"
       :handoff="handoff"
       :busy="handoffBusy"
+      :error="handoffError"
       @resume="resumeHandoff"
+      @confirm-manual="confirmHandoff"
       @cancel="handoff = null"
     />
 

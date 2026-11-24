@@ -26,6 +26,7 @@ from app.repositories.registration import RegistrationRepository
 from app.schemas.common import ErrorResponse, InputModel
 from app.schemas.identification import JournalOption, JournalOptionsResponse, SubmissionPortalResponse
 from app.schemas.registration import (
+    ManualRegistrationConfirmRequest,
     PublisherSupportListResponse,
     PublisherSupportResponse,
     RegistrationHandoffResponse,
@@ -675,6 +676,24 @@ def resume_registration_task(
     principal: Annotated[Principal, Depends(require_csrf)],
 ) -> RegistrationTaskResponse:
     task = registration_service(db, principal, request).resume_handoff(str(task_id))
+    return RegistrationTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/manual-confirm",
+    response_model=RegistrationTaskResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def confirm_manual_registration(
+    task_id: UUID,
+    payload: ManualRegistrationConfirmRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> RegistrationTaskResponse:
+    task = registration_service(
+        db, principal, request
+    ).confirm_manual_registration(str(task_id), evidence_ref=payload.evidence_ref)
     return RegistrationTaskResponse.model_validate(task)
 
 

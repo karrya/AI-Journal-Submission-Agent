@@ -24,4 +24,34 @@ describe('RegistrationHandoffDialog', () => {
     await wrapper.get('[data-test="resume-registration"]').trigger('click')
     expect(wrapper.emitted('resume')).toEqual([[handoff.task_id]])
   })
+
+  it('requires evidence before confirming manual completion', async () => {
+    const wrapper = mount(RegistrationHandoffDialog, {
+      props: { handoff },
+      global: { stubs: { teleport: true, transition: false } },
+    })
+    await flushPromises()
+    const confirm = wrapper.get('[data-test="confirm-manual-registration"]')
+    expect(confirm.attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="manual-evidence"]').setValue('account-123')
+    expect(confirm.attributes('disabled')).toBeUndefined()
+    await confirm.trigger('click')
+
+    expect(wrapper.emitted('confirmManual')).toEqual([
+      [handoff.task_id, 'account-123'],
+    ])
+  })
+
+  it('shows a manual confirmation error without closing', async () => {
+    const wrapper = mount(RegistrationHandoffDialog, {
+      props: { handoff, error: '人工确认失败，请重试。' },
+      global: { stubs: { teleport: true, transition: false } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="manual-confirm-error"]').text()).toContain(
+      '人工确认失败',
+    )
+  })
 })

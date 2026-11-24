@@ -38,6 +38,12 @@ class RegistrationTaskResponse(OutputModel):
 RegistrationTaskPage = Page[RegistrationTaskResponse]
 
 
+class ManualRegistrationConfirmRequest(InputModel):
+    evidence_ref: str = Field(
+        min_length=1, max_length=255, title="人工注册证据"
+    )
+
+
 class RegistrationHandoffResponse(OutputModel):
     task_id: UUID
     reason: str

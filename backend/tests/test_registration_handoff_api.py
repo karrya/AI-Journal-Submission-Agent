@@ -1,8 +1,11 @@
+import hashlib
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 from test_registration_api import registration_records as registration_records_fixture
 
+from app.models import OperationLog, RegistrationTask
 from app.schemas.registration import RegistrationTaskCreate
 from app.services.registration import RegistrationService
 
@@ -79,3 +82,105 @@ def test_handoff_sanitizes_url_and_does_not_resume_robots(
     assert "classified-link" not in response.text
     resumed = client.post(f"/api/v1/registration/tasks/{handoff_task.id}/resume")
     assert resumed.status_code == 409
+
+
+def test_operator_confirms_manual_registration_with_evidence(
+    client, db_session, operator_context, handoff_task
+):
+    evidence = "account-123 / register@example.com"
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-confirm",
+        json={"evidence_ref": evidence},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["task_status"] == "REGISTERED"
+    assert body["current_step"] == "COMPLETED"
+    assert "register@example.com" not in response.text
+
+    db_session.expire_all()
+    stored = db_session.get(RegistrationTask, handoff_task.id)
+    assert stored.external_evidence_ref == evidence
+    assert stored.completed_at is not None
+    assert stored.retryable is False
+    assert stored.worker_id is None
+    assert stored.lease_expires_at is None
+
+    log = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "registration.task.manual_confirm"
+        )
+    )
+    assert log.result == "success"
+    assert log.after_summary["task_status"] == "REGISTERED"
+    assert log.after_summary["current_step"] == "COMPLETED"
+    assert log.after_summary["evidence_recorded"] is True
+    assert log.after_summary["evidence_sha256"] == hashlib.sha256(
+        evidence.encode("utf-8")
+    ).hexdigest()
+    assert "register@example.com" not in str(log.after_summary)
+
+
+def test_manual_registration_confirmation_accepts_submission_unknown(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "SUBMISSION_UNKNOWN"
+    handoff_task.current_step = "HANDOFF_SUBMISSION_UNKNOWN"
+    handoff_task.last_external_action = "SUBMISSION_UNKNOWN"
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-confirm",
+        json={"evidence_ref": "account-unknown-1"},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["task_status"] == "REGISTERED"
+
+
+def test_manual_registration_confirmation_requires_csrf_and_evidence(
+    client, operator_context, handoff_task
+):
+    path = f"/api/v1/registration/tasks/{handoff_task.id}/manual-confirm"
+    denied = client.post(
+        path,
+        json={"evidence_ref": "account-1"},
+        headers={"X-CSRF-Token": "wrong"},
+    )
+    assert denied.status_code == 403
+
+    assert client.post(path, json={}).status_code == 422
+    assert client.post(path, json={"evidence_ref": "   "}).status_code == 422
+    assert (
+        client.post(path, json={"evidence_ref": "x" * 256}).status_code == 422
+    )
+
+
+def test_manual_registration_confirmation_rejects_read_only_role(
+    client, reviewer, auth_context_factory, handoff_task
+):
+    auth_context_factory(reviewer)
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-confirm",
+        json={"evidence_ref": "account-1"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_manual_registration_confirmation_rejects_terminal_task(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "REGISTERED"
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-confirm",
+        json={"evidence_ref": "account-1"},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "INVALID_TASK_STATE"

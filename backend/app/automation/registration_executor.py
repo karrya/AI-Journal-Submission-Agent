@@ -36,7 +36,10 @@ class RegistrationAutomationExecutor:
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         try:
             data = self.provider.load(task, session)
-            decision = self.preflight.evaluate(portal)
+            if data.publisher_code:
+                decision = self.preflight.evaluate(portal, data.publisher_code)
+            else:
+                decision = self.preflight.evaluate(portal)
         except RegistrationAutomationError as exc:
             if exc.retryable:
                 raise RegistrationExecutionError(

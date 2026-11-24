@@ -131,6 +131,17 @@ def test_loads_author_data_and_keeps_secret_out_of_checkpoint(db_session):
     assert "password" not in data.checkpoint
 
 
+def test_loads_publisher_registration_code(db_session):
+    task = build_task(db_session)
+    publisher = db_session.get(Publisher, task.publisher_id)
+    publisher.registration_code = "ELSEVIER"
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(task, db_session)
+
+    assert data.publisher_code == "ELSEVIER"
+
+
 def test_legacy_task_still_requires_verified_authorized_email(db_session):
     task = build_task(db_session)
     task.registration_email_id = None

@@ -5,7 +5,7 @@ import keyring
 from sqlalchemy import select
 
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
-from app.models import Author, AuthorEmail, JournalSubmissionPortal
+from app.models import Author, AuthorEmail, Journal, JournalSubmissionPortal, Publisher
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
 
@@ -52,6 +52,14 @@ class RegistrationDataProvider:
     def load(self, task, session) -> RegistrationData:
         author = session.get(Author, task.author_id)
         portal = session.get(JournalSubmissionPortal, task.portal_id)
+        journal = (
+            session.get(Journal, portal.journal_id) if portal is not None else None
+        )
+        publisher = (
+            session.get(Publisher, journal.publisher_id)
+            if journal is not None and journal.publisher_id is not None
+            else None
+        )
         if author is None or portal is None:
             raise RegistrationAutomationError(
                 "REGISTRATION_DATA_INCOMPLETE", "注册所需的作者或入口资料不完整"
@@ -94,4 +102,5 @@ class RegistrationDataProvider:
             allowed_hosts=tuple(portal.adapter_allowed_domains or []),
             adapter_code=portal.adapter_code,
             adapter_version=portal.adapter_version,
+            publisher_code=(publisher.registration_code or "") if publisher else "",
         )

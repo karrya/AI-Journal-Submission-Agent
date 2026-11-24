@@ -1,11 +1,15 @@
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
+    RegistrationFieldMapping,
     RegistrationReceipt,
     registration_handoff,
 )
 
 
 class LabelFormRegistrationAdapter:
+    def __init__(self, *, mapping: RegistrationFieldMapping | None = None):
+        self.mapping = mapping or RegistrationFieldMapping()
+
     def execute(self, data, browser, checkpoint):
         checkpoint({"current_step": "OPENING_PORTAL"})
         browser.open(data.portal_url)
@@ -26,19 +30,23 @@ class LabelFormRegistrationAdapter:
 
         try:
             checkpoint({"current_step": "FILLING_IDENTITY"})
-            browser.fill(("First Name", "Given Name"), data.profile["given_name"])
-            browser.fill(("Last Name", "Family Name"), data.profile["family_name"])
+            browser.fill(
+                self.mapping.given_name_labels, data.profile["given_name"]
+            )
+            browser.fill(
+                self.mapping.family_name_labels, data.profile["family_name"]
+            )
             checkpoint({"current_step": "FILLING_ACCOUNT"})
-            browser.fill(("Email",), data.login_name)
-            browser.fill(("Password",), data.secret)
-            browser.fill(("Confirm Password", "Password Confirmation"), data.secret)
+            browser.fill(self.mapping.email_labels, data.login_name)
+            browser.fill(self.mapping.password_labels, data.secret)
+            browser.fill(self.mapping.confirm_password_labels, data.secret)
             browser.stage = "FORM_FILLED"
             checkpoint({
                 "current_step": "SUBMITTING_REGISTRATION",
                 "last_external_action": "SUBMITTING",
             })
             browser.stage = "SUBMITTING_REGISTRATION"
-            browser.click(("Register", "Create Account"))
+            browser.click(self.mapping.register_labels)
             browser.stage = "SUBMITTED_PENDING_RESULT"
         except RegistrationAutomationError as exc:
             if exc.retryable:

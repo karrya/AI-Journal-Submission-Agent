@@ -1,8 +1,24 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Protocol
 from uuid import uuid4
 
 CheckpointCallback = Callable[[dict[str, Any]], None]
+
+
+@dataclass(frozen=True)
+class RegistrationFieldMapping:
+    given_name_labels: tuple[str, ...] = ("First Name", "Given Name")
+    family_name_labels: tuple[str, ...] = ("Last Name", "Family Name")
+    email_labels: tuple[str, ...] = ("Email",)
+    password_labels: tuple[str, ...] = ("Password",)
+    confirm_password_labels: tuple[str, ...] = (
+        "Confirm Password",
+        "Password Confirmation",
+    )
+    register_labels: tuple[str, ...] = ("Register", "Create Account")
+
+    def with_overrides(self, **overrides) -> "RegistrationFieldMapping":
+        return replace(self, **overrides)
 
 
 @dataclass(frozen=True)
@@ -16,6 +32,7 @@ class RegistrationData:
     adapter_code: str
     adapter_version: str
     checkpoint: dict[str, str] = field(default_factory=dict)
+    publisher_code: str = ""
 
 
 @dataclass(frozen=True)

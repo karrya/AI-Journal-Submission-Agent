@@ -12,16 +12,44 @@ class RegistrationAdapterRegistry:
     def __init__(self):
         self._adapters = {}
 
-    def register(self, code: str, version: str, adapter: RegistrationAdapter) -> None:
-        self._adapters[(code, version)] = adapter
+    def register(
+        self,
+        code: str,
+        version: str,
+        adapter: RegistrationAdapter,
+        *,
+        publisher_code: str | None = None,
+    ) -> None:
+        self._adapters[(code, version, publisher_code)] = adapter
 
-    def get(self, code: str, version: str) -> RegistrationAdapter:
+    def get(
+        self, code: str, version: str, *, publisher_code: str | None = None
+    ) -> RegistrationAdapter:
+        if publisher_code is not None:
+            specific = self._adapters.get((code, version, publisher_code))
+            if specific is not None:
+                return specific
         try:
-            return self._adapters[(code, version)]
+            return self._adapters[(code, version, None)]
         except KeyError:
             raise RegistrationAutomationError(
                 "ADAPTER_NOT_REGISTERED", "平台适配器尚未注册"
             ) from None
+
+    def get_or_ai(
+        self,
+        code: str,
+        version: str,
+        *,
+        publisher_code: str | None = None,
+        ai_adapter=None,
+    ):
+        try:
+            return self.get(code, version, publisher_code=publisher_code)
+        except RegistrationAutomationError as error:
+            if error.code != "ADAPTER_NOT_REGISTERED" or ai_adapter is None:
+                raise
+            return ai_adapter
 
 
 class RegistrationPreflight:
@@ -31,18 +59,13 @@ class RegistrationPreflight:
         self.ai_adapter = ai_adapter
         self.ai_enabled = ai_enabled
 
-    def evaluate(self, portal):
-        try:
-            adapter = self.adapters.get(portal.adapter_code, portal.adapter_version)
-        except RegistrationAutomationError as exc:
-            if (
-                exc.code == "ADAPTER_NOT_REGISTERED"
-                and self.ai_enabled
-                and self.ai_adapter is not None
-            ):
-                adapter = self.ai_adapter
-            else:
-                raise
+    def evaluate(self, portal, publisher_code: str | None = None):
+        adapter = self.adapters.get_or_ai(
+            portal.adapter_code,
+            portal.adapter_version,
+            publisher_code=publisher_code,
+            ai_adapter=self.ai_adapter if self.ai_enabled else None,
+        )
         try:
             parsed = urlsplit(portal.final_url)
             host = (parsed.hostname or "").lower().rstrip(".")

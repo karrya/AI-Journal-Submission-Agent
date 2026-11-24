@@ -80,6 +80,25 @@ def registration_data():
     )
 
 
+@pytest.mark.parametrize("button_label", ["Create account", "Register now"])
+def test_publisher_label_override_preserves_single_submit_marker(button_label):
+    from app.automation.registration_contracts import RegistrationFieldMapping
+
+    mapping = RegistrationFieldMapping(register_labels=(button_label,))
+    browser = SafetyBrowser(account_id=f"account-{button_label}")
+    checkpoints = []
+
+    result = LabelFormRegistrationAdapter(mapping=mapping).execute(
+        registration_data(), browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.submit_calls == 1
+    assert any(
+        item.get("last_external_action") == "SUBMITTING" for item in checkpoints
+    )
+
+
 def test_final_click_marker_is_saved_before_click_and_unknown_is_final():
     browser = SafetyBrowser(account_id="account-1")
     checkpoints = []

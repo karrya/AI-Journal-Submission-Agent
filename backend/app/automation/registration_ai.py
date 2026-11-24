@@ -1,0 +1,193 @@
+import time
+
+from pydantic import ValidationError
+
+from app.automation.registration_actions import (
+    ClickAction,
+    FillAction,
+    FinishAction,
+    HandoffAction,
+    OpenAction,
+    RegistrationAction,
+)
+from app.automation.registration_contracts import (
+    RegistrationAutomationError,
+    RegistrationReceipt,
+    registration_handoff,
+)
+from app.automation.registration_policy import ActionContext, RegistrationActionPolicy
+
+_HANDOFF_STEPS = {
+    "DATA_INCOMPLETE": "HANDOFF_DATA_INCOMPLETE",
+    "FORM_CHANGED": "HANDOFF_FORM_CHANGED",
+    "CAPTCHA": "HANDOFF_CAPTCHA",
+    "MFA": "HANDOFF_MFA",
+    "SUBMISSION_UNKNOWN": "HANDOFF_SUBMISSION_UNKNOWN",
+}
+
+
+class AIRegistrationAdapter:
+    def __init__(
+        self,
+        *,
+        model,
+        policy=None,
+        max_steps: int = 12,
+        timeout_seconds: int = 120,
+        clock=None,
+    ):
+        self.model = model
+        self.policy = policy or RegistrationActionPolicy(max_steps=max_steps)
+        self.timeout_seconds = timeout_seconds
+        self.clock = clock or time.monotonic
+
+    def execute(self, data, browser, checkpoint):
+        return self._run(data, browser, checkpoint)
+
+    def resume(self, data, browser, checkpoint):
+        return self._run(data, browser, checkpoint)
+
+    def _run(self, data, browser, checkpoint):
+        if data.checkpoint.get("current_step") in {
+            "SUBMITTING_REGISTRATION",
+            "SUBMITTED_PENDING_RESULT",
+        } or data.checkpoint.get("last_external_action") in {
+            "SUBMITTING",
+            "SUBMISSION_UNKNOWN",
+        }:
+            return registration_handoff(
+                "HANDOFF_SUBMISSION_UNKNOWN",
+                data.portal_url,
+                last_external_action="SUBMISSION_UNKNOWN",
+            )
+        started = self.clock()
+        values = {
+            "given_name": data.profile["given_name"],
+            "middle_name": data.profile.get("middle_name", ""),
+            "family_name": data.profile["family_name"],
+            "login_name": data.login_name,
+            "secret": data.secret,
+        }
+        sensitive_values = tuple(
+            value
+            for value in (
+                data.login_name,
+                data.secret,
+                data.profile.get("given_name", ""),
+                data.profile.get("middle_name", ""),
+                data.profile.get("family_name", ""),
+            )
+            if value
+        )
+        filled = set()
+        recent = ()
+        step_count = 0
+        submitted = False
+        while True:
+            if self.clock() - started >= self.timeout_seconds:
+                return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
+            intervention = browser.intervene_on
+            if intervention:
+                return self._intervene(data, browser, intervention)
+            try:
+                observation = browser.observe(sensitive_values=sensitive_values)
+                raw_action = self.model.propose(observation)
+                action = RegistrationAction.model_validate(raw_action)
+                self.policy.validate(
+                    action,
+                    ActionContext(
+                        allowed_hosts=data.allowed_hosts,
+                        filled_keys=frozenset(filled),
+                        step_count=step_count,
+                        recent_actions=recent,
+                    ),
+                )
+            except RegistrationAutomationError as exc:
+                if exc.retryable:
+                    raise
+                return registration_handoff(
+                    "HANDOFF_AI_ACTION_REJECTED", data.portal_url
+                )
+            except ValidationError:
+                return registration_handoff(
+                    "HANDOFF_AI_ACTION_REJECTED", data.portal_url
+                )
+            step_count += 1
+            recent = (*recent[-1:], self._fingerprint(action))
+
+            if isinstance(action, HandoffAction):
+                return self._handoff(data, action.reason)
+            if isinstance(action, FinishAction):
+                if not submitted:
+                    return registration_handoff(
+                        "HANDOFF_AI_ACTION_REJECTED", data.portal_url
+                    )
+                return self._finish(data, browser, action.success_marker)
+            if submitted:
+                return registration_handoff(
+                    "HANDOFF_SUBMISSION_UNKNOWN",
+                    data.portal_url,
+                    last_external_action="SUBMISSION_UNKNOWN",
+                )
+
+            if isinstance(action, OpenAction):
+                browser.open(action.url)
+            elif isinstance(action, FillAction):
+                browser.fill(action.labels, values[action.field_key])
+                filled.add(action.field_key)
+            elif isinstance(action, ClickAction):
+                if self._is_registration_click(action.labels):
+                    checkpoint(
+                        {
+                            "current_step": "SUBMITTING_REGISTRATION",
+                            "last_external_action": "SUBMITTING",
+                        }
+                    )
+                    browser.click(action.labels)
+                    submitted = True
+                else:
+                    browser.click(action.labels)
+
+    def _finish(self, data, browser, success_marker):
+        account_id = browser.registration_account_id(success_marker)
+        if not account_id:
+            return registration_handoff(
+                "HANDOFF_SUBMISSION_UNKNOWN",
+                data.portal_url,
+                last_external_action="SUBMISSION_UNKNOWN",
+            )
+        return RegistrationReceipt(
+            "REGISTERED",
+            {
+                "current_step": "COMPLETED",
+                "external_evidence_ref": account_id,
+                "last_external_action": "SUBMITTING",
+            },
+        )
+
+    def _handoff(self, data, reason):
+        checkpoint = {"manual_url": data.portal_url}
+        if reason == "SUBMISSION_UNKNOWN":
+            checkpoint["last_external_action"] = "SUBMISSION_UNKNOWN"
+        return RegistrationReceipt(
+            "NEEDS_MANUAL_REVIEW",
+            {
+                "current_step": _HANDOFF_STEPS[reason],
+                **checkpoint,
+            },
+        )
+
+    def _intervene(self, data, browser, kind):
+        return RegistrationReceipt(
+            "NEEDS_MANUAL_REVIEW",
+            browser.intervene(kind, {"manual_url": data.portal_url}),
+        )
+
+    def _is_registration_click(self, labels):
+        return any(
+            " ".join(label.split()).casefold() in self.policy.registration_labels
+            for label in labels
+        )
+
+    def _fingerprint(self, action):
+        return f"{action.kind}:{':'.join(getattr(action, 'labels', ()))}"

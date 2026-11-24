@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     kimi_api_key: str | None = None
     kimi_base_url: str = "https://api.moonshot.ai/v1"
     kimi_model: str = "kimi-k3.1-pro"
+    ai_registration_enabled: bool = False
+    ai_registration_max_steps: int = Field(default=12, ge=1, le=30)
+    ai_registration_timeout_seconds: int = Field(default=120, ge=1, le=600)
     discovery_poll_interval: float = Field(default=1.0, gt=0, le=60)
 
 

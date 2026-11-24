@@ -13,13 +13,15 @@ from app.services.registration_workflow import RegistrationWorkflowService
 
 
 class SafetyBrowser:
-    def __init__(self, *, account_id=None):
+    def __init__(self, *, account_id=None, success_markers=()):
         self.account_id = account_id
+        self.success_markers = set(success_markers)
         self.stage = ""
         self.events = []
         self.intervene_on = None
         self.open_calls = 0
         self.submit_calls = 0
+        self.filled = []
         self.closed = False
 
     def open(self, url):
@@ -27,11 +29,25 @@ class SafetyBrowser:
         self.events.append("open")
 
     def fill(self, labels, value):
+        self.filled.append((labels[0], value))
         self.events.append(f"fill:{labels[0]}")
 
     def click(self, labels):
         self.submit_calls += 1
         self.events.append("click")
+
+    def observe(self, *, sensitive_values=()):
+        from app.automation.registration_model import _redact
+
+        return {
+            "url": "https://register.example/form",
+            "controls": [
+                {"label": "Email", "required": True},
+                {"label": "Password", "required": True},
+            ],
+            "buttons": ["Register"],
+            "errors": [_redact("classified-secret synthetic-login", sensitive_values)],
+        }
 
     def intervene(self, kind, checkpoint):
         return {
@@ -40,7 +56,11 @@ class SafetyBrowser:
             **checkpoint,
         }
 
-    def registration_account_id(self):
+    def registration_account_id(self, success_marker=None):
+        if not self.account_id:
+            return None
+        if success_marker is not None and success_marker not in self.success_markers:
+            return None
         return self.account_id
 
     def close(self):

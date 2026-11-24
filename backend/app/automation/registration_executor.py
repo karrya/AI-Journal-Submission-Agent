@@ -22,12 +22,14 @@ class RegistrationAutomationExecutor:
         adapters,
         browser_factory=VisibleRegistrationBrowser,
         url_checker=None,
+        ai_adapter=None,
     ):
         self.preflight = preflight
         self.provider = provider
         self.adapters = adapters
         self.browser_factory = browser_factory
         self.url_checker = url_checker
+        self.ai_adapter = ai_adapter
         self._handoffs = {}
 
     def execute(self, task, session, checkpoint_callback):
@@ -92,6 +94,41 @@ class RegistrationAutomationExecutor:
                     last_external_action="SUBMISSION_UNKNOWN",
                 )
             return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id)
+
+        if (
+            self.ai_adapter is not None
+            and receipt.status == "NEEDS_MANUAL_REVIEW"
+            and receipt.checkpoint.get("current_step") == "HANDOFF_FORM_CHANGED"
+            and receipt.checkpoint.get("last_external_action")
+            not in {"SUBMITTING", "SUBMISSION_UNKNOWN"}
+        ):
+            try:
+                receipt = self.ai_adapter.resume(data, browser, checkpoint_callback)
+            except (TaskCancelled, TaskLeaseLost):
+                browser.close()
+                self._handoffs.pop(handoff_id, None)
+                raise
+            except RegistrationAutomationError as exc:
+                if exc.retryable:
+                    browser.close()
+                    self._handoffs.pop(handoff_id, None)
+                    raise RegistrationExecutionError(
+                        str(exc), retryable=True, code=exc.code
+                    ) from exc
+                return self._browser_handoff(data, browser, "AI_ACTION_REJECTED", handoff_id)
+            except Exception:
+                if getattr(browser, "stage", "") in {
+                    "SUBMITTING_REGISTRATION",
+                    "SUBMITTED_PENDING_RESULT",
+                }:
+                    browser.close()
+                    self._handoffs.pop(handoff_id, None)
+                    return registration_handoff(
+                        "HANDOFF_SUBMISSION_UNKNOWN",
+                        data.portal_url,
+                        last_external_action="SUBMISSION_UNKNOWN",
+                    )
+                return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id)
 
         if receipt.status == "NEEDS_MANUAL_REVIEW":
             new_handoff_id = receipt.checkpoint.get("browser_handoff_id")

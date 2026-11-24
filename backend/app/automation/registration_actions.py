@@ -31,11 +31,19 @@ class HandoffAction(InputModel):
     reason: Literal["DATA_INCOMPLETE", "FORM_CHANGED", "CAPTCHA", "MFA", "SUBMISSION_UNKNOWN"]
 
 
-class _RegistrationActionTypeAdapter(TypeAdapter):
-    def model_validate(self, value):
-        return self.validate_python(value)
-
-
-RegistrationAction = _RegistrationActionTypeAdapter(
+_ACTION_ADAPTER: TypeAdapter = TypeAdapter(
     OpenAction | FillAction | ClickAction | FinishAction | HandoffAction
 )
+
+
+class _RegistrationActionTypeAdapter:
+    @staticmethod
+    def model_validate(value):
+        return _ACTION_ADAPTER.validate_python(value)
+
+    @staticmethod
+    def validate_python(value):
+        return _ACTION_ADAPTER.validate_python(value)
+
+
+RegistrationAction = _RegistrationActionTypeAdapter()

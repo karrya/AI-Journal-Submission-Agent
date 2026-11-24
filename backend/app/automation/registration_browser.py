@@ -1,10 +1,29 @@
 import os
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
 from playwright.sync_api import sync_playwright
 
 from app.automation.registration_contracts import RegistrationAutomationError
+from app.automation.registration_model import _redact
+
+_OBSERVE_SCRIPT = """() => {
+  const normalize = (value) => (value || '').replace(/\\s+/g, ' ').trim();
+  const controls = Array.from(document.querySelectorAll('input, select, textarea'))
+    .map((element) => {
+      const labels = element.labels && element.labels.length
+        ? Array.from(element.labels).map((label) => label.innerText).join(' ')
+        : (element.getAttribute('aria-label') || element.name || '');
+      return {label: normalize(labels), required: Boolean(element.required)};
+    });
+  const buttons = Array.from(
+    document.querySelectorAll('button, input[type=submit], input[type=button]')
+  ).map((element) => normalize(element.innerText || element.value));
+  const errors = Array.from(
+    document.querySelectorAll('[role=alert], .error, .alert, [aria-live=assertive]')
+  ).map((element) => normalize(element.innerText));
+  return {controls, buttons, errors};
+}"""
 
 
 class VisibleRegistrationBrowser:
@@ -16,6 +35,7 @@ class VisibleRegistrationBrowser:
         self._playwright = None
         self._browser = None
         self._page = None
+        self._pre_click_text = ""
 
     def _start(self):
         if self._page is not None:
@@ -77,9 +97,32 @@ class VisibleRegistrationBrowser:
                         || window.location.href"""
                 )
                 self._assert_allowed(urljoin(self._page.url, action))
+                self._pre_click_text = self._page.locator("body").inner_text()
                 button.first.click()
                 return
         raise RegistrationAutomationError("FORM_ACTION_NOT_FOUND", labels[0])
+
+    def observe(self, *, sensitive_values=()):
+        self._assert_allowed(self._page.url)
+        raw = self._page.evaluate(_OBSERVE_SCRIPT)
+        parsed = urlsplit(self._page.url)
+        safe_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+        return {
+            "url": safe_url,
+            "controls": [
+                {
+                    "label": _redact(item.get("label", ""), sensitive_values),
+                    "required": bool(item.get("required")),
+                }
+                for item in raw.get("controls", [])[:50]
+            ],
+            "buttons": [
+                _redact(item, sensitive_values) for item in raw.get("buttons", [])[:50]
+            ],
+            "errors": [
+                _redact(item, sensitive_values) for item in raw.get("errors", [])[:20]
+            ],
+        }
 
     @property
     def intervene_on(self):
@@ -97,10 +140,16 @@ class VisibleRegistrationBrowser:
             **checkpoint,
         }
 
-    def registration_account_id(self):
+    def registration_account_id(self, success_marker=None):
         marker = self._page.locator("[data-account-id]")
         if not marker.count():
             return None
+        if success_marker is not None:
+            body_text = self._page.locator("body").inner_text()
+            if success_marker not in body_text:
+                return None
+            if self._pre_click_text and success_marker in self._pre_click_text:
+                return None
         return marker.first.get_attribute("data-account-id")
 
     def close(self):

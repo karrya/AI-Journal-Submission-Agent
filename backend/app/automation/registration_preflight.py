@@ -25,12 +25,24 @@ class RegistrationAdapterRegistry:
 
 
 class RegistrationPreflight:
-    def __init__(self, *, adapters, url_checker):
+    def __init__(self, *, adapters, url_checker, ai_adapter=None, ai_enabled=False):
         self.adapters = adapters
         self.url_checker = url_checker
+        self.ai_adapter = ai_adapter
+        self.ai_enabled = ai_enabled
 
     def evaluate(self, portal):
-        adapter = self.adapters.get(portal.adapter_code, portal.adapter_version)
+        try:
+            adapter = self.adapters.get(portal.adapter_code, portal.adapter_version)
+        except RegistrationAutomationError as exc:
+            if (
+                exc.code == "ADAPTER_NOT_REGISTERED"
+                and self.ai_enabled
+                and self.ai_adapter is not None
+            ):
+                adapter = self.ai_adapter
+            else:
+                raise
         try:
             parsed = urlsplit(portal.final_url)
             host = (parsed.hostname or "").lower().rstrip(".")

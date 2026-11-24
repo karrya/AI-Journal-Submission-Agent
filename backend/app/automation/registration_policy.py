@@ -14,9 +14,11 @@ class ActionContext:
 
 
 class RegistrationActionPolicy:
-    max_steps = 12
     navigation_labels = frozenset({"next", "back", "continue", "previous"})
     registration_labels = frozenset({"register", "create account", "sign up"})
+
+    def __init__(self, *, max_steps: int = 12):
+        self.max_steps = max_steps
 
     def validate(self, action, context):
         if context.step_count >= self.max_steps:

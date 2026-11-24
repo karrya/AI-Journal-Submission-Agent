@@ -27,10 +27,111 @@ def create_authorization(client, author, user, **overrides):
     )
 
 
-def test_authorization_options_are_admin_only(client, operator_context):
+def test_authorization_options_are_denied_to_read_only_roles(
+    client, reviewer, auth_context_factory
+):
+    auth_context_factory(reviewer)
     response = client.get("/api/v1/author-authorizations/options")
     assert response.status_code == 403
     assert response.json()["code"] == "PERMISSION_DENIED"
+
+
+def test_operator_registration_catalog_is_scoped_to_active_register_grants(
+    client, db_session, operator_context, operator, author, grant_factory, user_factory
+):
+    from app.models import Author
+
+    now = datetime.now(UTC)
+    grant_factory(
+        user=operator,
+        author=author,
+        permission="account:register",
+        valid_from=now - timedelta(hours=1),
+        valid_to=now + timedelta(hours=1),
+    )
+    other_author = Author(display_name="Ungranted Author", alternate_names=[])
+    db_session.add(other_author)
+    db_session.commit()
+
+    options = client.get("/api/v1/author-authorizations/options")
+    assert options.status_code == 200
+    body = options.json()
+    assert {item["display_name"] for item in body["authors"]} == {
+        "Permission Test Author"
+    }
+    assert body["users"] == []
+
+    cross_user = user_factory("cross-user-grant-owner", roles=("submission_operator",))
+    grant_factory(
+        user=cross_user,
+        author=author,
+        permission="account:register",
+        valid_from=now - timedelta(hours=1),
+        valid_to=now + timedelta(hours=1),
+    )
+    listed = client.get(
+        f"/api/v1/author-authorizations?author_id={author.id}"
+        f"&user_id={cross_user.id}"
+        "&permission=account:register&validity_status=active"
+    )
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 2
+    assert {item["user_id"] for item in listed.json()["items"]} == {
+        operator.id,
+        cross_user.id,
+    }
+
+
+def test_operator_with_register_grant_reads_only_registration_emails(
+    client, db_session, operator_context, operator, author, grant_factory
+):
+    from app.models import AuthorEmail
+
+    now = datetime.now(UTC)
+    grant_factory(
+        user=operator,
+        author=author,
+        permission="account:register",
+        valid_from=now - timedelta(hours=1),
+        valid_to=now + timedelta(hours=1),
+    )
+    db_session.add_all(
+        [
+            AuthorEmail(
+                author_id=author.id,
+                email="register@example.com",
+                normalized_email="register@example.com",
+                purpose="registration",
+                is_primary=False,
+                verification_status="verified",
+                authorization_status="authorized",
+            ),
+            AuthorEmail(
+                author_id=author.id,
+                email="institution@example.com",
+                normalized_email="institution@example.com",
+                purpose="institutional",
+                is_primary=False,
+                verification_status="verified",
+                authorization_status="authorized",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/authors/{author.id}/emails")
+    assert response.status_code == 200
+    assert [item["purpose"] for item in response.json()["items"]] == [
+        "registration"
+    ]
+
+
+def test_operator_without_register_grant_cannot_read_author_emails(
+    client, operator_context, author
+):
+    response = client.get(f"/api/v1/authors/{author.id}/emails")
+    assert response.status_code == 404
+    assert response.json()["code"] == "RESOURCE_NOT_FOUND"
 
 
 def test_authorization_options_include_only_active_subjects_and_minimum_fields(
@@ -148,7 +249,9 @@ def test_admin_can_grant_registration_permission_with_all_existing_permissions(
 def test_authorization_management_is_admin_only(
     client, operator_context, author, operator
 ):
-    assert client.get("/api/v1/author-authorizations").status_code == 403
+    listed = client.get("/api/v1/author-authorizations")
+    assert listed.status_code == 200
+    assert listed.json()["items"] == []
     response = create_authorization(client, author, operator)
     assert response.status_code == 403
     assert response.json()["code"] == "PERMISSION_DENIED"

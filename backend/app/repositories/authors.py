@@ -119,12 +119,21 @@ class EmailRepository:
         )
 
     def list_page(
-        self, *, author_id: str, page: int, page_size: int, sort: str, order: str
+        self,
+        *,
+        author_id: str,
+        page: int,
+        page_size: int,
+        sort: str,
+        order: str,
+        purpose: str | None = None,
     ) -> tuple[list[AuthorEmail], int]:
-        predicates = (
+        predicates = [
             AuthorEmail.author_id == author_id,
             AuthorEmail.deleted_at.is_(None),
-        )
+        ]
+        if purpose is not None:
+            predicates.append(AuthorEmail.purpose == purpose)
         count_statement = select(AuthorEmail.id).where(*predicates)
         total = self.db.scalar(
             select(func.count()).select_from(count_statement.subquery())

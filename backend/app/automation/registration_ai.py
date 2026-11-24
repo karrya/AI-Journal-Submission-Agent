@@ -42,6 +42,8 @@ class AIRegistrationAdapter:
         self.clock = clock or time.monotonic
 
     def execute(self, data, browser, checkpoint):
+        checkpoint({"current_step": "OPENING_PORTAL"})
+        browser.open(data.portal_url)
         return self._run(data, browser, checkpoint)
 
     def resume(self, data, browser, checkpoint):
@@ -88,7 +90,9 @@ class AIRegistrationAdapter:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
             intervention = browser.intervene_on
             if intervention:
-                return self._intervene(data, browser, intervention)
+                return self._intervene(
+                    data, browser, intervention, submitted=submitted
+                )
             try:
                 observation = browser.observe(sensitive_values=sensitive_values)
                 raw_action = self.model.propose(observation)
@@ -116,7 +120,7 @@ class AIRegistrationAdapter:
             recent = (*recent[-1:], self._fingerprint(action))
 
             if isinstance(action, HandoffAction):
-                return self._handoff(data, action.reason)
+                return self._handoff(data, action.reason, submitted=submitted)
             if isinstance(action, FinishAction):
                 if not submitted:
                     return registration_handoff(
@@ -136,14 +140,19 @@ class AIRegistrationAdapter:
                 browser.fill(action.labels, values[action.field_key])
                 filled.add(action.field_key)
             elif isinstance(action, ClickAction):
-                if self._is_registration_click(action.labels):
+                external = self._is_registration_click(
+                    action.labels
+                ) or bool(filled & {"login_name", "secret"})
+                if external:
                     checkpoint(
                         {
                             "current_step": "SUBMITTING_REGISTRATION",
                             "last_external_action": "SUBMITTING",
                         }
                     )
+                    browser.stage = "SUBMITTING_REGISTRATION"
                     browser.click(action.labels)
+                    browser.stage = "SUBMITTED_PENDING_RESULT"
                     submitted = True
                 else:
                     browser.click(action.labels)
@@ -165,22 +174,28 @@ class AIRegistrationAdapter:
             },
         )
 
-    def _handoff(self, data, reason):
-        checkpoint = {"manual_url": data.portal_url}
-        if reason == "SUBMISSION_UNKNOWN":
-            checkpoint["last_external_action"] = "SUBMISSION_UNKNOWN"
+    def _handoff(self, data, reason, *, submitted=False):
+        if submitted or reason == "SUBMISSION_UNKNOWN":
+            return registration_handoff(
+                "HANDOFF_SUBMISSION_UNKNOWN",
+                data.portal_url,
+                last_external_action="SUBMISSION_UNKNOWN",
+            )
         return RegistrationReceipt(
             "NEEDS_MANUAL_REVIEW",
             {
                 "current_step": _HANDOFF_STEPS[reason],
-                **checkpoint,
+                "manual_url": data.portal_url,
             },
         )
 
-    def _intervene(self, data, browser, kind):
+    def _intervene(self, data, browser, kind, *, submitted=False):
+        checkpoint = {"manual_url": data.portal_url}
+        if submitted:
+            checkpoint["last_external_action"] = "SUBMITTING"
         return RegistrationReceipt(
             "NEEDS_MANUAL_REVIEW",
-            browser.intervene(kind, {"manual_url": data.portal_url}),
+            browser.intervene(kind, checkpoint),
         )
 
     def _is_registration_click(self, labels):

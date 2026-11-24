@@ -103,6 +103,10 @@ class VisibleRegistrationBrowser:
         raise RegistrationAutomationError("FORM_ACTION_NOT_FOUND", labels[0])
 
     def observe(self, *, sensitive_values=()):
+        if self._page is None:
+            raise RegistrationAutomationError(
+                "BROWSER_NOT_OPENED", "浏览器尚未打开"
+            )
         self._assert_allowed(self._page.url)
         raw = self._page.evaluate(_OBSERVE_SCRIPT)
         parsed = urlsplit(self._page.url)
@@ -126,6 +130,8 @@ class VisibleRegistrationBrowser:
 
     @property
     def intervene_on(self):
+        if self._page is None:
+            return None
         text = self._page.locator("body").inner_text().lower()
         if "captcha" in text:
             return "CAPTCHA"

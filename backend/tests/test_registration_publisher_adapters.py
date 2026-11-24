@@ -28,6 +28,7 @@ def portal(**overrides):
         "adapter_allowed_domains": ["register.example"],
         "adapter_code": "LABEL_FORM",
         "adapter_version": "1.0.0",
+        "support_status": "SUPPORTED",
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -66,6 +67,15 @@ def test_registry_prefers_publisher_override_then_shared_adapter():
     assert registry.get("LABEL_FORM", "1.0.0", publisher_code="ELSEVIER") is override
     assert registry.get("LABEL_FORM", "1.0.0", publisher_code="OTHER") is shared
     assert registry.get("LABEL_FORM", "1.0.0") is shared
+
+
+def test_registry_rejects_non_mapping_publisher_override():
+    registry = RegistrationAdapterRegistry()
+
+    with pytest.raises(ValueError):
+        registry.register(
+            "LABEL_FORM", "1.0.0", object(), publisher_code="ELSEVIER"
+        )
 
 
 def test_preflight_falls_back_from_publisher_to_shared_to_ai():

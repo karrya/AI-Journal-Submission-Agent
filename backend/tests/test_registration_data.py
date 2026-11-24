@@ -1,3 +1,4 @@
+import hashlib
 from datetime import timedelta
 
 import pytest
@@ -140,6 +141,27 @@ def test_loads_publisher_registration_code(db_session):
     data = RegistrationDataProvider(store=FakeCredentialStore()).load(task, db_session)
 
     assert data.publisher_code == "ELSEVIER"
+
+
+def test_rejects_tampered_email_snapshot_hash(db_session):
+    task = build_task(db_session)
+    email = db_session.query(AuthorEmail).filter_by(author_id=task.author_id).one()
+    user = db_session.query(User).filter_by(username="registration-data-user").one()
+    task.registration_email_id = email.id
+    task.registration_email_snapshot = "tampered@example.com"
+    task.registration_email_hash = hashlib.sha256(
+        b"synthetic-login"
+    ).hexdigest()
+    task.registration_email_confirmed_by = user.id
+    task.registration_email_confirmed_at = utc_now()
+    db_session.commit()
+    store = FakeCredentialStore()
+
+    with pytest.raises(RegistrationAutomationError) as error:
+        RegistrationDataProvider(store=store).load(task, db_session)
+
+    assert error.value.code == "REGISTRATION_DATA_INCOMPLETE"
+    assert store.values == {}
 
 
 def test_legacy_task_still_requires_verified_authorized_email(db_session):

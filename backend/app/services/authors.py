@@ -51,6 +51,7 @@ from app.services.audit import AuditService
 from app.services.permissions import (
     Permission,
     has_author_permission,
+    has_delegated_submission_role,
     require_author_permission,
 )
 
@@ -440,7 +441,23 @@ class EmailService(DomainService):
     def list_page(
         self, *, author_id: str, page: int, page_size: int, sort: str, order: str
     ) -> EmailPage:
-        self._require_author(author_id, Permission.AUTHOR_EMAIL_READ)
+        purpose = None
+        if has_author_permission(
+            self.db, self.user, author_id, Permission.AUTHOR_EMAIL_READ
+        ):
+            self._require_author(author_id, Permission.AUTHOR_EMAIL_READ)
+        elif has_delegated_submission_role(
+            self.db, self.user
+        ) and has_author_permission(
+            self.db,
+            self.user,
+            author_id,
+            Permission.ACCOUNT_REGISTER,
+            allow_delegated_submission=True,
+        ):
+            purpose = "registration"
+        else:
+            self._require_author(author_id, Permission.AUTHOR_EMAIL_READ)
         self._validate_sort(self.repository, sort)
         records, total = self.repository.list_page(
             author_id=author_id,
@@ -448,6 +465,7 @@ class EmailService(DomainService):
             page_size=page_size,
             sort=sort,
             order=order,
+            purpose=purpose,
         )
         if records:
             self._sensitive_audit(author_id=author_id, category="email")

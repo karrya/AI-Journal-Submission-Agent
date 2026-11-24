@@ -282,7 +282,7 @@ async function onAuthorChange(): Promise<void> {
   authorDataLoading.value = true
   try {
     const [authorizationPage, emailPage] = await Promise.all([
-      listAuthorizations({ author_id: target.author_id, user_id: isAdmin.value ? undefined : auth.user?.id, validity_status: 'active', permission: 'account:register', page_size: 100 }),
+      listAuthorizations({ author_id: target.author_id, validity_status: 'active', permission: 'account:register', page_size: 100 }),
       listEmails(target.author_id),
     ])
     if (sequence !== authorDataSequence) return

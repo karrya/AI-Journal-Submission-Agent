@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import httpx
@@ -102,7 +103,8 @@ def test_ai_rejects_model_supplied_field_value():
     )
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
-    assert browser.events == []
+    assert browser.filled == []
+    assert "click" not in browser.events
 
 
 def test_ai_invalid_json_does_not_execute_browser_action():
@@ -116,7 +118,35 @@ def test_ai_invalid_json_does_not_execute_browser_action():
     )
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
-    assert browser.events == []
+    assert browser.filled == []
+    assert "click" not in browser.events
+
+
+def test_ai_opens_portal_before_observing():
+    class OpenTrackingBrowser(SafetyBrowser):
+        def __init__(self):
+            super().__init__()
+            self.opened = False
+
+        def open(self, url):
+            self.opened = True
+            super().open(url)
+
+        def observe(self, *, sensitive_values=()):
+            assert self.opened, "AI observation must happen after the portal opens"
+            return super().observe(sensitive_values=sensitive_values)
+
+    model = RecordingModel(
+        actions=[{"kind": "handoff", "reason": "DATA_INCOMPLETE"}]
+    )
+    browser = OpenTrackingBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert browser.events[0] == "open"
+    assert result.checkpoint["current_step"] == "HANDOFF_DATA_INCOMPLETE"
 
 
 def test_ai_unknown_result_never_clicks_twice():
@@ -212,6 +242,7 @@ def test_preflight_uses_ai_only_when_enabled_for_missing_adapter():
         adapter_allowed_domains=["register.example"],
         adapter_code="MISSING",
         adapter_version="1.0.0",
+        support_status="SUPPORTED",
     )
 
     class Allow:
@@ -228,6 +259,11 @@ def test_preflight_uses_ai_only_when_enabled_for_missing_adapter():
     )
     with pytest.raises(RegistrationAutomationError) as caught:
         disabled.evaluate(portal)
+    assert caught.value.code == "ADAPTER_NOT_REGISTERED"
+
+    manual = SimpleNamespace(**{**vars(portal), "support_status": "MANUAL_REVIEW"})
+    with pytest.raises(RegistrationAutomationError) as caught:
+        enabled.evaluate(manual)
     assert caught.value.code == "ADAPTER_NOT_REGISTERED"
 
 
@@ -337,8 +373,187 @@ def test_ai_timeout_stops_before_any_browser_action():
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
     assert result.checkpoint["current_step"] == "HANDOFF_AI_TIMEOUT"
-    assert browser.events == []
+    assert browser.filled == []
+    assert "click" not in browser.events
     assert model.observations == []
+
+
+def test_ai_treats_navigation_click_after_credentials_as_external_submit():
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "click", "labels": ["Continue"]},
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = SafetyBrowser(account_id=None)
+    checkpoints = []
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, checkpoints.append
+    )
+
+    assert result.checkpoint["current_step"] == "HANDOFF_SUBMISSION_UNKNOWN"
+    assert browser.submit_calls == 1
+    assert any(
+        item.get("last_external_action") == "SUBMITTING" for item in checkpoints
+    )
+
+
+def test_ai_post_click_handoff_is_unknown_and_not_resumable():
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "handoff", "reason": "FORM_CHANGED"},
+        ]
+    )
+    browser = SafetyBrowser(account_id=None)
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.checkpoint["current_step"] == "HANDOFF_SUBMISSION_UNKNOWN"
+    assert result.checkpoint["last_external_action"] == "SUBMISSION_UNKNOWN"
+    assert browser.submit_calls == 1
+
+
+def test_ai_post_click_captcha_keeps_submitting_marker():
+    class CaptchaAfterClickBrowser(SafetyBrowser):
+        def click(self, labels):
+            super().click(labels)
+            self.intervene_on = "CAPTCHA"
+
+    browser = CaptchaAfterClickBrowser(account_id=None)
+
+    result = AIRegistrationAdapter(
+        model=RecordingModel(actions=[{"kind": "click", "labels": ["Register"]}])
+    ).execute(registration_data(), browser, lambda value: None)
+
+    assert result.checkpoint["current_step"] == "HANDOFF_CAPTCHA"
+    assert result.checkpoint["last_external_action"] == "SUBMITTING"
+    assert browser.submit_calls == 1
+
+
+def test_ai_click_exception_after_submit_is_unknown_not_browser_error():
+    class ExplodingClickBrowser(SafetyBrowser):
+        def click(self, labels):
+            self.submit_calls += 1
+            raise RuntimeError("browser crashed after dispatch")
+
+    browser = ExplodingClickBrowser(account_id=None)
+    model = RecordingModel(actions=[{"kind": "click", "labels": ["Register"]}])
+    executor, task, session = _executor(browser, FormChangedAdapter(), model)
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.checkpoint["current_step"] == "HANDOFF_SUBMISSION_UNKNOWN"
+    assert result.checkpoint["last_external_action"] == "SUBMISSION_UNKNOWN"
+
+
+def test_executor_missing_adapter_opens_portal_then_runs_ai():
+    registry = RegistrationAdapterRegistry()
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "secret", "labels": ["Password"]},
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    ai = AIRegistrationAdapter(model=model)
+
+    class Allow:
+        def assert_allowed(self, url):
+            return None
+
+    preflight = RegistrationPreflight(
+        adapters=registry, url_checker=Allow(), ai_adapter=ai, ai_enabled=True
+    )
+    browser = SafetyBrowser(
+        account_id="account-ai", success_markers={"Account created"}
+    )
+    provider = SimpleNamespace(
+        load=lambda task, session: replace(
+            registration_data(), adapter_code="MISSING"
+        )
+    )
+    executor = RegistrationAutomationExecutor(
+        preflight=preflight,
+        provider=provider,
+        adapters=registry,
+        browser_factory=lambda **kwargs: browser,
+    )
+    task = SimpleNamespace(
+        id="task-ai",
+        portal_id="portal-1",
+        current_step=None,
+        browser_handoff_id=None,
+    )
+    portal = SimpleNamespace(
+        final_url="https://register.example/start",
+        normalized_host="register.example",
+        adapter_allowed_domains=["register.example"],
+        adapter_code="MISSING",
+        adapter_version="1.0.0",
+        support_status="SUPPORTED",
+    )
+    session = SimpleNamespace(get=lambda model, key: portal)
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert browser.events[0] == "open"
+    assert model.observations
+
+
+def test_ai_runs_against_real_local_page():
+    from playwright.sync_api import sync_playwright
+
+    html = """<!doctype html><form>
+    <label>Email <input name="email" /></label>
+    <label>Password <input name="password" type="password" /></label>
+    <button type="submit">Register</button></form>
+    <script>document.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const receipt = document.createElement('div');
+      receipt.dataset.accountId = 'ai-account-1';
+      receipt.textContent = 'Account created';
+      document.body.appendChild(receipt);
+    });</script>"""
+    manager = sync_playwright().start()
+    chrome = manager.chromium.launch(headless=True, channel="chrome")
+    page = chrome.new_page()
+    page.route(
+        "https://register.example/**",
+        lambda route: route.fulfill(status=200, content_type="text/html", body=html),
+    )
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",), headless=True
+    )
+    browser._playwright = manager
+    browser._browser = chrome
+    browser._page = page
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "secret", "labels": ["Password"]},
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    try:
+        result = AIRegistrationAdapter(model=model).execute(
+            registration_data(), browser, lambda value: None
+        )
+        assert result.status == "REGISTERED"
+        assert result.checkpoint["external_evidence_ref"] == "ai-account-1"
+        assert page.locator('input[name="email"]').input_value() == "synthetic-login"
+        assert page.locator('input[name="password"]').input_value() == "classified-secret"
+        assert model.observations
+    finally:
+        browser.close()
 
 
 def test_visible_browser_observation_redacts_and_drops_query_fragment():

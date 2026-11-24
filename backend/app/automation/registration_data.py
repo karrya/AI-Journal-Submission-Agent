@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from typing import Protocol
 
@@ -73,6 +74,13 @@ class RegistrationDataProvider:
             ):
                 raise RegistrationAutomationError(
                     "REGISTRATION_DATA_INCOMPLETE", "注册邮箱确认证据不完整"
+                )
+            expected_hash = hashlib.sha256(
+                task.registration_email_snapshot.encode("utf-8")
+            ).hexdigest()
+            if expected_hash != task.registration_email_hash:
+                raise RegistrationAutomationError(
+                    "REGISTRATION_DATA_INCOMPLETE", "注册邮箱快照与确认摘要不一致"
                 )
             login_name = task.registration_email_snapshot
         else:

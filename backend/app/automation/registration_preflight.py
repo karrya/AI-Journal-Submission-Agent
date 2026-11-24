@@ -5,6 +5,7 @@ from app.automation.registration_contracts import (
     RegistrationAutomationError,
     registration_handoff,
 )
+from app.automation.registration_adapters import LabelFormRegistrationAdapter
 from app.crawlers.url_security import UrlSecurityError
 
 
@@ -20,6 +21,12 @@ class RegistrationAdapterRegistry:
         *,
         publisher_code: str | None = None,
     ) -> None:
+        if publisher_code is not None and not isinstance(
+            adapter, LabelFormRegistrationAdapter
+        ):
+            raise ValueError(
+                "出版社覆盖只能使用标签表单适配器和字段映射"
+            )
         self._adapters[(code, version, publisher_code)] = adapter
 
     def get(
@@ -60,11 +67,16 @@ class RegistrationPreflight:
         self.ai_enabled = ai_enabled
 
     def evaluate(self, portal, publisher_code: str | None = None):
+        ai_adapter = (
+            self.ai_adapter
+            if self.ai_enabled and portal.support_status == "SUPPORTED"
+            else None
+        )
         adapter = self.adapters.get_or_ai(
             portal.adapter_code,
             portal.adapter_version,
             publisher_code=publisher_code,
-            ai_adapter=self.ai_adapter if self.ai_enabled else None,
+            ai_adapter=ai_adapter,
         )
         try:
             parsed = urlsplit(portal.final_url)

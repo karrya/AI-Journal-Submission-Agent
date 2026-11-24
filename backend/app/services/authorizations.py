@@ -1,9 +1,10 @@
-"""提供仅管理员可用的有限期作者授权管理。"""
+"""提供管理员和代办角色使用的有限期作者授权管理。"""
 
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -17,6 +18,7 @@ from app.schemas.authors import (
     AuthorizationUpdate,
 )
 from app.services.authors import DomainService
+from app.services.permissions import has_delegated_submission_role
 
 
 def _mysql_utc(value: datetime) -> datetime:
@@ -39,17 +41,46 @@ class AuthorizationService(DomainService):
         self.repository = AuthorizationRepository(db)
 
     def options(self) -> AuthorizationOptionsResponse:
-        self._require_admin()
-        authors = self.db.scalars(
-            select(Author)
-            .where(Author.deleted_at.is_(None), Author.status == "active")
-            .order_by(Author.display_name, Author.id)
-        ).all()
-        users = self.db.scalars(
-            select(User)
-            .where(User.deleted_at.is_(None), User.status == "active")
-            .order_by(User.display_name, User.username, User.id)
-        ).all()
+        if self._is_admin():
+            authors = self.db.scalars(
+                select(Author)
+                .where(Author.deleted_at.is_(None), Author.status == "active")
+                .order_by(Author.display_name, Author.id)
+            ).all()
+            users = self.db.scalars(
+                select(User)
+                .where(User.deleted_at.is_(None), User.status == "active")
+                .order_by(User.display_name, User.username, User.id)
+            ).all()
+        elif has_delegated_submission_role(self.db, self.user):
+            now = utc_now()
+            authors = self.db.scalars(
+                select(Author)
+                .join(
+                    AuthorAuthorization,
+                    AuthorAuthorization.author_id == Author.id,
+                )
+                .join(User, User.id == AuthorAuthorization.user_id)
+                .where(
+                    Author.deleted_at.is_(None),
+                    Author.status == "active",
+                    User.deleted_at.is_(None),
+                    User.status == "active",
+                    AuthorAuthorization.revoked_at.is_(None),
+                    AuthorAuthorization.valid_from <= now,
+                    AuthorAuthorization.valid_to > now,
+                    func.json_contains(
+                        AuthorAuthorization.permissions,
+                        json.dumps("account:register"),
+                    )
+                    == 1,
+                )
+                .distinct()
+                .order_by(Author.display_name, Author.id)
+            ).all()
+            users = []
+        else:
+            self._require_admin()
         return AuthorizationOptionsResponse.model_validate(
             {"authors": authors, "users": users}
         )
@@ -199,7 +230,16 @@ class AuthorizationService(DomainService):
         sort: str,
         order: str,
     ) -> AuthorizationPage:
-        self._require_admin()
+        if not self._is_admin():
+            if not has_delegated_submission_role(self.db, self.user):
+                self._require_admin()
+            if permission not in {None, "account:register"}:
+                raise AppError(
+                    403, "PERMISSION_DENIED", "代办角色只能查看注册授权"
+                )
+            permission = "account:register"
+            validity_status = "active"
+            user_id = None
         self._validate_sort(self.repository, sort)
         if (
             validity_status is not None

@@ -334,6 +334,7 @@ async function onJournalChange(): Promise<void> {
   manualPortalError.value = ''
   target.portal_id = ''
   journalPortals.value = []
+  emailConfirmed.value = false
   authorDataError.value = ''
   if (!target.journal_id) {
     platformsLoading.value = false
@@ -501,6 +502,7 @@ function changePage(page: number): void {
 function openCreate(): void {
   showManualPortal.value = false
   manualPortalError.value = ''
+  emailConfirmed.value = false
   createGuard.capture()
   showCreate.value = true
 }

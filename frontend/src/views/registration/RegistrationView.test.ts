@@ -437,6 +437,76 @@ describe('RegistrationView', () => {
     expect(wrapper.find('[data-test="task-t1"]').exists()).toBe(true)
   })
 
+  it('requires fresh confirmation when reopening after a successful create', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    let createCount = 0
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        createCount += 1
+        return success(config, { ...task, id: `created-${createCount}` }, 202)
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-test="open-create-registration"]').trigger('click')
+    expect((wrapper.get('[data-test="registration-email"]').element as HTMLSelectElement).value).toBe('email-1')
+    expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+    const payloads = adapter.mock.calls
+      .filter(([config]) => config.method === 'post' && config.url === '/registration/tasks')
+      .map(([config]) => JSON.parse(String(config.data)) as { idempotency_key: string })
+    expect(payloads).toHaveLength(2)
+    expect(payloads[1].idempotency_key).not.toBe(payloads[0].idempotency_key)
+  })
+
+  it('requires fresh confirmation after changing the journal', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    const secondJournal = { ...journal, id: 'j2', name: 'Second Journal' }
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/publishers/p1/journals') {
+        return success(config, { items: [journal, secondJournal] })
+      }
+      if (config.url === '/journals/j2/submission-portals') return success(config, { items: [] })
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        return success(config, { ...task, id: 'created-j2', journal_id: 'j2' }, 202)
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-test="registration-journal"]').setValue('j2')
+    await flushPromises()
+    expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+    const createCall = adapter.mock.calls.find(([config]) => (
+      config.method === 'post' && config.url === '/registration/tasks'
+    ))
+    const payload = JSON.parse(String(createCall?.[0].data))
+    expect(payload).toMatchObject({
+      journal_id: 'j2', registration_email_id: 'email-1', confirm_registration_email: true,
+    })
+  })
+
   it('reuses the same idempotency key after a lost create response', async () => {
     let attempts = 0
     adapter.mockImplementation(async (config) => {

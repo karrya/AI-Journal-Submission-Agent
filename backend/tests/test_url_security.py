@@ -1,10 +1,16 @@
 import socket
 from threading import Thread
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import Mock
 
 import pytest
 
-from app.crawlers.url_security import SafeHttpClient, UrlSecurityError, UrlSecurityPolicy
+from app.crawlers.url_security import (
+    ResolvedUrl,
+    SafeHttpClient,
+    UrlSecurityError,
+    UrlSecurityPolicy,
+)
 
 
 def test_url_policy_normalizes_public_https_hostname():
@@ -192,3 +198,100 @@ def test_safe_client_rate_limits_requests_to_same_host():
 def test_default_client_rejects_local_http_before_connecting():
     with pytest.raises(UrlSecurityError):
         SafeHttpClient().get("http://127.0.0.1:8000/admin")
+
+
+def resolved(url="https://example.com/journal"):
+    return ResolvedUrl(url, "example.com", 443, ("93.184.216.34",), "https")
+
+
+def test_curl_transport_pins_dns_reuses_session_and_streams_body(monkeypatch):
+    session = Mock()
+    response = Mock(status_code=200, headers={"content-type": "text/html; charset=utf-8"})
+    response.iter_content.return_value = [b"<title>", b"Journal</title>"]
+    session.request.return_value = response
+    client = SafeHttpClient(session=session, respect_robots=False)
+    monkeypatch.setattr(client.policy, "resolve", lambda url: resolved(url))
+
+    result = client.get("https://example.com/journal")
+
+    assert result.text == "<title>Journal</title>"
+    session.curl.setopt.assert_called_once()
+    assert session.request.call_args.kwargs["allow_redirects"] is False
+    assert session.request.call_args.kwargs["stream"] is True
+    response.close.assert_called_once()
+    client.close()
+    session.close.assert_called_once()
+
+
+def test_oversize_multichunk_response_closes_before_raising(monkeypatch):
+    session = Mock()
+    response = Mock(status_code=200, headers={"content-type": "text/html"})
+    response.iter_content.return_value = [b"12345", b"67890"]
+    session.request.return_value = response
+    client = SafeHttpClient(session=session, respect_robots=False, max_bytes=8)
+    monkeypatch.setattr(client.policy, "resolve", lambda url: resolved(url))
+
+    with pytest.raises(UrlSecurityError, match="大小"):
+        client.get("https://example.com/journal")
+
+    response.close.assert_called_once()
+
+
+def test_redirect_rebinds_dns_and_reuses_cookie_session(monkeypatch):
+    session = Mock()
+    redirect = Mock(
+        status_code=302,
+        headers={"location": "https://other.example/final"},
+    )
+    redirect.iter_content.return_value = []
+    final = Mock(status_code=200, headers={"content-type": "text/html"})
+    final.iter_content.return_value = [b"final"]
+    session.request.side_effect = [redirect, final]
+    client = SafeHttpClient(session=session, respect_robots=False)
+
+    def resolve(url):
+        host = "other.example" if "other.example" in url else "example.com"
+        address = "93.184.216.35" if host == "other.example" else "93.184.216.34"
+        return ResolvedUrl(url, host, 443, (address,), "https")
+
+    monkeypatch.setattr(client.policy, "resolve", resolve)
+    result = client.get("https://example.com/start")
+
+    assert result.final_url == "https://other.example/final"
+    assert session.request.call_count == 2
+    assert session.curl.setopt.call_count == 2
+    first_pin = session.curl.setopt.call_args_list[0].args[1]
+    second_pin = session.curl.setopt.call_args_list[1].args[1]
+    assert first_pin == ["example.com:443:93.184.216.34"]
+    assert second_pin == ["other.example:443:93.184.216.35"]
+
+
+def test_robots_opt_out_still_enforces_url_security():
+    with pytest.raises(UrlSecurityError, match="HTTPS"):
+        SafeHttpClient(respect_robots=False).get("http://127.0.0.1:8000/admin")
+
+
+def test_default_session_ignores_environment_proxies(monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:9")
+
+    client = SafeHttpClient()
+
+    assert client.session.trust_env is False
+    client.close()
+
+
+def test_robots_opt_out_allows_local_private_fixture_path():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = SafeHttpClient(allow_local_http=True, respect_robots=False)
+        result = client.get(f"http://127.0.0.1:{server.server_port}/private")
+        assert result.status == 200
+        assert "safe" in result.text
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

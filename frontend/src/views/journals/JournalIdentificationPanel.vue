@@ -393,6 +393,7 @@ function stageText(stage: string | null | undefined, status: string): string {
     LOCAL_MATCH: '本地候选查重',
     METADATA_DISCOVERY: '开放数据与网络候选发现',
     OFFICIAL_SITE_VERIFY: '官网身份核验',
+    WAITING_HUMAN: '请在打开的 Chrome 中完成人机验证',
     PERSIST: '保存识别结果',
     RETRY_WAIT: '等待重试',
   }

@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     ai_registration_max_steps: int = Field(default=12, ge=1, le=30)
     ai_registration_timeout_seconds: int = Field(default=120, ge=1, le=600)
     discovery_poll_interval: float = Field(default=1.0, gt=0, le=60)
+    discovery_respect_robots: bool = True
+    discovery_interactive_browser: bool = False
+    discovery_challenge_timeout_seconds: int = Field(default=600, ge=1, le=3600)
+    discovery_challenge_poll_seconds: float = Field(default=2.0, gt=0, le=30)
 
 
 @lru_cache

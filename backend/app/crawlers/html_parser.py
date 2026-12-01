@@ -84,7 +84,7 @@ def parse_page(html: str, url: str) -> ParsedPage:
     )
     has_captcha = any(
         marker in lowered
-        for marker in ("captcha", "verify you are human", "人机验证", "验证码")
+        for marker in ("captcha", "verify you are human", "are you a robot", "cloudflare_error_", "人机验证", "验证码")
     )
     return ParsedPage(
         url=url,

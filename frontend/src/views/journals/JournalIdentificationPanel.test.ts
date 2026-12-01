@@ -420,6 +420,28 @@ describe('JournalIdentificationPanel', () => {
     expect(wrapper.get('[data-test="task-stage"]').text()).not.toContain('等待 Worker')
   })
 
+  it('shows the human CAPTCHA instruction while the browser is waiting', async () => {
+    vi.useFakeTimers()
+    const waitingTask = {
+      task_id: 'task-human', task_type: 'journal.identify', status: 'PROCESSING',
+      stage: 'WAITING_HUMAN', progress: 45, message: null, warnings: [], candidates: [],
+    }
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/journals/identify') return success(config, waitingTask)
+      if (config.url === '/tasks/task-human') return success(config, waitingTask)
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(JournalIdentificationPanel)
+    await flushPromises()
+    await wrapper.get('[data-test="identify-journal-name"]').setValue('Human Check Journal')
+    await wrapper.get('[data-test="identify-form"]').trigger('submit')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="task-stage"]').text()).toContain('请在打开的 Chrome 中完成人机验证')
+  })
+
   it('continues polling until a running cancellation reaches a terminal state', async () => {
     vi.useFakeTimers()
     let cancellationRequested = false

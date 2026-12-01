@@ -68,7 +68,22 @@ Worker 使用 `DATABASE_URL` 连接开发库，以 `主机名:进程 ID` 作为�
 - `POST /api/v1/tasks/{id}/confirm-candidate`：确认歧义候选；
 - `GET /api/v1/journals/{id}/submission-portals`：查看入口、平台和证据摘要。
 
-文本快照保存在 `STORAGE_ROOT/discovery/{task_id}/` 下，数据库只保存受控相对路径。外部访问统一执行 HTTPS、DNS/IP、重定向、内容大小和 robots.txt 校验；JavaScript 页面通过隔离 Chromium 降级访问，不加载用户 Cookie，也不绕过验证码或登录限制。
+文本快照保存在 `STORAGE_ROOT/discovery/{task_id}/` 下，数据库只保存受控相对路径。外部访问统一执行 HTTPS、DNS/IP、逐跳重定向、Content-Type 和内容大小校验。`SafeHttpClient` 使用固定 Chrome 指纹的 `curl_cffi.Session` 复用 Cookie，并通过 `CurlOpt.RESOLVE` 固定已审核 IP；JavaScript、401/403 或挑战页面通过隔离 Chrome 回退，不加载用户个人浏览器配置。
+
+## robots 与人机验证
+
+默认配置保持 robots 强制准入并关闭交互等待：
+
+```dotenv
+DISCOVERY_RESPECT_ROBOTS=true
+DISCOVERY_INTERACTIVE_BROWSER=false
+DISCOVERY_CHALLENGE_TIMEOUT_SECONDS=600
+DISCOVERY_CHALLENGE_POLL_SECONDS=2
+```
+
+ScienceDirect 当前对通用爬虫设置 `User-agent: *` / `Disallow: /`，默认配置会在本地拒绝请求，不启动浏览器绕行。对单个公开期刊页进行本地人工验收时，操作人可在未跟踪的 `.env` 中显式设置 `DISCOVERY_RESPECT_ROBOTS=false` 和 `DISCOVERY_INTERACTIVE_BROWSER=true`，然后只重启现有 discovery Worker。该设置仅跳过 robots 准入，不放宽 HTTPS、公网 IP、逐跳 DNS、内容大小、超时或凭据重定向保护，也不是 CAPTCHA 绕过开关。
+
+HTTP 或无头 Chrome 检出 CAPTCHA 后，系统最多打开一次有头系统 Chrome。任务进入 `WAITING_HUMAN`，前端提示“请在打开的 Chrome 中完成人机验证”；等待期间按租约间隔续期，取消或租约丢失会关闭浏览器。验证码必须由操作人亲自完成，程序不自动点击、代答或求解挑战。超时、取消或仍未通过时返回人工失败信息；挑战页不会保存为文本快照、`OFFICIAL_SITE` 身份证据或投稿入口证据，只有最终真实正文才进入既有解析与身份核验流程。
 
 ## 测试
 
@@ -86,7 +101,7 @@ cd ..
 bash scripts/verify.sh
 ```
 
-真实公网验收应使用允许的公开期刊，并核对官网、入口、证据和任务日志。不得把测试数据库 URL 指向开发库。
+真实公网验收应使用允许的公开期刊，并核对官网、入口、证据和任务日志。不得把测试数据库 URL 指向开发库。2026-12-01 的 ScienceDirect、Springer 与真实无头 Chrome 验收结果见 `docs/evidence/v0.1/journal-discovery-browser-retrieval-2026-12-01.md`。
 
 ## 首版边界
 

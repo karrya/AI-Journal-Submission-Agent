@@ -1,4 +1,5 @@
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,7 +15,8 @@ from app.schemas.identification import IdentifyRequest
 from app.services.discovery_providers import CandidateSeed, ProviderError
 from app.services.identification import JournalIdentificationService
 from app.services.network_identification import NetworkIdentificationService
-from sqlalchemy import select
+from app.workers.discovery_worker import DiscoveryWorker
+from sqlalchemy import select, update
 
 
 def html_response(url, html):
@@ -46,6 +48,28 @@ class FakeWebsite:
 
     def get(self, url):
         return self.pages[url]
+
+
+class QueueBrowser:
+    def __init__(self, responses, wait_hook=None):
+        self.responses = responses
+        self.wait_hook = wait_hook
+        self.calls = []
+
+    def get(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        response = self.responses[min(len(self.calls) - 1, len(self.responses) - 1)]
+        if kwargs.get("interactive") and self.wait_hook:
+            self.wait_hook(kwargs["wait_callback"])
+        return response
+
+
+def discovery_settings(service, *, interactive=False):
+    service.settings = SimpleNamespace(
+        storage_root=service.settings.storage_root,
+        discovery_interactive_browser=interactive,
+    )
+    return service
 
 
 def create_task(db_session, admin, name="Network Journal"):
@@ -160,6 +184,7 @@ def test_portal_access_status_distinguishes_public_and_captcha(db_session, admin
         db_session,
         providers=[FakeProvider(seeds)],
         http_client=FakeWebsite(pages),
+        browser_client=QueueBrowser([pages["https://two.example/submit"]]),
     ).execute(task)
     candidates = result.checkpoint["response"]["candidates"]
     assert candidates[0]["portal_access_status"] == "PUBLIC_ACCESS"
@@ -255,7 +280,7 @@ def test_javascript_page_uses_isolated_browser_fallback(db_session, admin):
     class Browser:
         def __init__(self):
             self.calls = []
-        def get(self, url):
+        def get(self, url, **kwargs):
             self.calls.append(url)
             return html_response(url, home)
 
@@ -281,3 +306,185 @@ def test_pipeline_retries_when_all_discovery_paths_fail_temporarily(db_session, 
     with pytest.raises(ProviderError) as caught:
         service.execute(task)
     assert caught.value.retryable is True
+
+
+def test_service_shares_configured_http_policy_with_browser(db_session, monkeypatch):
+    settings = SimpleNamespace(
+        environment="test",
+        storage_root="/tmp/discovery-test",
+        discovery_respect_robots=False,
+        discovery_interactive_browser=True,
+        discovery_challenge_timeout_seconds=600,
+        discovery_challenge_poll_seconds=2.0,
+    )
+    monkeypatch.setattr(
+        "app.services.network_identification.get_settings",
+        lambda: settings,
+    )
+
+    service = NetworkIdentificationService(db_session, providers=[])
+
+    assert service.http_client.respect_robots is False
+    assert service.browser_client.http_client is service.http_client
+    assert service.browser_client.interactive is True
+    assert service.browser_client.challenge_timeout_seconds == 600
+    service.http_client.close()
+
+
+def test_http_403_uses_one_browser_fallback_and_persists_real_content(db_session, admin):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    forbidden = replace(
+        html_response("https://journal.example", "Forbidden"),
+        status=403,
+    )
+    real = html_response(
+        "https://journal.example",
+        "<title>Network Journal</title><body>ISSN 0378-5955</body>",
+    )
+    browser = QueueBrowser([real])
+    task = create_task(db_session, admin)
+
+    result = NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({"https://journal.example": forbidden}),
+        browser_client=browser,
+    ).execute(task)
+
+    assert result.journal_id is not None
+    assert browser.calls == [("https://journal.example", {"interactive": False})]
+
+
+def test_unresolved_captcha_creates_no_snapshot_or_official_evidence(db_session, admin):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    challenge = html_response(
+        "https://journal.example",
+        "<title>Are you a robot?</title><body>CAPTCHA</body>",
+    )
+    browser = QueueBrowser([challenge])
+    task = create_task(db_session, admin)
+    service = discovery_settings(NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({"https://journal.example": challenge}),
+        browser_client=browser,
+    ))
+
+    result = service.execute(task)
+
+    candidate = result.checkpoint["response"]["candidates"][0]
+    assert result.journal_id is None
+    assert candidate["sources"] == ["OPENALEX"]
+    assert candidate["evidence"] == []
+    assert "人机验证" in candidate["conflict_reason"]
+    assert db_session.scalars(select(JournalSourceSnapshot).where(
+        JournalSourceSnapshot.task_id == task.id
+    )).all() == []
+
+
+def test_interactive_captcha_renews_lease_and_saves_only_real_page(db_session, admin):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    challenge = replace(
+        html_response("https://journal.example", "Are you a robot? CAPTCHA"),
+        status=403,
+    )
+    real = html_response(
+        "https://journal.example",
+        "<title>Network Journal</title><body>ISSN 0378-5955</body>",
+    )
+    task = create_task(db_session, admin)
+    wait_observations = []
+
+    def observe_wait(callback):
+        previous_lease = task.lease_expires_at
+        callback(0)
+        wait_observations.append((task.stage, task.lease_expires_at > previous_lease))
+
+    browser = QueueBrowser([challenge, real], wait_hook=observe_wait)
+    service = discovery_settings(NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({"https://journal.example": challenge}),
+        browser_client=browser,
+    ), interactive=True)
+
+    result = service.execute(task)
+
+    assert result.journal_id is not None
+    assert browser.calls[0][1] == {"interactive": False}
+    assert browser.calls[1][1]["interactive"] is True
+    assert wait_observations == [("WAITING_HUMAN", True)]
+    snapshots = db_session.scalars(select(JournalSourceSnapshot).where(
+        JournalSourceSnapshot.task_id == task.id
+    )).all()
+    assert len(snapshots) == 1
+    assert snapshots[0].text_excerpt == "Network Journal ISSN 0378-5955"
+    assert "CAPTCHA" not in snapshots[0].text_excerpt
+
+
+@pytest.mark.parametrize("interference", ["cancel", "lose_lease"])
+def test_worker_observes_cancellation_and_lease_loss_during_human_wait(
+    db_engine, db_session, admin, interference
+):
+    task = create_task(db_session, admin)
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    challenge = replace(
+        html_response("https://journal.example", "Are you a robot? CAPTCHA"),
+        status=403,
+    )
+
+    def interfere(callback):
+        values = (
+            {"cancel_requested": True}
+            if interference == "cancel"
+            else {"worker_id": "replacement-worker"}
+        )
+        db_session.execute(
+            update(DiscoveryTask).where(DiscoveryTask.id == task.id).values(**values)
+        )
+        db_session.commit()
+        callback(0)
+
+    browser = QueueBrowser([challenge, challenge], wait_hook=interfere)
+
+    def execute(claimed_task, session):
+        service = discovery_settings(NetworkIdentificationService(
+            session,
+            worker_id="human-wait-worker",
+            providers=[FakeProvider([seed])],
+            http_client=FakeWebsite({"https://journal.example": challenge}),
+            browser_client=browser,
+        ), interactive=True)
+        return service.execute(claimed_task)
+
+    worker = DiscoveryWorker(
+        db_engine,
+        worker_id="human-wait-worker",
+        executor=execute,
+    )
+    assert str(worker.claim_next()) == task.id
+    worker.execute_claimed(task.id)
+
+    db_session.expire_all()
+    task = db_session.get(DiscoveryTask, task.id)
+    if interference == "cancel":
+        assert task.status == "CANCELLED"
+        assert task.worker_id is None
+    else:
+        assert task.status == "PROCESSING"
+        assert task.worker_id == "replacement-worker"
+    assert db_session.scalars(select(JournalSourceSnapshot).where(
+        JournalSourceSnapshot.task_id == task.id
+    )).all() == []

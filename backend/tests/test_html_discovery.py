@@ -27,8 +27,20 @@ def test_parser_detects_login_and_captcha_without_bypassing():
         "https://submit.example.com",
     )
     captcha = parse_page("<div>Verify you are human with CAPTCHA</div>", "https://x.example")
+    robot_challenge = parse_page("<div>Are you a robot?</div>", "https://x.example")
     assert login.requires_login is True
     assert captcha.has_captcha is True
+    assert robot_challenge.has_captcha is True
+
+
+def test_parser_detects_science_direct_cloudflare_challenge():
+    page = parse_page(
+        """<title>ScienceDirect</title><body>There was a problem providing the content
+        you requested ::CLOUDFLARE_ERROR_1000S_BOX::</body>""",
+        "https://www.sciencedirect.com/journal/example/publish/guide-for-authors",
+    )
+
+    assert page.has_captcha is True
 
 
 def test_platform_detection_uses_url_and_page_evidence():

@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from datetime import UTC, timedelta
 from pathlib import Path
 from uuid import UUID
@@ -38,6 +39,9 @@ from app.services.platform_detection import detect_platform
 from app.workers.discovery_worker import ExecutionResult, TaskCancelled, TaskLeaseLost
 
 
+logger = logging.getLogger(__name__)
+
+
 class NetworkIdentificationService:
     def __init__(
         self,
@@ -53,10 +57,18 @@ class NetworkIdentificationService:
         self.worker_id = worker_id
         self.lease_seconds = lease_seconds
         self.settings = get_settings()
-        self.browser_client = browser_client or PlaywrightBrowserClient()
         self.http_client = http_client or SafeHttpClient(
-            allow_local_http=self.settings.environment == "test"
+            allow_local_http=self.settings.environment == "test",
+            respect_robots=self.settings.discovery_respect_robots,
         )
+        self.browser_client = browser_client or PlaywrightBrowserClient(
+            http_client=self.http_client,
+            interactive=self.settings.discovery_interactive_browser,
+            challenge_timeout_seconds=self.settings.discovery_challenge_timeout_seconds,
+            challenge_poll_seconds=self.settings.discovery_challenge_poll_seconds,
+        )
+        if not self.settings.discovery_respect_robots:
+            logger.warning("期刊发现 robots 强制准入已由本地显式配置关闭")
         if providers is None:
             providers = [
                 OpenAlexProvider(self.http_client),
@@ -236,7 +248,9 @@ class NetworkIdentificationService:
             candidate.conflict_reason = "候选缺少可访问官网"
             return candidate, 0
         try:
-            result, page, evidence = self._fetch_page(task, seed.website_url, "JOURNAL_HOME")
+            result, page, evidence = self._fetch_page(
+                task, seed.website_url, "JOURNAL_HOME", warnings
+            )
         except (UrlSecurityError, ProviderError) as exc:
             errors.append(exc)
             warnings.append(f"官网访问失败：{exc}")
@@ -296,7 +310,7 @@ class NetworkIdentificationService:
         if guideline_url:
             try:
                 guideline_result, guideline_page, guideline_evidence = self._fetch_page(
-                    task, guideline_url, "AUTHOR_GUIDELINES"
+                    task, guideline_url, "AUTHOR_GUIDELINES", warnings
                 )
                 if guideline_result.status == 200:
                     candidate.author_guidelines_url = guideline_result.final_url
@@ -316,9 +330,14 @@ class NetworkIdentificationService:
 
     def _evaluate_portal(self, task, candidate, submission_url, warnings) -> None:
         try:
-            result, page, evidence = self._fetch_page(task, submission_url, "SUBMISSION_PORTAL")
+            result, page, evidence = self._fetch_page(
+                task, submission_url, "SUBMISSION_PORTAL", warnings
+            )
         except (UrlSecurityError, ProviderError) as exc:
             warnings.append(f"投稿入口访问失败：{exc}")
+            if isinstance(exc, UrlSecurityError) and "人机验证" in str(exc):
+                candidate.portal_access_status = "BLOCKED"
+                candidate.portal_verification_status = "NEEDS_REVIEW"
             return
         candidate.submission_url = result.final_url
         candidate.portal_original_url = submission_url
@@ -341,7 +360,7 @@ class NetworkIdentificationService:
         if detection.reasons:
             candidate.match_reasons.extend(detection.reasons)
 
-    def _fetch_page(self, task, url, source_type):
+    def _fetch_page(self, task, url, source_type, warnings):
         try:
             result = self.http_client.get(url)
         except UrlSecurityError:
@@ -350,13 +369,43 @@ class NetworkIdentificationService:
             raise ProviderError("目标网站访问失败", retryable=True) from exc
         page = parse_page(result.text, result.final_url)
         lowered = page.text.lower()
-        needs_browser = any(
+        needs_javascript = any(
             marker in lowered
             for marker in ("enable javascript", "javascript required", "需要启用 javascript", "请启用 javascript")
         ) or (not page.title and not page.links and len(page.text) < 200)
-        if needs_browser and result.status == 200:
-            result = self.browser_client.get(result.final_url)
+        if (
+            result.status in {401, 403}
+            or page.has_captcha
+            or (needs_javascript and result.status == 200)
+        ):
+            result = self.browser_client.get(result.final_url, interactive=False)
             page = parse_page(result.text, result.final_url)
+        if page.has_captcha and self.settings.discovery_interactive_browser:
+            last_wait_checkpoint = None
+            wait_interval = max(1, min(30, self.lease_seconds // 3))
+
+            def renew_while_waiting(elapsed):
+                nonlocal last_wait_checkpoint
+                if (
+                    last_wait_checkpoint is None
+                    or elapsed - last_wait_checkpoint >= wait_interval
+                ):
+                    self._checkpoint(
+                        task,
+                        "WAITING_HUMAN",
+                        task.progress,
+                        warnings=warnings,
+                    )
+                    last_wait_checkpoint = elapsed
+
+            result = self.browser_client.get(
+                result.final_url,
+                interactive=True,
+                wait_callback=renew_while_waiting,
+            )
+            page = parse_page(result.text, result.final_url)
+        if page.has_captcha:
+            raise UrlSecurityError("目标网站需要人机验证，请使用官方页面手动访问")
         snapshot_id = new_uuid()
         relative_path = Path("discovery") / task.id / f"{snapshot_id}.txt"
         absolute_path = Path(self.settings.storage_root) / relative_path

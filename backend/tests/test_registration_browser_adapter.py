@@ -112,9 +112,16 @@ def test_browser_uses_configured_chrome_channel(monkeypatch):
     monkeypatch.setenv("PLAYWRIGHT_CHROMIUM_CHANNEL", "chrome")
     launches = []
 
-    class FakeBrowser:
+    class FakeContext:
+        def add_init_script(self, script):
+            pass
+
         def new_page(self):
             return FakePage()
+
+    class FakeBrowser:
+        def new_context(self, **kwargs):
+            return FakeContext()
 
     class FakePage:
         def route(self, pattern, handler):
@@ -136,7 +143,13 @@ def test_browser_uses_configured_chrome_channel(monkeypatch):
         "app.automation.registration_browser.sync_playwright",
         lambda: FakePlaywrightManager(),
     )
-    browser = VisibleRegistrationBrowser(allowed_hosts=("register.example",))
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
     browser._start()
 
-    assert launches == [{"headless": False, "channel": "chrome"}]
+    assert launches[0]["channel"] == "chrome"
+    assert launches[0]["headless"] is False
+    assert "--disable-blink-features=AutomationControlled" in launches[0]["args"]

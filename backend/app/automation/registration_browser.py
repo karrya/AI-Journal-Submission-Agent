@@ -1,4 +1,6 @@
 import os
+import random
+import time
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from uuid import uuid4
 
@@ -13,6 +15,7 @@ from app.automation.registration_observation import (
     detect_signals,
     sanitize_url,
 )
+from app.automation.trust_domains import host_allowed
 
 _OBSERVE_SCRIPT = """() => {
   const normalize = (value) => (value || '').replace(/\\s+/g, ' ').trim();
@@ -54,13 +57,34 @@ _OBSERVE_SCRIPT = """() => {
 
 
 class VisibleRegistrationBrowser:
-    def __init__(self, *, allowed_hosts=(), headless=False, url_checker=None):
+    def __init__(
+        self,
+        *,
+        allowed_hosts=(),
+        trust_domains=(),
+        headless=False,
+        url_checker=None,
+        locale="en-US",
+        timezone_id=None,
+        min_action_delay=0.4,
+        max_action_delay=1.2,
+    ):
         self.allowed_hosts = {host.lower().rstrip(".") for host in allowed_hosts}
+        self.trust_domains = tuple(
+            host.lower().rstrip(".") for host in trust_domains
+        )
         self.headless = headless
         self.url_checker = url_checker
+        self.locale = locale
+        self.timezone_id = timezone_id
+        self.min_action_delay = max(0.0, float(min_action_delay))
+        self.max_action_delay = max(
+            self.min_action_delay, float(max_action_delay)
+        )
         self.stage = ""
         self._playwright = None
         self._browser = None
+        self._context = None
         self._page = None
         self._pre_click_text = ""
 
@@ -68,22 +92,51 @@ class VisibleRegistrationBrowser:
         if self._page is not None:
             return
         self._playwright = sync_playwright().start()
-        self._browser = self._playwright.chromium.launch(
-            headless=self.headless,
-            channel=os.environ.get("PLAYWRIGHT_CHROMIUM_CHANNEL", "chrome"),
+        args = [
+            "--disable-blink-features=AutomationControlled",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding",
+            "--disable-backgrounding-occluded-windows",
+        ]
+        launch_kwargs = {"headless": self.headless, "args": args}
+        channel = os.environ.get("PLAYWRIGHT_CHROMIUM_CHANNEL", "chrome")
+        try:
+            self._browser = self._playwright.chromium.launch(
+                channel=channel, **launch_kwargs
+            )
+        except Exception:
+            self._browser = self._playwright.chromium.launch(**launch_kwargs)
+        self._context = self._browser.new_context(
+            accept_downloads=False,
+            ignore_https_errors=False,
+            java_script_enabled=True,
+            locale=self.locale,
+            timezone_id=self.timezone_id,
+            viewport={"width": 1280, "height": 800},
+            device_scale_factor=1,
         )
-        self._page = self._browser.new_page()
+        self._context.add_init_script(
+            "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+        )
+        self._page = self._context.new_page()
         self._page.route("**/*", self._guard_request)
 
     def _assert_allowed(self, url):
         parsed = urlsplit(url)
         host = (parsed.hostname or "").lower().rstrip(".")
+        host_ok = (
+            host_allowed(host, self.trust_domains)
+            if self.trust_domains
+            else host in self.allowed_hosts
+        )
         if (
             parsed.scheme.lower() != "https"
             or parsed.username is not None
             or parsed.password is not None
             or parsed.port not in {None, 443}
-            or host not in self.allowed_hosts
+            or not host_ok
         ):
             raise RegistrationAutomationError(
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单"
@@ -105,7 +158,13 @@ class VisibleRegistrationBrowser:
         if self.url_checker is not None:
             self.url_checker.assert_allowed(self._page.url)
 
+    def _pause(self):
+        if self.max_action_delay <= 0:
+            return
+        time.sleep(random.uniform(self.min_action_delay, self.max_action_delay))
+
     def fill(self, labels, value):
+        self._pause()
         self._assert_allowed(self._page.url)
         for label in labels:
             field = self._page.get_by_label(label, exact=False)
@@ -115,6 +174,7 @@ class VisibleRegistrationBrowser:
         raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
 
     def click(self, labels):
+        self._pause()
         for label in labels:
             button = self._page.get_by_role("button", name=label, exact=False)
             if button.count():
@@ -231,10 +291,13 @@ class VisibleRegistrationBrowser:
         return marker.first.get_attribute("data-account-id")
 
     def close(self):
+        if self._context is not None:
+            self._context.close()
         if self._browser is not None:
             self._browser.close()
         if self._playwright is not None:
             self._playwright.stop()
+        self._context = None
         self._browser = None
         self._playwright = None
         self._page = None

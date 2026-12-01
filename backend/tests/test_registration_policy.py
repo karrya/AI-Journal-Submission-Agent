@@ -101,11 +101,79 @@ def test_fill_action_exposes_only_an_allowed_field_key(field_key):
     assert RegistrationActionPolicy().validate(action, action_context()) is action
 
 
-@pytest.mark.parametrize("field_key", ["arbitrary", "display_name", "orcid"])
+@pytest.mark.parametrize("field_key", ["arbitrary", "ssn", "credit_card"])
 def test_action_schema_rejects_unapproved_field_keys(field_key):
     with pytest.raises(ValidationError):
         RegistrationAction.validate_python(
             {"kind": "fill", "field_key": field_key, "labels": ["Field"]}
+        )
+
+
+def test_fill_action_accepts_generic_field_keys():
+    for field_key in (
+        "display_name",
+        "orcid",
+        "confirm_secret",
+        "phone_country_code",
+        "phone_number",
+        "institution_name",
+        "department",
+        "position_title",
+        "city",
+        "postal_code",
+        "country_code",
+        "title",
+        "preferred_name",
+    ):
+        action = RegistrationAction.validate_python(
+            {"kind": "fill", "field_key": field_key, "labels": ["Field"]}
+        )
+        assert isinstance(action, FillAction)
+        assert action.field_key == field_key
+
+
+def test_select_action_requires_an_option():
+    action = RegistrationAction.validate_python(
+        {
+            "kind": "select",
+            "field_key": "country_code",
+            "option": "United Kingdom",
+            "labels": ["Country"],
+        }
+    )
+    assert action.kind == "select"
+    assert action.option == "United Kingdom"
+
+
+def test_check_action_accepts_only_terms_intent():
+    action = RegistrationAction.validate_python(
+        {"kind": "check", "intent": "accept_terms", "labels": ["I agree"]}
+    )
+    assert action.kind == "check"
+    with pytest.raises(ValidationError):
+        RegistrationAction.validate_python(
+            {"kind": "check", "intent": "subscribe", "labels": ["Newsletter"]}
+        )
+
+
+def test_wait_action_is_bounded():
+    assert RegistrationAction.validate_python(
+        {"kind": "wait", "max_seconds": 5}
+    ).max_seconds == 5
+    with pytest.raises(ValidationError):
+        RegistrationAction.validate_python({"kind": "wait", "max_seconds": 0})
+    with pytest.raises(ValidationError):
+        RegistrationAction.validate_python({"kind": "wait", "max_seconds": 31})
+
+
+def test_click_intent_is_whitelisted():
+    action = RegistrationAction.validate_python(
+        {"kind": "click", "intent": "verify", "labels": ["Verify email"]}
+    )
+    assert action.intent == "verify"
+    with pytest.raises(ValidationError):
+        RegistrationAction.validate_python(
+            {"kind": "click", "intent": "delete_account", "labels": ["Delete"]}
         )
 
 
@@ -167,7 +235,18 @@ def test_finish_action_rejects_missing_or_unbounded_success_marker(success_marke
 
 
 @pytest.mark.parametrize(
-    "reason", ["DATA_INCOMPLETE", "FORM_CHANGED", "CAPTCHA", "MFA", "SUBMISSION_UNKNOWN"]
+    "reason",
+    [
+        "DATA_INCOMPLETE",
+        "FORM_CHANGED",
+        "CAPTCHA",
+        "MFA",
+        "SUBMISSION_UNKNOWN",
+        "TERMS_NOT_AUTHORIZED",
+        "EMAIL_AMBIGUOUS",
+        "TRUST_EXPANSION_REQUIRED",
+        "ROBOTS",
+    ],
 )
 def test_handoff_action_accepts_only_known_reasons(reason):
     action = RegistrationAction.validate_python({"kind": "handoff", "reason": reason})

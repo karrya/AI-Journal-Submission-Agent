@@ -4,6 +4,42 @@ from pydantic import Field, TypeAdapter
 
 from app.schemas.common import InputModel
 
+FieldKey = Literal[
+    "given_name",
+    "middle_name",
+    "family_name",
+    "display_name",
+    "orcid",
+    "login_name",
+    "secret",
+    "confirm_secret",
+    "phone_country_code",
+    "phone_number",
+    "institution_name",
+    "department",
+    "position_title",
+    "city",
+    "postal_code",
+    "country_code",
+    "title",
+    "preferred_name",
+]
+
+ClickIntent = Literal[
+    "next",
+    "continue",
+    "back",
+    "previous",
+    "register",
+    "create_account",
+    "sign_up",
+    "sign_in",
+    "verify",
+    "resend",
+    "accept_terms",
+    "finish",
+]
+
 
 class OpenAction(InputModel):
     kind: Literal["open"]
@@ -12,13 +48,32 @@ class OpenAction(InputModel):
 
 class FillAction(InputModel):
     kind: Literal["fill"]
-    field_key: Literal["given_name", "middle_name", "family_name", "login_name", "secret"]
+    field_key: FieldKey
+    labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+
+
+class SelectAction(InputModel):
+    kind: Literal["select"]
+    field_key: FieldKey
+    option: str = Field(min_length=1, max_length=200)
+    labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+
+
+class CheckAction(InputModel):
+    kind: Literal["check"]
+    intent: Literal["accept_terms"]
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
 
 
 class ClickAction(InputModel):
     kind: Literal["click"]
+    intent: ClickIntent | None = None
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+
+
+class WaitAction(InputModel):
+    kind: Literal["wait"]
+    max_seconds: int = Field(ge=1, le=30)
 
 
 class FinishAction(InputModel):
@@ -28,11 +83,28 @@ class FinishAction(InputModel):
 
 class HandoffAction(InputModel):
     kind: Literal["handoff"]
-    reason: Literal["DATA_INCOMPLETE", "FORM_CHANGED", "CAPTCHA", "MFA", "SUBMISSION_UNKNOWN"]
+    reason: Literal[
+        "DATA_INCOMPLETE",
+        "FORM_CHANGED",
+        "CAPTCHA",
+        "MFA",
+        "SUBMISSION_UNKNOWN",
+        "TERMS_NOT_AUTHORIZED",
+        "EMAIL_AMBIGUOUS",
+        "TRUST_EXPANSION_REQUIRED",
+        "ROBOTS",
+    ]
 
 
 _ACTION_ADAPTER: TypeAdapter = TypeAdapter(
-    OpenAction | FillAction | ClickAction | FinishAction | HandoffAction
+    OpenAction
+    | FillAction
+    | SelectAction
+    | CheckAction
+    | ClickAction
+    | WaitAction
+    | FinishAction
+    | HandoffAction
 )
 
 

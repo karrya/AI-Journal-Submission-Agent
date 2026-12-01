@@ -1,0 +1,20 @@
+from app.core.config import Settings
+
+
+def test_generic_registration_flags_default_safe(monkeypatch):
+    for key in (
+        "REGISTRATION_GENERIC_AI_ENABLED",
+        "REGISTRATION_RESPECT_ROBOTS",
+        "REGISTRATION_TRUST_EXPANSION_REQUIRES_APPROVAL",
+        "REGISTRATION_BROWSER_LOCALE",
+        "REGISTRATION_BROWSER_TIMEZONE",
+        "REGISTRATION_PROXY_URL",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.registration_generic_ai_enabled is False
+    assert settings.registration_respect_robots is True
+    assert settings.registration_trust_expansion_requires_approval is True
+    assert settings.registration_browser_locale == "en-US"
+    assert settings.registration_browser_timezone is None
+    assert settings.registration_proxy_url is None

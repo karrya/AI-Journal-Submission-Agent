@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     discovery_interactive_browser: bool = False
     discovery_challenge_timeout_seconds: int = Field(default=600, ge=1, le=3600)
     discovery_challenge_poll_seconds: float = Field(default=2.0, gt=0, le=30)
+    registration_generic_ai_enabled: bool = False
+    registration_respect_robots: bool = True
+    registration_trust_expansion_requires_approval: bool = True
+    registration_browser_locale: str = "en-US"
+    registration_browser_timezone: str | None = None
+    registration_proxy_url: str | None = None
 
 
 @lru_cache

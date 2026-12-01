@@ -2,6 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     CHAR,
+    JSON,
     TEXT,
     VARCHAR,
     Boolean,
@@ -99,6 +100,10 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_external_action: Mapped[str | None] = mapped_column(VARCHAR(100), nullable=True)
     external_evidence_ref: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    entry_source: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
+    trust_domain_set: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    channel_mode: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
+    channel_plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     browser_handoff_id: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     idempotency_key: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
     blocking_scope: Mapped[str | None] = mapped_column(

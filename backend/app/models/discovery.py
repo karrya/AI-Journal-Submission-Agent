@@ -100,6 +100,14 @@ class JournalSubmissionPortal(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
         DATETIME(fsp=6), nullable=True
     )
     disabled_reason: Mapped[str | None] = mapped_column(VARCHAR(1000), nullable=True)
+    entry_source: Mapped[str | None] = mapped_column(
+        VARCHAR(32), default="DISCOVERED", nullable=True
+    )
+    automation_mode: Mapped[str | None] = mapped_column(
+        VARCHAR(32), default="ADAPTER", nullable=True
+    )
+    trust_domain_set: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    trust_basis: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
 
 
 class JournalSourceSnapshot(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

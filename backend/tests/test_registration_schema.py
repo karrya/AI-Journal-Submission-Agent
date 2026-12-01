@@ -41,9 +41,9 @@ def unique_column_sets(table):
     }
 
 
-def test_registration_schema_is_at_0012(db_engine):
+def test_registration_schema_is_at_0013(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
     table_names = set(inspect(db_engine).get_table_names())
     assert len(table_names - {"alembic_version"}) == 23
     assert {"registration_tasks", "registration_confirmations"} <= table_names
@@ -53,6 +53,29 @@ def test_registration_schema_is_at_0012(db_engine):
         "publisher_accounts",
         "email_verification_records",
     }.isdisjoint(table_names)
+
+
+def test_generic_registration_columns_exist(db_engine):
+    inspector = inspect(db_engine)
+    portal_columns = {
+        column["name"]
+        for column in inspector.get_columns("journal_submission_portals")
+    }
+    assert {
+        "entry_source",
+        "automation_mode",
+        "trust_domain_set",
+        "trust_basis",
+    } <= portal_columns
+    task_columns = {
+        column["name"] for column in inspector.get_columns("registration_tasks")
+    }
+    assert {
+        "entry_source",
+        "trust_domain_set",
+        "channel_mode",
+        "channel_plan",
+    } <= task_columns
 
 
 def test_registration_uniqueness_and_generated_column_match_the_contract():

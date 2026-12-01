@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
+from app.automation.trust_domains import host_allowed
 from app.core.errors import AppError
 from app.models import Journal, JournalSubmissionPortal, Publisher
 from app.repositories.registration import RegistrationRepository
@@ -86,6 +87,40 @@ def require_supported_registration_target(
     }
     if normalized_host != host or host not in allowed_domains:
         raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单")
+    return AdmissionResult(publisher=publisher, journal=journal, portal=portal)
+
+
+def require_generic_registration_target(
+    db: Session,
+    publisher_id: str,
+    journal_id: str,
+    portal_id: str,
+) -> AdmissionResult:
+    publisher = db.get(Publisher, publisher_id)
+    if publisher is None or publisher.deleted_at is not None:
+        raise AppError(403, "PUBLISHER_NOT_SUPPORTED", "出版社不存在或已删除")
+    journal = db.get(Journal, journal_id)
+    if journal is None or journal.deleted_at is not None:
+        raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
+    if journal.publisher_id != publisher_id:
+        raise AppError(409, "JOURNAL_PUBLISHER_MISMATCH", "期刊与出版社归属不一致")
+    portal = db.get(JournalSubmissionPortal, portal_id)
+    if portal is None or portal.journal_id != journal_id:
+        raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
+    if portal.automation_mode != "GENERIC_AI":
+        raise AppError(
+            409, "GENERIC_AUTOMATION_NOT_ALLOWED", "该入口未开放通用自动化"
+        )
+    if portal.support_status not in {"SUPPORTED", "TESTING"}:
+        raise AppError(409, "JOURNAL_ENDPOINT_NOT_SUPPORTED", "期刊入口尚未开放")
+    if portal.disabled_reason:
+        raise AppError(409, "JOURNAL_ENDPOINT_DISABLED", "期刊入口已停用")
+    host = _portal_host(portal)
+    if (portal.normalized_host or "").lower().rstrip(".") != host:
+        raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "期刊入口主机名不一致")
+    trust_domains = tuple(portal.trust_domain_set or ())
+    if not trust_domains or not host_allowed(host, trust_domains):
+        raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在受信域内")
     return AdmissionResult(publisher=publisher, journal=journal, portal=portal)
 
 

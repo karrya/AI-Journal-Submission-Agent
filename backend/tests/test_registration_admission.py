@@ -6,7 +6,10 @@ import pytest
 
 from app.core.errors import AppError
 from app.models import Journal, JournalSubmissionPortal, Publisher, utc_now
-from app.services.registration_admission import require_supported_registration_target
+from app.services.registration_admission import (
+    require_generic_registration_target,
+    require_supported_registration_target,
+)
 
 
 @pytest.fixture
@@ -341,3 +344,76 @@ def test_normalized_host_must_match_final_url_host(
         403,
         "PLATFORM_DOMAIN_NOT_ALLOWED",
     )
+
+
+@pytest.fixture
+def generic_portal(db_session, journal):
+    record = JournalSubmissionPortal(
+        journal_id=journal.id,
+        original_url="https://register.example.com/start",
+        final_url="https://register.example.com/start",
+        redirect_chain=[],
+        verification_status="UNVERIFIED",
+        access_status="USER_PROVIDED",
+        platform_code="UNKNOWN",
+        confidence=0.0,
+        evidence_summary=[],
+        normalized_host="register.example.com",
+        adapter_allowed_domains=[],
+        support_status="TESTING",
+        entry_source="USER_PROVIDED",
+        automation_mode="GENERIC_AI",
+        trust_domain_set=["example.com", "register.example.com"],
+        trust_basis="USER_PROVIDED",
+    )
+    db_session.add(record)
+    db_session.commit()
+    return record
+
+
+def test_generic_target_accepts_non_whitelist_publisher(
+    db_session, publisher, journal, generic_portal
+):
+    result = require_generic_registration_target(
+        db_session, publisher.id, journal.id, generic_portal.id
+    )
+    assert result.publisher is publisher
+    assert result.journal is journal
+    assert result.portal is generic_portal
+
+
+def test_generic_target_rejects_manual_only_portal(
+    db_session, publisher, journal, generic_portal
+):
+    generic_portal.automation_mode = "MANUAL_ONLY"
+    db_session.commit()
+    with pytest.raises(AppError) as caught:
+        require_generic_registration_target(
+            db_session, publisher.id, journal.id, generic_portal.id
+        )
+    assert caught.value.code == "GENERIC_AUTOMATION_NOT_ALLOWED"
+
+
+def test_generic_target_rejects_empty_trust_domains(
+    db_session, publisher, journal, generic_portal
+):
+    generic_portal.trust_domain_set = []
+    db_session.commit()
+    with pytest.raises(AppError) as caught:
+        require_generic_registration_target(
+            db_session, publisher.id, journal.id, generic_portal.id
+        )
+    assert caught.value.code == "PLATFORM_DOMAIN_NOT_ALLOWED"
+
+
+def test_generic_target_rejects_host_outside_trust_domains(
+    db_session, publisher, journal, generic_portal
+):
+    generic_portal.final_url = "https://outside.example.net/start"
+    generic_portal.normalized_host = "outside.example.net"
+    db_session.commit()
+    with pytest.raises(AppError) as caught:
+        require_generic_registration_target(
+            db_session, publisher.id, journal.id, generic_portal.id
+        )
+    assert caught.value.code == "PLATFORM_DOMAIN_NOT_ALLOWED"

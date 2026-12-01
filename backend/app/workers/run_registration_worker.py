@@ -33,7 +33,10 @@ def main() -> None:
     url_checker = SafeHttpClient()
     registry.register("LABEL_FORM", "1.0.0", LabelFormRegistrationAdapter())
     ai_adapter = None
-    if settings.ai_registration_enabled and settings.kimi_api_key:
+    if (
+        settings.ai_registration_enabled
+        or settings.registration_generic_ai_enabled
+    ) and settings.kimi_api_key:
         ai_adapter = AIRegistrationAdapter(
             model=RegistrationModelClient(),
             max_steps=settings.ai_registration_max_steps,
@@ -45,11 +48,14 @@ def main() -> None:
             url_checker=url_checker,
             ai_adapter=ai_adapter,
             ai_enabled=settings.ai_registration_enabled,
+            generic_ai_enabled=settings.registration_generic_ai_enabled,
         ),
         provider=RegistrationDataProvider(),
         adapters=registry,
         url_checker=url_checker,
-        ai_adapter=ai_adapter,
+        ai_adapter=(
+            ai_adapter if settings.ai_registration_enabled else None
+        ),
     )
     worker = RegistrationWorker(
         engine,

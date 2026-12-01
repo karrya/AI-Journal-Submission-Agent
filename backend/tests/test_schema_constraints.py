@@ -232,7 +232,8 @@ EXPECTED_NEW_COLUMNS = {
         "adapter_allowed_domains", "adapter_capability_config",
         "adapter_last_verified_at", "adapter_verification_notes",
         "support_status", "verified_by", "verification_evidence_ref", "last_checked_at",
-        "disabled_reason", "created_at", "updated_at", "created_by",
+        "disabled_reason", "entry_source", "automation_mode", "trust_domain_set",
+        "trust_basis", "created_at", "updated_at", "created_by",
     },
     "journal_source_snapshots": {
         "id", "task_id", "journal_id", "source_type", "original_url", "final_url",
@@ -251,6 +252,7 @@ EXPECTED_NEW_COLUMNS = {
         "adapter_version", "task_status", "current_step", "retry_count", "worker_id",
         "lease_expires_at", "available_at", "last_heartbeat_at", "retryable",
         "cancel_requested", "last_external_action", "external_evidence_ref",
+        "entry_source", "trust_domain_set", "channel_mode", "channel_plan",
         "browser_handoff_id", "idempotency_key", "error_code", "error_message",
         "blocking_scope", "started_at", "last_activity_at", "completed_at",
         "created_at", "updated_at",
@@ -442,6 +444,9 @@ def test_column_types_json_and_immutable_timestamps_match_the_contract():
         ("journals", "aliases"),
         ("journal_submission_portals", "adapter_allowed_domains"),
         ("journal_submission_portals", "adapter_capability_config"),
+        ("journal_submission_portals", "trust_domain_set"),
+        ("registration_tasks", "trust_domain_set"),
+        ("registration_tasks", "channel_plan"),
     }
     actual_json_columns = {
         (table_name, column.name)
@@ -620,7 +625,7 @@ def test_mig_01_empty_upgrade_head_is_cleanly_repeatable(db_engine):
             name: inspect(db_engine).get_table_options(name) for name in EXPECTED_TABLES
         } == first_options
         with db_engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
             assert connection.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
     finally:
         command.upgrade(config, "head")
@@ -734,7 +739,7 @@ def test_invalid_legacy_issn_aborts_before_any_ddl(db_engine, db_session):
     db_session.commit()
     command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
     if previous_url is None:
         os.environ.pop("ALEMBIC_DATABASE_URL", None)
     else:

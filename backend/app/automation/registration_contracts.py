@@ -33,6 +33,7 @@ class RegistrationData:
     adapter_version: str
     checkpoint: dict[str, str] = field(default_factory=dict)
     publisher_code: str = ""
+    trust_domains: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

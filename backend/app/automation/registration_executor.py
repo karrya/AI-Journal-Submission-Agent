@@ -63,6 +63,7 @@ class RegistrationAutomationExecutor:
             else:
                 browser = self.browser_factory(
                     allowed_hosts=data.allowed_hosts,
+                    trust_domains=data.trust_domains,
                     headless=False,
                     url_checker=self.url_checker,
                 )

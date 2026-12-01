@@ -60,3 +60,65 @@ def test_allowed_target_returns_exact_registered_adapter():
 
     assert preflight.evaluate(portal()) is adapter
     assert checker.calls == [portal().final_url]
+
+
+class FakeChecker:
+    def assert_allowed(self, url):
+        return None
+
+
+class FakeAI:
+    def execute(self, data, browser, checkpoint):
+        raise AssertionError("not executed in this test")
+
+    def resume(self, data, browser, checkpoint):
+        raise AssertionError("not executed in this test")
+
+
+def test_generic_portal_uses_ai_adapter_when_enabled():
+    portal = SimpleNamespace(
+        final_url="https://register.example.com/start",
+        normalized_host="register.example.com",
+        adapter_allowed_domains=[],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="GENERIC_AI",
+        support_status="TESTING",
+        trust_domain_set=["example.com"],
+    )
+    ai = FakeAI()
+    preflight = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=FakeChecker(),
+        ai_adapter=ai,
+        ai_enabled=False,
+        generic_ai_enabled=True,
+    )
+
+    assert preflight.evaluate(portal) is ai
+
+
+def test_generic_portal_is_rejected_when_generic_ai_disabled():
+    portal = SimpleNamespace(
+        final_url="https://register.example.com/start",
+        normalized_host="register.example.com",
+        adapter_allowed_domains=[],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="GENERIC_AI",
+        support_status="TESTING",
+        trust_domain_set=["example.com"],
+    )
+    preflight = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=FakeChecker(),
+        ai_adapter=FakeAI(),
+        ai_enabled=False,
+        generic_ai_enabled=False,
+    )
+
+    with pytest.raises(RegistrationAutomationError) as caught:
+        preflight.evaluate(portal)
+    assert caught.value.code == "GENERIC_AI_DISABLED"

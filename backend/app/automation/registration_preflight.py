@@ -6,6 +6,7 @@ from app.automation.registration_contracts import (
     registration_handoff,
 )
 from app.automation.registration_adapters import LabelFormRegistrationAdapter
+from app.automation.trust_domains import host_allowed
 from app.crawlers.url_security import UrlSecurityError
 
 
@@ -60,24 +61,40 @@ class RegistrationAdapterRegistry:
 
 
 class RegistrationPreflight:
-    def __init__(self, *, adapters, url_checker, ai_adapter=None, ai_enabled=False):
+    def __init__(
+        self,
+        *,
+        adapters,
+        url_checker,
+        ai_adapter=None,
+        ai_enabled=False,
+        generic_ai_enabled=False,
+    ):
         self.adapters = adapters
         self.url_checker = url_checker
         self.ai_adapter = ai_adapter
         self.ai_enabled = ai_enabled
+        self.generic_ai_enabled = generic_ai_enabled
 
     def evaluate(self, portal, publisher_code: str | None = None):
-        ai_adapter = (
-            self.ai_adapter
-            if self.ai_enabled and portal.support_status == "SUPPORTED"
-            else None
-        )
-        adapter = self.adapters.get_or_ai(
-            portal.adapter_code,
-            portal.adapter_version,
-            publisher_code=publisher_code,
-            ai_adapter=ai_adapter,
-        )
+        if getattr(portal, "automation_mode", None) == "GENERIC_AI":
+            if not self.generic_ai_enabled or self.ai_adapter is None:
+                raise RegistrationAutomationError(
+                    "GENERIC_AI_DISABLED", "通用 AI 注册未启用"
+                )
+            adapter = self.ai_adapter
+        else:
+            ai_adapter = (
+                self.ai_adapter
+                if self.ai_enabled and portal.support_status == "SUPPORTED"
+                else None
+            )
+            adapter = self.adapters.get_or_ai(
+                portal.adapter_code,
+                portal.adapter_version,
+                publisher_code=publisher_code,
+                ai_adapter=ai_adapter,
+            )
         try:
             parsed = urlsplit(portal.final_url)
             host = (parsed.hostname or "").lower().rstrip(".")
@@ -86,15 +103,22 @@ class RegistrationPreflight:
             raise RegistrationAutomationError(
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标入口 URL 或端口不受信任"
             ) from None
+        trust_domains = tuple(getattr(portal, "trust_domain_set", None) or ())
         allowed_hosts = {
-            str(domain).lower().rstrip(".") for domain in portal.adapter_allowed_domains or []
+            str(domain).lower().rstrip(".")
+            for domain in (portal.adapter_allowed_domains or [])
         }
+        host_ok = (
+            host_allowed(host, trust_domains)
+            if trust_domains
+            else host in allowed_hosts
+        )
         if (
             parsed.scheme.lower() != "https"
             or port not in {None, 443}
             or not host
             or host != (portal.normalized_host or "").lower().rstrip(".")
-            or host not in allowed_hosts
+            or not host_ok
         ):
             raise RegistrationAutomationError(
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单"

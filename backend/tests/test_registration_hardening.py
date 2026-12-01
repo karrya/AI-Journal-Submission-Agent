@@ -94,7 +94,12 @@ def test_create_success_and_failure_have_whitelisted_audit_records(
         )
     )
     assert success is not None
-    assert success.after_summary == {"task_status": "PENDING", "reused": False}
+    assert success.after_summary == {
+        "task_status": "PENDING",
+        "reused": False,
+        "entry_source": "DISCOVERED",
+        "channel_mode": "ADAPTER",
+    }
     assert success.author_id == created.author_id
 
     registration_records.portal.support_status = "DISABLED"

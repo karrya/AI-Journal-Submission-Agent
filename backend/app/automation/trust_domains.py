@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit
 
-from publicsuffix2 import get_sld
+from publicsuffix2 import get_sld  # type: ignore[import-untyped]
 
 
 def normalize_host(host: str) -> str:

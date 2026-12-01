@@ -6,23 +6,50 @@ from playwright.sync_api import sync_playwright
 
 from app.automation.registration_contracts import RegistrationAutomationError
 from app.automation.registration_model import _redact
+from app.automation.registration_observation import (
+    ObservedButton,
+    ObservedControl,
+    RegistrationObservation,
+    detect_signals,
+    sanitize_url,
+)
 
 _OBSERVE_SCRIPT = """() => {
   const normalize = (value) => (value || '').replace(/\\s+/g, ' ').trim();
+  const textOf = (element) => normalize(
+    element.innerText || element.value || element.getAttribute('aria-label') || element.name || ''
+  );
   const controls = Array.from(document.querySelectorAll('input, select, textarea'))
     .map((element) => {
       const labels = element.labels && element.labels.length
         ? Array.from(element.labels).map((label) => label.innerText).join(' ')
         : (element.getAttribute('aria-label') || element.name || '');
-      return {label: normalize(labels), required: Boolean(element.required)};
+      return {
+        role: element.getAttribute('role') || element.tagName.toLowerCase(),
+        label: normalize(labels),
+        input_type: element.getAttribute('type') || '',
+        required: Boolean(element.required),
+        options: element.tagName.toLowerCase() === 'select'
+          ? Array.from(element.options).map((option) => normalize(option.innerText))
+          : [],
+        disabled: Boolean(element.disabled),
+      };
     });
   const buttons = Array.from(
-    document.querySelectorAll('button, input[type=submit], input[type=button]')
-  ).map((element) => normalize(element.innerText || element.value));
+    document.querySelectorAll('button, input[type=submit], input[type=button], a[role=button]')
+  ).map((element) => ({
+    label: textOf(element),
+    role: element.getAttribute('role') || 'button',
+    enabled: !element.disabled,
+  }));
   const errors = Array.from(
     document.querySelectorAll('[role=alert], .error, .alert, [aria-live=assertive]')
   ).map((element) => normalize(element.innerText));
-  return {controls, buttons, errors};
+  const headings = Array.from(document.querySelectorAll('h1, h2'))
+    .map((element) => normalize(element.innerText))
+    .filter(Boolean)
+    .slice(0, 3);
+  return {controls, buttons, errors, heading: headings.join(' ')};
 }"""
 
 
@@ -102,30 +129,75 @@ class VisibleRegistrationBrowser:
                 return
         raise RegistrationAutomationError("FORM_ACTION_NOT_FOUND", labels[0])
 
-    def observe(self, *, sensitive_values=()):
+    def observe_structured(self, *, sensitive_values=()):
         if self._page is None:
             raise RegistrationAutomationError(
                 "BROWSER_NOT_OPENED", "浏览器尚未打开"
             )
         self._assert_allowed(self._page.url)
-        raw = self._page.evaluate(_OBSERVE_SCRIPT)
-        parsed = urlsplit(self._page.url)
-        safe_url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-        return {
-            "url": safe_url,
-            "controls": [
-                {
-                    "label": _redact(item.get("label", ""), sensitive_values),
-                    "required": bool(item.get("required")),
-                }
+        controls = []
+        buttons = []
+        errors = []
+        headings = []
+        for frame in self._page.frames:
+            frame_path = "" if frame == self._page.main_frame else (
+                frame.name or frame.url
+            )
+            try:
+                raw = frame.evaluate(_OBSERVE_SCRIPT)
+            except Exception:
+                continue
+            headings.append(str(raw.get("heading", "")))
+            controls.extend(
+                ObservedControl(
+                    role=str(item.get("role", "input")),
+                    label=_redact(item.get("label", ""), sensitive_values),
+                    input_type=item.get("input_type") or None,
+                    required=bool(item.get("required")),
+                    options=tuple(
+                        _redact(option, sensitive_values)
+                        for option in (item.get("options") or [])
+                    )[:50],
+                    disabled=bool(item.get("disabled")),
+                    frame_path=frame_path[:500],
+                )
                 for item in raw.get("controls", [])[:50]
-            ],
-            "buttons": [
-                _redact(item, sensitive_values) for item in raw.get("buttons", [])[:50]
-            ],
-            "errors": [
+            )
+            buttons.extend(
+                ObservedButton(
+                    label=_redact(item.get("label", ""), sensitive_values),
+                    role=str(item.get("role", "button")),
+                    enabled=bool(item.get("enabled", True)),
+                    frame_path=frame_path[:500],
+                )
+                for item in raw.get("buttons", [])[:50]
+            )
+            errors.extend(
                 _redact(item, sensitive_values) for item in raw.get("errors", [])[:20]
+            )
+        heading = " ".join(item for item in headings if item)
+        return RegistrationObservation(
+            url=sanitize_url(self._page.url),
+            title=_redact(self._page.title(), sensitive_values)[:300],
+            heading=_redact(heading, sensitive_values)[:500],
+            controls=tuple(controls),
+            buttons=tuple(buttons),
+            errors=tuple(errors),
+            signals=detect_signals(
+                heading, *errors, controls=controls, buttons=buttons
+            ),
+        )
+
+    def observe(self, *, sensitive_values=()):
+        observation = self.observe_structured(sensitive_values=sensitive_values)
+        return {
+            "url": observation.url,
+            "controls": [
+                {"label": item.label, "required": item.required}
+                for item in observation.controls[:50]
             ],
+            "buttons": [item.label for item in observation.buttons[:50]],
+            "errors": list(observation.errors[:20]),
         }
 
     @property

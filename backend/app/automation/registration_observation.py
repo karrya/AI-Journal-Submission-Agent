@@ -1,0 +1,97 @@
+import re
+from urllib.parse import urlsplit, urlunsplit
+
+from pydantic import BaseModel, Field
+
+
+class ObservedControl(BaseModel):
+    role: str = Field(default="input", max_length=32)
+    label: str = Field(default="", max_length=200)
+    input_type: str | None = Field(default=None, max_length=32)
+    required: bool = False
+    options: tuple[str, ...] = ()
+    disabled: bool = False
+    frame_path: str = Field(default="", max_length=500)
+
+
+class ObservedButton(BaseModel):
+    label: str = Field(default="", max_length=200)
+    role: str = Field(default="button", max_length=32)
+    enabled: bool = True
+    frame_path: str = Field(default="", max_length=500)
+
+
+class ObservationSignals(BaseModel):
+    captcha: bool = False
+    mfa: bool = False
+    email_verification: bool = False
+    consent_required: bool = False
+
+
+class RegistrationObservation(BaseModel):
+    url: str = Field(max_length=2048)
+    title: str = Field(default="", max_length=300)
+    step_index: int = 0
+    heading: str = Field(default="", max_length=500)
+    controls: tuple[ObservedControl, ...] = ()
+    buttons: tuple[ObservedButton, ...] = ()
+    errors: tuple[str, ...] = ()
+    signals: ObservationSignals = Field(default_factory=ObservationSignals)
+
+
+_CAPTCHA_MARKERS = (
+    "captcha",
+    "recaptcha",
+    "hcaptcha",
+    "turnstile",
+    "verify you are human",
+    "are you a robot",
+    "人机验证",
+)
+_MFA_MARKERS = (
+    "mfa",
+    "2fa",
+    "two-factor",
+    "multi-factor",
+    "one-time code",
+    "多因素",
+)
+_EMAIL_MARKERS = (
+    "check your email",
+    "verify your email",
+    "confirmation email",
+    "verification email",
+    "查收邮件",
+    "验证邮箱",
+)
+_CONSENT_MARKERS = (
+    "i agree",
+    "terms of service",
+    "privacy policy",
+    "同意",
+    "条款",
+)
+
+
+def sanitize_url(url: str) -> str:
+    parsed = urlsplit(url)
+    path = re.sub(r"[0-9a-fA-F]{16,}", "[REDACTED]", parsed.path or "/")
+    return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+
+
+def detect_signals(
+    *texts: str,
+    controls=(),
+    buttons=(),
+) -> ObservationSignals:
+    text = " ".join(str(item) for item in texts).lower()
+    labels = " ".join(
+        [control.label for control in controls] + [button.label for button in buttons]
+    ).lower()
+    haystack = f"{text} {labels}"
+    return ObservationSignals(
+        captcha=any(marker in haystack for marker in _CAPTCHA_MARKERS),
+        mfa=any(marker in haystack for marker in _MFA_MARKERS),
+        email_verification=any(marker in haystack for marker in _EMAIL_MARKERS),
+        consent_required=any(marker in haystack for marker in _CONSENT_MARKERS),
+    )

@@ -561,14 +561,33 @@ def test_visible_browser_observation_redacts_and_drops_query_fragment():
 
     class Page:
         url = "https://register.example/form?token=synthetic-login#secret"
+        main_frame = None
+        frames = None
+
+        def __init__(self):
+            self.main_frame = self
+            self.frames = [self]
+
+        def title(self):
+            return "Registration form"
 
         def evaluate(self, script):
             return {
                 "controls": [
-                    {"label": "Email classified-secret", "required": True}
+                    {
+                        "role": "input",
+                        "label": "Email classified-secret",
+                        "input_type": "email",
+                        "required": True,
+                        "options": [],
+                        "disabled": False,
+                    }
                 ],
-                "buttons": ["Register"],
+                "buttons": [
+                    {"label": "Register", "role": "button", "enabled": True}
+                ],
                 "errors": ["synthetic-login rejected"],
+                "heading": "Registration form",
             }
 
     browser._page = Page()

@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+import { AxiosError, type AxiosAdapter, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { api } from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
@@ -50,6 +50,12 @@ const email = {
 
 function success(config: InternalAxiosRequestConfig, data: unknown, status = 200): AxiosResponse {
   return { data, status, statusText: String(status), headers: {}, config }
+}
+
+function failure(config: InternalAxiosRequestConfig, status: number, data: unknown): AxiosError {
+  return new AxiosError('Request failed', String(status), config, undefined, {
+    data, status, statusText: String(status), headers: {}, config,
+  })
 }
 
 function page(items: object[], total = items.length) {
@@ -802,6 +808,61 @@ describe('RegistrationView', () => {
     expect(wrapper.get('[data-test="selected-task-status"]').text()).toContain('正在处理')
     expect(wrapper.get('[data-test="registration-workflow"]').text()).toContain('当前阶段')
     expect(wrapper.text()).toContain('规则允许时自动执行注册')
+  })
+
+  it('shows the backend conflict reason and request ID when creation fails', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        throw failure(config, 409, {
+          code: 'REGISTRATION_TASK_CONFLICT',
+          message: '同一作者和投稿入口已有已完成的注册任务，请先删除已有任务。',
+          request_id: 'dc602586-1a92-4732-ad72-2afa7cabb1e0',
+          details: null,
+        })
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    const message = wrapper.get('[data-test="task-error"]').text()
+    expect(message).toContain('已有已完成的注册任务，请先删除已有任务')
+    expect(message).toContain('dc602586-1a92-4732-ad72-2afa7cabb1e0')
+    expect(message).not.toContain('请核对授权与支持状态')
+  })
+
+  it('deletes a registered task only after explicit confirmation', async () => {
+    const registeredTask = { ...task, id: 'registered-task', task_status: 'REGISTERED', current_step: 'COMPLETED' }
+    let deleted = false
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'delete' && config.url === '/registration/tasks/registered-task') {
+        deleted = true
+        return success(config, '', 204)
+      }
+      if (config.url === '/registration/publishers') return success(config, { items: [supportedPublisher] })
+      if (config.url === '/registration/tasks') return success(config, page(deleted ? [] : [registeredTask]))
+      if (config.url === '/author-authorizations/options') return success(config, { authors: [{ id: 'a1', display_name: 'Author One' }], users: [] })
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-test="delete-task-registered-task"]').trigger('click')
+    expect(wrapper.text()).toContain('不会注销出版社平台账号')
+    await wrapper.get('[data-test="delete-confirmation"]').setValue(true)
+    await wrapper.get('[data-test="confirm-delete-registered-task"]').trigger('click')
+    await flushPromises()
+
+    expect(deleted).toBe(true)
+    expect(wrapper.find('[data-test="task-registered-task"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('现在可以重新创建注册任务')
   })
 
 })

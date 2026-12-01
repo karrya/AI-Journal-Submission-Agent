@@ -697,6 +697,20 @@ def confirm_manual_registration(
     return RegistrationTaskResponse.model_validate(task)
 
 
+@router.delete(
+    "/registration/tasks/{task_id}",
+    status_code=204,
+    responses=VALIDATION_RESPONSE,
+)
+def delete_registration_task(
+    task_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> None:
+    registration_service(db, principal, request).delete_task(str(task_id))
+
+
 @router.get(
     "/registration/tasks/{task_id}",
     response_model=RegistrationTaskResponse,

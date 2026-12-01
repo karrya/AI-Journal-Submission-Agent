@@ -18,6 +18,7 @@ import {
 import {
   cancelRegistrationTask,
   createRegistrationTask,
+  deleteRegistrationTask,
   getRegistrationJournals,
   getRegistrationHandoff,
   getRegistrationPublishers,
@@ -58,9 +59,10 @@ const TASK_STATUS_LABELS: Record<string, string> = {
   FAILED: '执行失败',
   CANCELLED: '已取消',
   EXPIRED: '已过期',
+  DELETED: '已删除',
 }
 const WORKFLOW_STEPS = ['授权核验', '表单准备', '人工确认', '邮箱验证', '完成']
-const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED'])
+const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'])
 
 const publishers = ref<RegistrationPublisher[]>([])
 const authors = ref<Array<{ id: string; display_name: string }>>([])
@@ -127,6 +129,12 @@ const cancelDialogOpen = computed({
   set: (open: boolean) => { if (!open) cancelTargetId.value = null },
 })
 const cancelConfirmed = ref(false)
+const deleteTargetId = ref<string | null>(null)
+const deleteDialogOpen = computed({
+  get: () => deleteTargetId.value !== null,
+  set: (open: boolean) => { if (!open) deleteTargetId.value = null },
+})
+const deleteConfirmed = ref(false)
 const evidenceTaskId = ref<string | null>(null)
 const evidenceCloseButton = ref<HTMLButtonElement | null>(null)
 const evidenceDrawer = ref<HTMLElement | null>(null)
@@ -203,7 +211,11 @@ const timeline = computed(() => {
 
 function safeError(error: unknown, fallback: string): string {
   const requestId = getSafeRequestId(error)
-  return requestId ? `${fallback} 请求 ID：${requestId}` : fallback
+  const responseMessage = (error as { response?: { data?: { message?: unknown } } }).response?.data?.message
+  const message = typeof responseMessage === 'string' && responseMessage.trim()
+    ? responseMessage
+    : fallback
+  return requestId ? `${message} 请求 ID：${requestId}` : message
 }
 
 function taskStatusLabel(status: string): string {
@@ -214,7 +226,7 @@ function statusTone(status: string): string {
   if (status === 'REGISTERED') return 'success'
   if (['FAILED', 'EXPIRED'].includes(status)) return 'danger'
   if (status.includes('WAITING') || ['READY_TO_SUBMIT', 'NEEDS_MANUAL_REVIEW', 'SUBMISSION_UNKNOWN'].includes(status)) return 'warning'
-  if (status === 'CANCELLED') return 'neutral'
+  if (['CANCELLED', 'DELETED'].includes(status)) return 'neutral'
   return 'active'
 }
 
@@ -569,6 +581,8 @@ function selectTask(taskId: string): void {
   selectedTaskId.value = taskId
   cancelTargetId.value = null
   cancelConfirmed.value = false
+  deleteTargetId.value = null
+  deleteConfirmed.value = false
 }
 
 function canCancel(item: RegistrationTask): boolean {
@@ -577,6 +591,39 @@ function canCancel(item: RegistrationTask): boolean {
 
 function canRetry(item: RegistrationTask): boolean {
   return item.task_status === 'CANCELLED' || (item.task_status === 'FAILED' && item.retryable)
+}
+
+function canDelete(item: RegistrationTask): boolean {
+  return item.task_status === 'REGISTERED'
+}
+
+function startDelete(taskId: string): void {
+  selectTask(taskId)
+  deleteTargetId.value = taskId
+  deleteConfirmed.value = false
+  actionMessage.value = ''
+  taskError.value = ''
+}
+
+async function confirmDelete(): Promise<void> {
+  if (!deleteTargetId.value || !deleteConfirmed.value || busyTaskId.value) return
+  const taskId = deleteTargetId.value
+  busyTaskId.value = taskId
+  taskError.value = ''
+  try {
+    await deleteRegistrationTask(taskId)
+    tasks.value = tasks.value.filter((item) => item.id !== taskId)
+    total.value = Math.max(0, total.value - 1)
+    selectedTaskId.value = ''
+    if (evidenceTaskId.value === taskId) evidenceTaskId.value = null
+    deleteTargetId.value = null
+    deleteConfirmed.value = false
+    actionMessage.value = `任务 ${taskId} 已删除，现在可以重新创建注册任务。历史审计记录仍保留。`
+  } catch (error) {
+    taskError.value = safeError(error, '无法删除任务，当前状态已保留。')
+  } finally {
+    busyTaskId.value = null
+  }
 }
 
 function startCancel(taskId: string): void {
@@ -665,7 +712,7 @@ function workflowStepState(index: number): { className: string; label: string; m
   const item = selectedTask.value
   if (!item) return { className: 'pending', label: '待选择任务', marker: '○' }
   if (item.task_status === 'REGISTERED') return { className: 'complete', label: '已完成', marker: '✓' }
-  if (['FAILED', 'CANCELLED', 'EXPIRED'].includes(item.task_status)) {
+  if (['FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'].includes(item.task_status)) {
     return { className: 'unknown', label: '阶段未知 · 流程终止', marker: '?' }
   }
   let currentIndex = 0
@@ -905,6 +952,7 @@ onUnmounted(() => {
             </dl>
             <div class="task-actions">
               <button type="button" class="text-button" :data-test="`open-evidence-${item.id}`" @click="openEvidence(item.id)">查看证据</button>
+              <button v-if="canDelete(item)" type="button" class="danger-text-button" :data-test="`delete-task-${item.id}`" :disabled="busyTaskId === item.id" @click="startDelete(item.id)">删除任务</button>
               <button v-if="canCancel(item)" type="button" class="danger-text-button" :data-test="`cancel-task-${item.id}`" @click="startCancel(item.id)">取消任务</button>
               <button v-if="canRetry(item)" type="button" class="secondary-button" :data-test="`retry-task-${item.id}`" :disabled="busyTaskId === item.id" @click="retryTask(item)">重新识别 / 重试</button>
             </div>
@@ -945,6 +993,21 @@ onUnmounted(() => {
         </section>
       </section>
     </div>
+
+    <AppConfirmDialog
+      v-model="deleteDialogOpen"
+      title="删除注册任务"
+      :description="`任务 ${deleteTargetId} 将不再出现在默认任务列表，也不会注销出版社平台账号；历史审计仍保留，删除后可以重新注册。`"
+      confirmation-text="我已了解：不会注销平台账号，历史审计仍保留。"
+      confirm-label="确认删除"
+      :confirmed="deleteConfirmed"
+      :confirm-test="`confirm-delete-${deleteTargetId}`"
+      confirmation-test="delete-confirmation"
+      :busy="Boolean(busyTaskId)"
+      :error="taskError"
+      @update:confirmed="deleteConfirmed = $event"
+      @confirm="confirmDelete"
+    />
 
     <AppConfirmDialog
       v-model="cancelDialogOpen"

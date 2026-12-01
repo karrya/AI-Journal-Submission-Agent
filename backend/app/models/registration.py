@@ -104,7 +104,8 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     blocking_scope: Mapped[str | None] = mapped_column(
         VARCHAR(7),
         Computed(
-            "CASE WHEN task_status NOT IN ('CANCELLED', 'FAILED', 'EXPIRED') "
+            "CASE WHEN task_status = 'DELETED' THEN NULL "
+            "WHEN task_status NOT IN ('CANCELLED', 'FAILED', 'EXPIRED', 'DELETED') "
             "OR last_external_action IS NOT NULL THEN 'BLOCKED' ELSE NULL END",
             persisted=True,
         ),

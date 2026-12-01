@@ -111,6 +111,10 @@ export async function createRegistrationTask(payload: RegistrationTaskCreate): P
   return response.data
 }
 
+export async function deleteRegistrationTask(taskId: string): Promise<void> {
+  await api.delete(`/registration/tasks/${encodeURIComponent(taskId)}`)
+}
+
 export async function cancelRegistrationTask(taskId: string): Promise<RegistrationTask> {
   const response = await api.post<RegistrationTask>(
     `/registration/tasks/${encodeURIComponent(taskId)}/cancel`,

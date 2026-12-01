@@ -5,7 +5,7 @@ from typing import NoReturn
 from app.core.errors import AppError
 from app.models import RegistrationConfirmation, RegistrationTask, utc_now
 
-TERMINAL_STATUSES = frozenset({"REGISTERED", "FAILED", "CANCELLED", "EXPIRED"})
+TERMINAL_STATUSES = frozenset({"REGISTERED", "FAILED", "CANCELLED", "EXPIRED", "DELETED"})
 SUBMISSION_ACTIONS = frozenset({"SUBMIT", "SUBMITTING", "SUBMISSION_UNKNOWN"})
 
 _TASK_STATUSES = frozenset(
@@ -25,6 +25,7 @@ _TASK_STATUSES = frozenset(
         "WAITING_EMAIL_CONFIRM",
         "VERIFYING_EMAIL",
         "REGISTERED",
+        "DELETED",
         "NEEDS_MANUAL_REVIEW",
         "FAILED",
         "CANCELLED",
@@ -62,7 +63,8 @@ _ALLOWED_TRANSITIONS = {
     "VERIFYING_EMAIL": frozenset(
         {"REGISTERED", "WAITING_EMAIL_CONFIRM", "FAILED", "CANCELLED"}
     ),
-    "REGISTERED": frozenset(),
+    "REGISTERED": frozenset({"DELETED"}),
+    "DELETED": frozenset(),
     "NEEDS_MANUAL_REVIEW": frozenset({"PENDING", "CANCELLED", "REGISTERED"}),
     "FAILED": frozenset({"PENDING"}),
     "CANCELLED": frozenset({"PENDING"}),

@@ -387,3 +387,76 @@ def test_worker_claim_result_and_failure_emit_audit_events(
     assert failure.error_code == "REGISTRATION_EXECUTION_ERROR"
     assert "sensitive details" not in str(failure.error_message)
     assert failure.after_summary["task_status"] == "FAILED"
+
+
+def test_delete_registered_task_preserves_audit_and_allows_replacement(
+    db_session, operator, approved_input, task
+):
+    task.task_status = "REGISTERED"
+    task.current_step = "COMPLETED"
+    task.last_external_action = "SUBMIT"
+    task.external_evidence_ref = "controlled-registration-evidence"
+    db_session.commit()
+    service = RegistrationService(db_session, operator, "request-delete")
+
+    deleted = service.delete_task(task.id)
+
+    assert deleted.task_status == "DELETED"
+    assert deleted.current_step == "DELETED"
+    assert deleted.external_evidence_ref == "controlled-registration-evidence"
+    db_session.expire_all()
+    assert db_session.get(RegistrationTask, task.id).blocking_scope is None
+    replacement = service.create_task(
+        approved_input.model_copy(update={"idempotency_key": "replacement-after-delete"})
+    )
+    assert replacement.id != task.id
+    assert replacement.task_status == "PENDING"
+    audit = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "registration.task.delete",
+            OperationLog.target_id == task.id,
+            OperationLog.result == "success",
+        )
+    )
+    assert audit is not None
+    assert audit.actor_user_id == operator.id
+    assert audit.before_summary == {"task_status": "REGISTERED"}
+    assert audit.after_summary == {"task_status": "DELETED"}
+    assert "controlled-registration-evidence" not in str(audit.after_summary)
+
+
+def test_deleted_tasks_are_hidden_by_default_but_remain_queryable(
+    db_session, operator, task
+):
+    task.task_status = "REGISTERED"
+    db_session.commit()
+    service = RegistrationService(db_session, operator, "request-delete-list")
+    service.delete_task(task.id)
+
+    visible, visible_total = service.list_tasks()
+    deleted, deleted_total = service.list_tasks({"task_status": "DELETED"})
+
+    assert visible == []
+    assert visible_total == 0
+    assert deleted_total == 1
+    assert [item.id for item in deleted] == [task.id]
+
+
+def test_only_registered_tasks_can_be_deleted(db_session, operator, task):
+    service = RegistrationService(db_session, operator, "request-delete-pending")
+
+    with pytest.raises(AppError) as caught:
+        service.delete_task(task.id)
+
+    assert caught.value.status_code == 409
+    assert caught.value.code == "INVALID_TASK_STATE"
+    assert db_session.get(RegistrationTask, task.id).task_status == "PENDING"
+    audit = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "registration.task.delete",
+            OperationLog.target_id == task.id,
+            OperationLog.result == "failure",
+        )
+    )
+    assert audit is not None
+    assert audit.error_code == "INVALID_TASK_STATE"

@@ -41,9 +41,9 @@ def unique_column_sets(table):
     }
 
 
-def test_registration_schema_is_at_0011(db_engine):
+def test_registration_schema_is_at_0012(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
     table_names = set(inspect(db_engine).get_table_names())
     assert len(table_names - {"alembic_version"}) == 23
     assert {"registration_tasks", "registration_confirmations"} <= table_names

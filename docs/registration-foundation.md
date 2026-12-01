@@ -114,6 +114,8 @@ AI 只接收脱敏后的 URL、控件标签、按钮和错误摘要，不接收�
 
 人工接管任务如果已由操作人在平台完成注册，可在接管弹框中填写账号 ID、注册邮箱或确认页链接并确认「我已手动完成注册」。任务从 `NEEDS_MANUAL_REVIEW` 或 `SUBMISSION_UNKNOWN` 迁移为 `REGISTERED`，记录人工证据和完成时间；该动作仍要求有效代办角色与作者授权，审计只保存证据的 SHA-256，不保存原始文本。
 
+已完成的本地任务可由持有有效代办角色和作者授权的操作人通过 `DELETE /api/v1/registration/tasks/{task_id}` 删除。该操作要求 CSRF，将任务软删除为 `DELETED`，保留原任务、证据字段和审计记录，**不会注销出版社平台账号**。`DELETED` 不再占用同一作者和投稿入口的防重复范围，因此可以创建替代任务；默认列表隐藏已删除任务，显式按 `task_status=DELETED` 筛选时仍可查询。其他状态不能通过删除绕过现有取消、人工核查或防重放规则。
+
 确认挑战与任务、动作、请求用户和规范化摘要哈希绑定，默认十分钟到期。数据库只保存 Token 哈希和摘要哈希。消费时锁定任务并同时校验预期动作与合法当前状态，再使用带全部绑定条件的原子更新；只有一个并发请求能成功。重放返回 `CONFIRMATION_CONSUMED`，过期返回 `CONFIRMATION_EXPIRED`，跨动作、任务、用户、Token 或摘要不匹配返回 `CONFIRMATION_INVALID`，已取消或其他非法状态返回 `INVALID_TASK_STATE`。拒绝路径显式回滚，不保留部分消费。
 
 ## 6. 阶段一自动化验收
@@ -184,6 +186,7 @@ git status --short
 - `PATCH /api/v1/registration/submission-portals/{portal_id}`：管理员配置入口支持状态及内联 `adapter_*` 字段；
 - `POST /api/v1/journals/{journal_id}/submission-portals`：管理员在受控人工流程中核验并补录入口。请求必须包含明确的人工核验确认、适配器版本、精确域名白名单和核验说明；服务端仅做 URL 字符串校验、重复检查及审计，不访问目标网站，不创建注册任务，并派生 `VERIFIED`、`MANUALLY_VERIFIED` 和核验时间；
 - `POST/GET /api/v1/registration/tasks`、`GET /api/v1/registration/tasks/{task_id}`：创建和查询授权范围内任务；
+- `DELETE /api/v1/registration/tasks/{task_id}`：软删除已完成任务并释放重新注册范围；保留审计且不注销平台账号；
 - `GET /api/v1/registration/tasks/{task_id}/handoff`：查询当前人工接管原因、官方人工页面和 handoff ID；
 - `POST /api/v1/registration/tasks/{task_id}/resume`：人工处理后恢复原任务，必须满足 CSRF、作者授权和状态限制；
 - `POST /api/v1/registration/tasks/{task_id}/cancel` 与 `/retry`：按状态机取消或重试。

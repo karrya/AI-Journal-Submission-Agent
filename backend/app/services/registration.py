@@ -267,7 +267,8 @@ class RegistrationService:
             raise AppError(
                 409,
                 "REGISTRATION_TASK_CONFLICT",
-                "同一作者和投稿入口已有需完成或人工核查的注册任务",
+                "同一作者和投稿入口已有进行中、待核查或已完成的注册任务；"
+                "请先处理或删除已有任务",
             )
 
     def _reject_replacement_task(self, task: RegistrationTask) -> None:
@@ -471,6 +472,8 @@ class RegistrationService:
             value = filters.get(field)
             if value is not None:
                 predicates.append(getattr(RegistrationTask, field) == value)
+        if filters.get("task_status") is None:
+            predicates.append(RegistrationTask.task_status != "DELETED")
         created_from = filters.get("created_from")
         if created_from is not None:
             predicates.append(RegistrationTask.created_at >= created_from)
@@ -507,6 +510,40 @@ class RegistrationService:
             raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
         self._require_consent(task.author_id, task.authorization_id)
         return task
+
+    def delete_task(self, task_id: str) -> RegistrationTask:
+        try:
+            task = self._task_for_update(task_id)
+            before = {"task_status": task.task_status}
+            self.workflow.transition(
+                task,
+                "DELETED",
+                actor_id=self.user.id,
+                reason="DELETED",
+            )
+            task.retryable = False
+            self._audit(
+                action="registration.task.delete",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                before=before,
+                after={"task_status": task.task_status},
+            )
+            self.db.commit()
+            return task
+        except AppError as exc:
+            self.db.rollback()
+            failed_task = self.db.get(RegistrationTask, str(task_id))
+            self._audit(
+                action="registration.task.delete",
+                target_id=str(task_id),
+                author_id=failed_task.author_id if failed_task else None,
+                result="failure",
+                error=exc,
+            )
+            self.db.commit()
+            raise
 
     def cancel_task(
         self, task_id: str, *, reason: str = "用户取消"

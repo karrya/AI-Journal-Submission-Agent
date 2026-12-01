@@ -54,6 +54,7 @@ EXPECTED_ROUTES = {
     ("POST", "/registration/tasks", "RegistrationTaskResponse"),
     ("GET", "/registration/tasks", "RegistrationTaskPage"),
     ("GET", "/registration/tasks/{task_id}", "RegistrationTaskResponse"),
+    ("DELETE", "/registration/tasks/{task_id}", "None"),
     ("GET", "/registration/tasks/{task_id}/handoff", "RegistrationHandoffResponse"),
     ("POST", "/registration/tasks/{task_id}/resume", "RegistrationTaskResponse"),
     (

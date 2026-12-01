@@ -42,6 +42,7 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("POST", "/registration/tasks", "RegistrationTaskResponse"),
     RouteContract("GET", "/registration/tasks", "RegistrationTaskPage"),
     RouteContract("GET", "/registration/tasks/{task_id}", "RegistrationTaskResponse"),
+    RouteContract("DELETE", "/registration/tasks/{task_id}", "None"),
     RouteContract("GET", "/registration/tasks/{task_id}/handoff", "RegistrationHandoffResponse"),
     RouteContract("POST", "/registration/tasks/{task_id}/resume", "RegistrationTaskResponse"),
     RouteContract(

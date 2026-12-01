@@ -230,6 +230,25 @@ def test_registration_task_cancel_and_retry_require_csrf(
     assert retried.json()["task_status"] == "PENDING"
 
 
+def test_registered_task_delete_requires_csrf_and_returns_no_content(
+    client, db_session, operator_context, approved_input
+):
+    created = create_task(client, approved_input)
+    task = db_session.get(RegistrationTask, created["id"])
+    task.task_status = "REGISTERED"
+    db_session.commit()
+    path = f"/api/v1/registration/tasks/{created['id']}"
+
+    denied = client.delete(path, headers={"X-CSRF-Token": "wrong"})
+    assert_error(denied, 403, "SECURITY_CHECK_FAILED")
+    deleted = client.delete(path)
+
+    assert deleted.status_code == 204, deleted.text
+    assert deleted.content == b""
+    db_session.expire_all()
+    assert db_session.get(RegistrationTask, created["id"]).task_status == "DELETED"
+
+
 def test_removed_registration_catalog_routes_return_404(
     client, operator_context, registration_records
 ):

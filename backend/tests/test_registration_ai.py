@@ -599,3 +599,74 @@ def test_visible_browser_observation_redacts_and_drops_query_fragment():
     assert "synthetic-login" not in dumped
     assert "classified-secret" not in dumped
     assert observation["url"] == "https://register.example/form"
+
+
+def test_ai_executes_select_and_wait():
+    model = RecordingModel(
+        actions=[
+            {
+                "kind": "select",
+                "field_key": "country_code",
+                "option": "United Kingdom",
+                "labels": ["Country"],
+            },
+            {"kind": "wait", "max_seconds": 1},
+            {"kind": "handoff", "reason": "FORM_CHANGED"},
+        ]
+    )
+    browser = SafetyBrowser()
+    data = replace(
+        registration_data(),
+        profile={"given_name": "Ada", "family_name": "Lovelace", "country_code": "GB"},
+    )
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, lambda value: None
+    )
+
+    assert "select:Country" in browser.events
+    assert "wait" in browser.events
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+
+
+def test_ai_hands_off_when_local_field_value_is_missing():
+    model = RecordingModel(
+        actions=[
+            {
+                "kind": "fill",
+                "field_key": "family_name",
+                "labels": ["Family name"],
+            }
+        ]
+    )
+    browser = SafetyBrowser()
+    data = replace(registration_data(), profile={"given_name": "Ada"})
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_DATA_INCOMPLETE"
+    assert browser.filled == []
+
+
+def test_ai_cannot_check_terms_without_authorization():
+    model = RecordingModel(
+        actions=[
+            {
+                "kind": "check",
+                "intent": "accept_terms",
+                "labels": ["I agree"],
+            }
+        ]
+    )
+    browser = SafetyBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_AI_ACTION_REJECTED"
+    assert not any(event.startswith("check") for event in browser.events)

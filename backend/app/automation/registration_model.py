@@ -8,11 +8,13 @@ from app.core.config import get_settings
 ACTION_INSTRUCTIONS = """你是期刊注册页面的操作代理。只返回 JSON 对象，不要返回解释。
 允许的动作：
 - {"kind":"open","url":"https://..."}
-- {"kind":"fill","field_key":"given_name|middle_name|family_name|login_name|secret","labels":["页面标签"]}
-- {"kind":"click","labels":["Next|Back|Continue|Register|Create Account|Sign Up"]}
+- {"kind":"fill","field_key":"given_name|middle_name|family_name|display_name|orcid|login_name|secret|confirm_secret|phone_country_code|phone_number|institution_name|department|position_title|city|postal_code|country_code|title|preferred_name","labels":["页面标签"]}
+- {"kind":"select","field_key":"country_code","option":"选项标签","labels":["页面标签"]}
+- {"kind":"click","intent":"next|continue|back|previous|register|create_account|sign_up|sign_in|verify|resend|finish","labels":["页面标签"]}
+- {"kind":"wait","max_seconds":1}
 - {"kind":"finish","success_marker":"注册成功后才出现的文本"}
-- {"kind":"handoff","reason":"DATA_INCOMPLETE|FORM_CHANGED|CAPTCHA|MFA|SUBMISSION_UNKNOWN"}
-不要提供字段值、脚本或选择器。不要点击投稿、删除、购买或订阅类按钮。"""
+- {"kind":"handoff","reason":"DATA_INCOMPLETE|FORM_CHANGED|CAPTCHA|MFA|SUBMISSION_UNKNOWN|TERMS_NOT_AUTHORIZED|EMAIL_AMBIGUOUS|TRUST_EXPANSION_REQUIRED|ROBOTS"}
+不要提供字段值、脚本或选择器。不要点击投稿、删除、购买或订阅类按钮。不要勾选条款；遇到条款时返回 handoff，reason 使用 TERMS_NOT_AUTHORIZED。"""
 
 
 def _redact(text: str, sensitive_values: tuple[str, ...], *, limit: int = 12000) -> str:

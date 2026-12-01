@@ -3,11 +3,14 @@ import time
 from pydantic import ValidationError
 
 from app.automation.registration_actions import (
+    CheckAction,
     ClickAction,
     FillAction,
     FinishAction,
     HandoffAction,
     OpenAction,
+    SelectAction,
+    WaitAction,
     RegistrationAction,
 )
 from app.automation.registration_contracts import (
@@ -23,6 +26,10 @@ _HANDOFF_STEPS = {
     "CAPTCHA": "HANDOFF_CAPTCHA",
     "MFA": "HANDOFF_MFA",
     "SUBMISSION_UNKNOWN": "HANDOFF_SUBMISSION_UNKNOWN",
+    "TERMS_NOT_AUTHORIZED": "HANDOFF_TERMS_NOT_AUTHORIZED",
+    "EMAIL_AMBIGUOUS": "HANDOFF_EMAIL_AMBIGUOUS",
+    "TRUST_EXPANSION_REQUIRED": "HANDOFF_TRUST_EXPANSION_REQUIRED",
+    "ROBOTS": "HANDOFF_ROBOTS",
 }
 
 
@@ -64,11 +71,24 @@ class AIRegistrationAdapter:
             )
         started = self.clock()
         values = {
-            "given_name": data.profile["given_name"],
+            "given_name": data.profile.get("given_name", ""),
             "middle_name": data.profile.get("middle_name", ""),
-            "family_name": data.profile["family_name"],
+            "family_name": data.profile.get("family_name", ""),
+            "display_name": data.profile.get("display_name", ""),
+            "orcid": data.profile.get("orcid", ""),
             "login_name": data.login_name,
             "secret": data.secret,
+            "confirm_secret": data.secret,
+            "phone_country_code": data.profile.get("phone_country_code", ""),
+            "phone_number": data.profile.get("phone_number", ""),
+            "institution_name": data.profile.get("institution_name", ""),
+            "department": data.profile.get("department", ""),
+            "position_title": data.profile.get("position_title", ""),
+            "city": data.profile.get("city", ""),
+            "postal_code": data.profile.get("postal_code", ""),
+            "country_code": data.profile.get("country_code", ""),
+            "title": data.profile.get("title", ""),
+            "preferred_name": data.profile.get("preferred_name", ""),
         }
         sensitive_values = tuple(
             value
@@ -78,6 +98,10 @@ class AIRegistrationAdapter:
                 data.profile.get("given_name", ""),
                 data.profile.get("middle_name", ""),
                 data.profile.get("family_name", ""),
+                data.profile.get("display_name", ""),
+                data.profile.get("orcid", ""),
+                data.profile.get("phone_number", ""),
+                data.profile.get("institution_name", ""),
             )
             if value
         )
@@ -101,6 +125,7 @@ class AIRegistrationAdapter:
                     action,
                     ActionContext(
                         allowed_hosts=data.allowed_hosts,
+                        trust_domains=data.trust_domains,
                         filled_keys=frozenset(filled),
                         step_count=step_count,
                         recent_actions=recent,
@@ -137,11 +162,35 @@ class AIRegistrationAdapter:
             if isinstance(action, OpenAction):
                 browser.open(action.url)
             elif isinstance(action, FillAction):
-                browser.fill(action.labels, values[action.field_key])
+                value = values.get(action.field_key, "")
+                if not value:
+                    if action.field_key in {
+                        "given_name",
+                        "family_name",
+                        "login_name",
+                        "secret",
+                        "confirm_secret",
+                    }:
+                        return registration_handoff(
+                            "HANDOFF_DATA_INCOMPLETE", data.portal_url
+                        )
+                    continue
+                browser.fill(action.labels, value)
                 filled.add(action.field_key)
+            elif isinstance(action, SelectAction):
+                if not values.get(action.field_key, ""):
+                    return registration_handoff(
+                        "HANDOFF_DATA_INCOMPLETE", data.portal_url
+                    )
+                browser.select(action.labels, action.option)
+                filled.add(action.field_key)
+            elif isinstance(action, CheckAction):
+                browser.check(action.labels)
+            elif isinstance(action, WaitAction):
+                browser.wait(action.max_seconds)
             elif isinstance(action, ClickAction):
                 external = self._is_registration_click(
-                    action.labels
+                    action.labels, action.intent
                 ) or bool(filled & {"login_name", "secret"})
                 if external:
                     checkpoint(
@@ -198,7 +247,9 @@ class AIRegistrationAdapter:
             browser.intervene(kind, checkpoint),
         )
 
-    def _is_registration_click(self, labels):
+    def _is_registration_click(self, labels, intent=None):
+        if intent in {"register", "create_account", "sign_up"}:
+            return True
         return any(
             " ".join(label.split()).casefold() in self.policy.registration_labels
             for label in labels

@@ -173,6 +173,30 @@ class VisibleRegistrationBrowser:
                 return
         raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
 
+    def select(self, labels, option):
+        self._pause()
+        self._assert_allowed(self._page.url)
+        for label in labels:
+            field = self._page.get_by_label(label, exact=False)
+            if field.count():
+                field.first.select_option(label=option)
+                return
+        raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
+
+    def check(self, labels):
+        self._pause()
+        self._assert_allowed(self._page.url)
+        for label in labels:
+            field = self._page.get_by_label(label, exact=False)
+            if field.count():
+                field.first.check()
+                return
+        raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
+
+    def wait(self, max_seconds):
+        self._assert_allowed(self._page.url)
+        self._page.wait_for_timeout(min(int(max_seconds), 30) * 1000)
+
     def click(self, labels):
         self._pause()
         for label in labels:

@@ -32,6 +32,16 @@ class SafetyBrowser:
         self.filled.append((labels[0], value))
         self.events.append(f"fill:{labels[0]}")
 
+    def select(self, labels, option):
+        self.filled.append((labels[0], option))
+        self.events.append(f"select:{labels[0]}")
+
+    def check(self, labels):
+        self.events.append(f"check:{labels[0]}")
+
+    def wait(self, max_seconds):
+        self.events.append("wait")
+
     def click(self, labels):
         self.submit_calls += 1
         self.events.append("click")

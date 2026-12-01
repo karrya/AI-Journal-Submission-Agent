@@ -6,7 +6,15 @@ import keyring
 from sqlalchemy import select
 
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
-from app.models import Author, AuthorEmail, Journal, JournalSubmissionPortal, Publisher
+from app.models import (
+    Author,
+    AuthorEmail,
+    AuthorInstitution,
+    Institution,
+    Journal,
+    JournalSubmissionPortal,
+    Publisher,
+)
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
 
@@ -90,6 +98,25 @@ class RegistrationDataProvider:
                 "REGISTRATION_DATA_INCOMPLETE", "注册所需的姓名或已授权注册邮箱不完整"
             )
 
+        institution_link = session.scalar(
+            select(AuthorInstitution)
+            .where(
+                AuthorInstitution.author_id == author.id,
+                AuthorInstitution.deleted_at.is_(None),
+            )
+            .order_by(
+                AuthorInstitution.is_current.desc(),
+                AuthorInstitution.display_order.asc(),
+                AuthorInstitution.created_at.asc(),
+            )
+            .limit(1)
+        )
+        institution = (
+            session.get(Institution, institution_link.institution_id)
+            if institution_link is not None
+            else None
+        )
+
         credential_reference = f"registration:{task.id}"
         secret = self.store.get(credential_reference)
         if secret is None:
@@ -105,6 +132,20 @@ class RegistrationDataProvider:
                 "family_name": author.family_name,
                 "display_name": author.display_name,
                 "orcid": author.orcid or "",
+                "phone_country_code": author.phone_country_code or "",
+                "phone_number": author.phone_number or "",
+                "institution_name": institution.name if institution else "",
+                "department": (
+                    institution_link.department if institution_link else ""
+                )
+                or "",
+                "position_title": (
+                    institution_link.position_title if institution_link else ""
+                )
+                or "",
+                "city": institution.city if institution else "",
+                "postal_code": institution.postal_code if institution else "",
+                "country_code": institution.country_code if institution else "",
             },
             portal_url=portal.final_url,
             allowed_hosts=tuple(portal.adapter_allowed_domains or []),

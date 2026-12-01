@@ -409,3 +409,78 @@ def test_submission_cannot_start_before_ready(task):
         )
 
     assert_app_error(caught, 409, "INVALID_TASK_STATE")
+
+
+def test_generic_non_whitelist_portal_creates_task(
+    db_session, registration_records, approved_input
+):
+    publisher = registration_records.publisher
+    publisher.registration_code = None
+    publisher.registration_support_status = None
+    publisher.registration_support_level = None
+    portal = registration_records.portal
+    portal.verification_status = "UNVERIFIED"
+    portal.access_status = "USER_PROVIDED"
+    portal.adapter_code = None
+    portal.adapter_name = None
+    portal.adapter_version = None
+    portal.adapter_support_status = None
+    portal.support_status = "TESTING"
+    portal.entry_source = "USER_PROVIDED"
+    portal.automation_mode = "GENERIC_AI"
+    portal.trust_domain_set = ["example.com", "register.example"]
+    db_session.commit()
+
+    task = RegistrationService(
+        db_session, registration_records.user
+    ).create_task(approved_input)
+
+    assert task.entry_source == "USER_PROVIDED"
+    assert task.channel_mode == "GENERIC_AI"
+    assert task.trust_domain_set == ["example.com", "register.example"]
+
+
+def test_user_provided_entry_url_creates_generic_portal(
+    db_session, registration_records
+):
+    payload = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        registration_email_id=registration_records.registration_email.id,
+        confirm_registration_email=True,
+        entry_url="https://outside.example.net/register",
+        entry_source="USER_PROVIDED",
+        idempotency_key="idem-user-provided-entry-123",
+    )
+
+    task = RegistrationService(
+        db_session, registration_records.user
+    ).create_task(payload)
+
+    portal = db_session.get(JournalSubmissionPortal, task.portal_id)
+    assert portal.entry_source == "USER_PROVIDED"
+    assert portal.automation_mode == "GENERIC_AI"
+    assert "outside.example.net" in portal.trust_domain_set
+    assert task.channel_mode == "GENERIC_AI"
+
+
+def test_user_provided_entry_url_rejects_non_https(
+    db_session, registration_records
+):
+    payload = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        registration_email_id=registration_records.registration_email.id,
+        confirm_registration_email=True,
+        entry_url="http://outside.example.net/register",
+        entry_source="USER_PROVIDED",
+        idempotency_key="idem-user-provided-entry-456",
+    )
+
+    with pytest.raises(AppError) as caught:
+        RegistrationService(db_session, registration_records.user).create_task(payload)
+    assert caught.value.status_code == 422

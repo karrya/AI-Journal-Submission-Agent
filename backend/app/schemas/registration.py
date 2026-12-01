@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.common import InputModel, OutputModel, Page
 
@@ -20,7 +20,19 @@ class RegistrationTaskCreate(InputModel):
     registration_email_id: UUID = Field(title="注册邮箱 ID")
     confirm_registration_email: Literal[True] = Field(title="确认使用所选注册邮箱")
     platform_code: str | None = Field(default=None, max_length=64)
+    entry_url: str | None = Field(default=None, max_length=2048, title="注册入口 URL")
+    entry_source: Literal["DISCOVERED", "USER_PROVIDED"] | None = Field(
+        default=None, title="入口来源"
+    )
     idempotency_key: str = Field(min_length=16, max_length=128)
+
+    @model_validator(mode="after")
+    def validate_entry_source(self):
+        if self.entry_source == "USER_PROVIDED" and not self.entry_url:
+            raise ValueError("USER_PROVIDED 必须提供 entry_url")
+        if self.entry_url and self.entry_source not in {None, "USER_PROVIDED"}:
+            raise ValueError("entry_url 只能与 USER_PROVIDED 一起使用")
+        return self
 
 
 class RegistrationTaskResponse(OutputModel):
@@ -33,6 +45,9 @@ class RegistrationTaskResponse(OutputModel):
     current_step: str | None
     retryable: bool
     created_at: datetime
+    entry_source: str | None = Field(default=None, title="入口来源")
+    channel_mode: str | None = Field(default=None, title="执行通道")
+    trust_domain_set: list[str] | None = Field(default=None, title="受信域集合")
 
 
 RegistrationTaskPage = Page[RegistrationTaskResponse]

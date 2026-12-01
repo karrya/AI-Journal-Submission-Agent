@@ -12655,6 +12655,33 @@
             ],
             "title": "平台代码"
           },
+          "entry_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "注册入口 URL"
+          },
+          "entry_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "DISCOVERED",
+                  "USER_PROVIDED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "入口来源"
+          },
           "idempotency_key": {
             "type": "string",
             "maxLength": 128,
@@ -12724,6 +12751,42 @@
             "type": "string",
             "format": "date-time",
             "title": "创建时间"
+          },
+          "entry_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "入口来源"
+          },
+          "channel_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "执行通道"
+          },
+          "trust_domain_set": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "受信域集合"
           }
         },
         "additionalProperties": false,

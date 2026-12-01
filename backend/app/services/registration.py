@@ -10,6 +10,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.automation.trust_domains import derive_trust_domains
 from app.core.errors import AppError
 from app.models import (
     Author,
@@ -33,6 +34,7 @@ from app.services.permissions import (
 )
 from app.services.registration_admission import (
     AdmissionResult,
+    require_generic_registration_target,
     require_manual_registration_target,
     require_supported_registration_target,
 )
@@ -48,6 +50,8 @@ _AUDIT_FIELDS = frozenset(
         "reused",
         "evidence_sha256",
         "evidence_recorded",
+        "entry_source",
+        "channel_mode",
     }
 )
 
@@ -114,9 +118,8 @@ class RegistrationService:
             error_message=error.message if error else None,
         )
 
-    @staticmethod
     def _matches_input(
-        task: RegistrationTask, payload: RegistrationTaskCreate
+        self, task: RegistrationTask, payload: RegistrationTaskCreate
     ) -> bool:
         expected = {
             "author_id": str(payload.author_id),
@@ -128,7 +131,21 @@ class RegistrationService:
         }
         if payload.platform_code is None:
             expected.pop("platform_code")
-        return all(getattr(task, field) == value for field, value in expected.items())
+        if payload.entry_source is not None:
+            expected["entry_source"] = payload.entry_source
+        if not all(
+            getattr(task, field) == value for field, value in expected.items()
+        ):
+            return False
+        if payload.entry_url is not None:
+            portal = (
+                self.db.get(JournalSubmissionPortal, task.portal_id)
+                if task.portal_id
+                else None
+            )
+            if portal is None or portal.final_url != payload.entry_url:
+                return False
+        return True
 
     def _reuse_existing(
         self, task: RegistrationTask, payload: RegistrationTaskCreate
@@ -149,6 +166,11 @@ class RegistrationService:
                 self.db, task.publisher_id, journal_id, portal_id
             )
             return task
+        if portal is not None and portal.automation_mode == "GENERIC_AI":
+            require_generic_registration_target(
+                self.db, task.publisher_id, journal_id, portal_id
+            )
+            return task
         require_supported_registration_target(
             self.db,
             task.publisher_id,
@@ -161,6 +183,8 @@ class RegistrationService:
     def _admit_new_target(
         self, payload: RegistrationTaskCreate
     ) -> AdmissionResult:
+        if payload.entry_url:
+            return self._user_provided_target(payload)
         portal_ids = list(
             self.db.scalars(
                 select(JournalSubmissionPortal.id)
@@ -195,11 +219,104 @@ class RegistrationService:
             except AppError as exc:
                 if first_error is None:
                     first_error = exc
+        for portal_id in portal_ids:
+            portal = self.db.get(JournalSubmissionPortal, portal_id)
+            if portal is None or portal.automation_mode != "GENERIC_AI":
+                continue
+            try:
+                return require_generic_registration_target(
+                    self.db,
+                    str(payload.publisher_id),
+                    str(payload.journal_id),
+                    portal_id,
+                )
+            except AppError as exc:
+                if first_error is None:
+                    first_error = exc
         if payload.platform_code is not None:
             if first_error is not None:
                 raise first_error
             raise AppError(404, "JOURNAL_ENDPOINT_NOT_FOUND", "期刊入口不存在")
         return self._manual_target(payload, portal_ids)
+
+    def _user_provided_target(
+        self, payload: RegistrationTaskCreate
+    ) -> AdmissionResult:
+        journal = self.db.get(Journal, str(payload.journal_id))
+        if journal is None or journal.deleted_at is not None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
+        url = (payload.entry_url or "").strip()
+        try:
+            parsed = urlsplit(url)
+            host = (parsed.hostname or "").lower().rstrip(".")
+            port = parsed.port
+        except ValueError:
+            raise AppError(422, "VALIDATION_ERROR", "注册入口 URL 无效") from None
+        if (
+            parsed.scheme.lower() != "https"
+            or not host
+            or port not in {None, 443}
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            raise AppError(422, "VALIDATION_ERROR", "注册入口 URL 无效")
+        portal = self.db.scalar(
+            select(JournalSubmissionPortal)
+            .where(
+                JournalSubmissionPortal.journal_id == journal.id,
+                JournalSubmissionPortal.final_url == url,
+            )
+            .with_for_update()
+        )
+        if portal is None:
+            trust_domains = derive_trust_domains(
+                url, journal.submission_url or ""
+            )
+            portal = JournalSubmissionPortal(
+                id=str(uuid4()),
+                journal_id=journal.id,
+                original_url=url,
+                final_url=url,
+                redirect_chain=[],
+                verification_status="UNVERIFIED",
+                access_status="USER_PROVIDED",
+                platform_code="UNKNOWN",
+                confidence=0.0,
+                evidence_summary=[],
+                normalized_host=host,
+                adapter_allowed_domains=[],
+                support_status="TESTING",
+                entry_source="USER_PROVIDED",
+                automation_mode="GENERIC_AI",
+                trust_domain_set=list(trust_domains),
+                trust_basis="USER_PROVIDED",
+                created_by=self.user.id,
+            )
+            self.db.add(portal)
+            self.db.flush()
+        elif portal.automation_mode != "GENERIC_AI":
+            raise AppError(
+                409, "GENERIC_AUTOMATION_NOT_ALLOWED", "该入口未开放通用自动化"
+            )
+        self.audit.record(
+            actor_user_id=self.user.id,
+            actor_type="user",
+            category="business",
+            action="registration.portal.user_provided",
+            target_type="journal_submission_portal",
+            target_id=portal.id,
+            author_id=str(payload.author_id),
+            request_id=self.request_id,
+            result="success",
+            after={
+                "entry_source": "USER_PROVIDED",
+                "trust_domain_set": list(portal.trust_domain_set or []),
+            },
+            allowed_fields={"entry_source", "trust_domain_set"},
+        )
+        return require_generic_registration_target(
+            self.db, str(payload.publisher_id), journal.id, portal.id
+        )
 
     def _manual_target(
         self, payload: RegistrationTaskCreate, portal_ids: list[str]
@@ -247,6 +364,10 @@ class RegistrationService:
             normalized_host=host,
             adapter_allowed_domains=[host],
             support_status="TESTING",
+            entry_source="MANUAL",
+            automation_mode="MANUAL_ONLY",
+            trust_domain_set=[host],
+            trust_basis="USER_PROVIDED",
             created_by=self.user.id,
         )
         self.db.add(portal)
@@ -307,6 +428,14 @@ class RegistrationService:
         if existing is not None:
             return self._reuse_existing(existing, payload), True
         self._reject_conflicting_task(payload, admission.portal.id)
+        mode = admission.portal.automation_mode or "ADAPTER"
+        channel_mode = (
+            "GENERIC_AI"
+            if mode == "GENERIC_AI"
+            else "MANUAL_ONLY"
+            if mode == "MANUAL_ONLY"
+            else "ADAPTER"
+        )
         task = RegistrationTask(
             id=target_id,
             author_id=str(payload.author_id),
@@ -324,6 +453,18 @@ class RegistrationService:
             platform_code=payload.platform_code or admission.portal.platform_code,
             adapter_code=admission.portal.adapter_code,
             adapter_version=admission.portal.adapter_version,
+            entry_source=(
+                admission.portal.entry_source
+                or payload.entry_source
+                or "DISCOVERED"
+            ),
+            trust_domain_set=list(admission.portal.trust_domain_set or []),
+            channel_mode=channel_mode,
+            channel_plan={
+                "mode": channel_mode,
+                "entry_source": admission.portal.entry_source,
+                "preflight": None,
+            },
             task_status="PENDING",
             idempotency_key=payload.idempotency_key,
             created_by=self.user.id,
@@ -350,7 +491,12 @@ class RegistrationService:
                 target_id=task.id,
                 author_id=task.author_id,
                 result="success",
-                after={"task_status": task.task_status, "reused": reused},
+                after={
+                    "task_status": task.task_status,
+                    "reused": reused,
+                    "entry_source": task.entry_source,
+                    "channel_mode": task.channel_mode,
+                },
             )
             self.db.commit()
             return task

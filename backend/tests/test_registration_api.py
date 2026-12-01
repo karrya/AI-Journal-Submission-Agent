@@ -652,3 +652,28 @@ def test_manual_portal_rejects_query_secrets(client, admin_context, registration
     )
 
     assert_error(response, 422, "VALIDATION_ERROR")
+
+
+def test_create_task_with_user_provided_entry_url(
+    client, operator_context, registration_records
+):
+    response = client.post(
+        "/api/v1/registration/tasks",
+        json={
+            "author_id": registration_records.author.id,
+            "publisher_id": registration_records.publisher.id,
+            "journal_id": registration_records.journal.id,
+            "authorization_id": registration_records.grant.id,
+            "registration_email_id": registration_records.registration_email.id,
+            "confirm_registration_email": True,
+            "entry_url": "https://outside.example.net/register",
+            "entry_source": "USER_PROVIDED",
+            "idempotency_key": "idem-api-user-provided-123",
+        },
+    )
+
+    assert response.status_code == 202, response.text
+    body = response.json()
+    assert body["entry_source"] == "USER_PROVIDED"
+    assert body["channel_mode"] == "GENERIC_AI"
+    assert "outside.example.net" in body["trust_domain_set"]

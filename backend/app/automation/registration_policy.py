@@ -1,8 +1,13 @@
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from app.automation.registration_actions import ClickAction, OpenAction
+from app.automation.registration_actions import (
+    CheckAction,
+    ClickAction,
+    OpenAction,
+)
 from app.automation.registration_contracts import RegistrationAutomationError
+from app.automation.trust_domains import host_allowed
 
 
 @dataclass(frozen=True)
@@ -11,11 +16,44 @@ class ActionContext:
     filled_keys: frozenset[str]
     step_count: int = 0
     recent_actions: tuple[str, ...] = ()
+    trust_domains: tuple[str, ...] = ()
+    terms_authorized: bool = False
 
 
 class RegistrationActionPolicy:
-    navigation_labels = frozenset({"next", "back", "continue", "previous"})
+    navigation_labels = frozenset(
+        {"next", "back", "continue", "previous", "sign in", "verify email", "resend email"}
+    )
     registration_labels = frozenset({"register", "create account", "sign up"})
+    allowed_intents = frozenset(
+        {
+            "next",
+            "continue",
+            "back",
+            "previous",
+            "register",
+            "create_account",
+            "sign_up",
+            "sign_in",
+            "verify",
+            "resend",
+            "accept_terms",
+            "finish",
+        }
+    )
+    dangerous_label_tokens = frozenset(
+        {
+            "pay",
+            "purchase",
+            "subscribe",
+            "delete",
+            "remove account",
+            "cancel account",
+            "submit manuscript",
+            "change password",
+            "authorize third party",
+        }
+    )
 
     def __init__(self, *, max_steps: int = 12):
         self.max_steps = max_steps
@@ -28,12 +66,20 @@ class RegistrationActionPolicy:
         if len(recent) == 3 and len(set(recent)) == 1:
             raise RegistrationAutomationError("AI_ACTION_LOOP", "AI 注册动作循环")
         if isinstance(action, OpenAction):
-            self._validate_https_host(action.url, context.allowed_hosts)
+            self._validate_https_host(
+                action.url, context.trust_domains, context.allowed_hosts
+            )
+        if isinstance(action, (ClickAction, CheckAction)):
+            self._validate_labels(action.labels)
         if isinstance(action, ClickAction):
-            self._validate_click_labels(action.labels)
+            self._validate_click(action, context)
+        if isinstance(action, CheckAction) and not context.terms_authorized:
+            raise RegistrationAutomationError(
+                "AI_ACTION_NOT_ALLOWED", "条款同意缺少显式授权"
+            )
         return action
 
-    def _validate_https_host(self, url, allowed_hosts):
+    def _validate_https_host(self, url, trust_domains, allowed_hosts):
         try:
             parsed = urlsplit(url)
             host = (parsed.hostname or "").lower().rstrip(".")
@@ -46,20 +92,45 @@ class RegistrationActionPolicy:
         normalized_allowed_hosts = {
             str(allowed_host).lower().rstrip(".") for allowed_host in allowed_hosts
         }
+        allowed = (
+            host_allowed(host, trust_domains)
+            if trust_domains
+            else host in normalized_allowed_hosts
+        )
         if (
             parsed.scheme.lower() != "https"
             or port not in {None, 443}
             or not host
             or has_credentials
-            or host not in normalized_allowed_hosts
+            or not allowed
         ):
             raise RegistrationAutomationError(
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单"
             )
 
-    def _validate_click_labels(self, labels):
-        allowed_labels = self.navigation_labels | self.registration_labels
+    def _validate_labels(self, labels):
         for label in labels:
+            normalized_label = " ".join(label.split()).casefold()
+            if any(
+                token in normalized_label for token in self.dangerous_label_tokens
+            ):
+                raise RegistrationAutomationError(
+                    "AI_ACTION_NOT_ALLOWED", "AI 不能执行付款、删除、投稿或改密动作"
+                )
+
+    def _validate_click(self, action, context):
+        if action.intent is not None:
+            if action.intent not in self.allowed_intents:
+                raise RegistrationAutomationError(
+                    "AI_ACTION_NOT_ALLOWED", "AI 动作不在允许范围"
+                )
+            if action.intent == "accept_terms" and not context.terms_authorized:
+                raise RegistrationAutomationError(
+                    "AI_ACTION_NOT_ALLOWED", "条款同意缺少显式授权"
+                )
+            return
+        allowed_labels = self.navigation_labels | self.registration_labels
+        for label in action.labels:
             normalized_label = " ".join(label.split()).casefold()
             if normalized_label not in allowed_labels:
                 raise RegistrationAutomationError(

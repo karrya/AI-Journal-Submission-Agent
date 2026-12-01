@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.automation.registration_actions import (
+    CheckAction,
     ClickAction,
     FillAction,
     FinishAction,
@@ -295,6 +296,78 @@ def test_policy_allows_step_before_limit_and_non_repeating_actions():
         )
         is action
     )
+
+
+def test_policy_allows_subdomain_of_generic_trust_domain():
+    action = OpenAction(kind="open", url="https://auth.example.com/register")
+    context = ActionContext(
+        allowed_hosts=("register.example.com",),
+        filled_keys=frozenset(),
+        trust_domains=("example.com",),
+    )
+    assert RegistrationActionPolicy().validate(action, context) is action
+
+
+def test_policy_rejects_cross_registrable_domain_even_with_intent():
+    action = ClickAction(kind="click", intent="register", labels=("Register",))
+    context = ActionContext(
+        allowed_hosts=("register.example.com",),
+        filled_keys=frozenset(),
+        trust_domains=("example.com",),
+    )
+    assert RegistrationActionPolicy().validate(action, context) is action
+
+    evil = OpenAction(kind="open", url="https://evil.example.net/register")
+    with pytest.raises(RegistrationAutomationError) as caught:
+        RegistrationActionPolicy().validate(evil, context)
+    assert caught.value.code == "PLATFORM_DOMAIN_NOT_ALLOWED"
+
+
+def test_policy_rejects_dangerous_label_even_with_safe_intent():
+    action = ClickAction(
+        kind="click", intent="continue", labels=("Delete draft and continue",)
+    )
+    with pytest.raises(RegistrationAutomationError) as caught:
+        RegistrationActionPolicy().validate(action, action_context())
+    assert caught.value.code == "AI_ACTION_NOT_ALLOWED"
+
+
+def test_policy_requires_terms_authorization_for_terms_checkbox():
+    check = CheckAction(
+        kind="check", intent="accept_terms", labels=("I agree to the terms",)
+    )
+    with pytest.raises(RegistrationAutomationError) as caught:
+        RegistrationActionPolicy().validate(check, action_context())
+    assert caught.value.code == "AI_ACTION_NOT_ALLOWED"
+
+    assert (
+        RegistrationActionPolicy().validate(
+            check, action_context(terms_authorized=True)
+        )
+        is check
+    )
+
+
+def test_policy_requires_terms_authorization_for_terms_click():
+    action = ClickAction(
+        kind="click", intent="accept_terms", labels=("Accept and continue",)
+    )
+    with pytest.raises(RegistrationAutomationError):
+        RegistrationActionPolicy().validate(action, action_context())
+    assert (
+        RegistrationActionPolicy().validate(
+            action, action_context(terms_authorized=True)
+        )
+        is action
+    )
+
+
+def test_policy_accepts_explicit_verify_and_resend_intents():
+    for intent, label in (("verify", "Verify email"), ("resend", "Resend email")):
+        action = ClickAction(kind="click", intent=intent, labels=(label,))
+        assert (
+            RegistrationActionPolicy().validate(action, action_context()) is action
+        )
 
 
 @pytest.mark.parametrize(

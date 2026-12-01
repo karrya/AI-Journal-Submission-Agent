@@ -103,7 +103,11 @@ class RegistrationPreflight:
             raise RegistrationAutomationError(
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标入口 URL 或端口不受信任"
             ) from None
-        trust_domains = tuple(getattr(portal, "trust_domain_set", None) or ())
+        trust_domains = (
+            tuple(getattr(portal, "trust_domain_set", None) or ())
+            if getattr(portal, "automation_mode", None) == "GENERIC_AI"
+            else ()
+        )
         allowed_hosts = {
             str(domain).lower().rstrip(".")
             for domain in (portal.adapter_allowed_domains or [])

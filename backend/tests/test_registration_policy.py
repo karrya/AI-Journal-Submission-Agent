@@ -133,6 +133,18 @@ def test_fill_action_accepts_generic_field_keys():
         assert action.field_key == field_key
 
 
+def test_fill_action_accepts_optional_frame_path():
+    action = RegistrationAction.validate_python(
+        {
+            "kind": "fill",
+            "field_key": "given_name",
+            "labels": ["Given name"],
+            "frame_path": "main-frame",
+        }
+    )
+    assert action.frame_path == "main-frame"
+
+
 def test_select_action_requires_an_option():
     action = RegistrationAction.validate_python(
         {
@@ -345,6 +357,21 @@ def test_policy_requires_terms_authorization_for_terms_checkbox():
             check, action_context(terms_authorized=True)
         )
         is check
+    )
+
+
+def test_policy_rejects_consent_label_with_non_terms_intent():
+    action = ClickAction(
+        kind="click", intent="continue", labels=("I agree and continue",)
+    )
+    with pytest.raises(RegistrationAutomationError) as caught:
+        RegistrationActionPolicy().validate(action, action_context())
+    assert caught.value.code == "AI_ACTION_NOT_ALLOWED"
+    assert (
+        RegistrationActionPolicy().validate(
+            action, action_context(terms_authorized=True)
+        )
+        is action
     )
 
 

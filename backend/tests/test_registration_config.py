@@ -1,4 +1,8 @@
+import pytest
+from types import SimpleNamespace
+
 from app.core.config import Settings
+from app.workers.run_registration_worker import ensure_registration_policy
 
 
 def test_generic_registration_flags_default_safe(monkeypatch):
@@ -18,3 +22,10 @@ def test_generic_registration_flags_default_safe(monkeypatch):
     assert settings.registration_browser_locale == "en-US"
     assert settings.registration_browser_timezone is None
     assert settings.registration_proxy_url is None
+
+
+def test_worker_rejects_disabled_robots_policy():
+    with pytest.raises(RuntimeError):
+        ensure_registration_policy(
+            SimpleNamespace(registration_respect_robots=False)
+        )

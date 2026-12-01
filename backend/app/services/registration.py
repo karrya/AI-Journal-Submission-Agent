@@ -10,7 +10,8 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.automation.trust_domains import derive_trust_domains
+from app.automation.trust_domains import derive_trust_domains, registrable_domain
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models import (
     Author,
@@ -57,10 +58,22 @@ _AUDIT_FIELDS = frozenset(
 
 
 class RegistrationService:
-    def __init__(self, db: Session, user: User, request_id: str | None = None):
+    def __init__(
+        self,
+        db: Session,
+        user: User,
+        request_id: str | None = None,
+        *,
+        generic_ai_enabled: bool | None = None,
+    ):
         self.db = db
         self.user = user
         self.request_id = request_id or str(uuid4())
+        self.generic_ai_enabled = (
+            get_settings().registration_generic_ai_enabled
+            if generic_ai_enabled is None
+            else generic_ai_enabled
+        )
         self.repository = RegistrationRepository(db)
         self.workflow = RegistrationWorkflowService()
         self.audit = AuditService(db)
@@ -167,6 +180,8 @@ class RegistrationService:
             )
             return task
         if portal is not None and portal.automation_mode == "GENERIC_AI":
+            if not self.generic_ai_enabled:
+                raise AppError(409, "GENERIC_AI_DISABLED", "通用 AI 注册未启用")
             require_generic_registration_target(
                 self.db, task.publisher_id, journal_id, portal_id
             )
@@ -223,6 +238,8 @@ class RegistrationService:
             portal = self.db.get(JournalSubmissionPortal, portal_id)
             if portal is None or portal.automation_mode != "GENERIC_AI":
                 continue
+            if not self.generic_ai_enabled:
+                raise AppError(409, "GENERIC_AI_DISABLED", "通用 AI 注册未启用")
             try:
                 return require_generic_registration_target(
                     self.db,
@@ -242,6 +259,8 @@ class RegistrationService:
     def _user_provided_target(
         self, payload: RegistrationTaskCreate
     ) -> AdmissionResult:
+        if not self.generic_ai_enabled:
+            raise AppError(409, "GENERIC_AI_DISABLED", "通用 AI 注册未启用")
         journal = self.db.get(Journal, str(payload.journal_id))
         if journal is None or journal.deleted_at is not None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
@@ -258,6 +277,8 @@ class RegistrationService:
             or port not in {None, 443}
             or parsed.username is not None
             or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
         ):
             raise AppError(422, "VALIDATION_ERROR", "注册入口 URL 无效")
         portal = self.db.scalar(
@@ -377,20 +398,37 @@ class RegistrationService:
         )
 
     def _reject_conflicting_task(self, payload: RegistrationTaskCreate, portal_id: str) -> None:
-        conflict = self.db.scalar(
-            select(RegistrationTask.id).where(
+        portal = self.db.get(JournalSubmissionPortal, portal_id)
+        current_domain = (
+            registrable_domain(portal.normalized_host or "") if portal else ""
+        )
+        rows = self.db.execute(
+            select(
+                RegistrationTask.portal_id,
+                JournalSubmissionPortal.normalized_host,
+            )
+            .join(
+                JournalSubmissionPortal,
+                JournalSubmissionPortal.id == RegistrationTask.portal_id,
+            )
+            .where(
                 RegistrationTask.author_id == str(payload.author_id),
-                RegistrationTask.portal_id == portal_id,
                 RegistrationTask.blocking_scope == "BLOCKED",
             )
-        )
-        if conflict is not None:
-            raise AppError(
-                409,
-                "REGISTRATION_TASK_CONFLICT",
-                "同一作者和投稿入口已有进行中、待核查或已完成的注册任务；"
-                "请先处理或删除已有任务",
+        ).all()
+        for conflict_portal_id, host in rows:
+            same_portal = conflict_portal_id == portal_id
+            same_domain = bool(
+                current_domain
+                and registrable_domain(host or "") == current_domain
             )
+            if same_portal or same_domain:
+                raise AppError(
+                    409,
+                    "REGISTRATION_TASK_CONFLICT",
+                    "同一作者和投稿入口或同一可注册域已有进行中、待核查或已完成的注册任务；"
+                    "请先处理或删除已有任务",
+                )
 
     def _reject_replacement_task(self, task: RegistrationTask) -> None:
         self.db.scalar(

@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.models import (
@@ -112,7 +113,12 @@ class RegistrationPortalUpdate(InputModel):
 def registration_service(
     db: Session, principal: Principal, request: Request
 ) -> RegistrationService:
-    return RegistrationService(db, principal.user, request.state.request_id)
+    return RegistrationService(
+        db,
+        principal.user,
+        request.state.request_id,
+        generic_ai_enabled=get_settings().registration_generic_ai_enabled,
+    )
 
 
 def _config_audit(

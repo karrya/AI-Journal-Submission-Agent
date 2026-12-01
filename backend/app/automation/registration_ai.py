@@ -175,17 +175,19 @@ class AIRegistrationAdapter:
                             "HANDOFF_DATA_INCOMPLETE", data.portal_url
                         )
                     continue
-                browser.fill(action.labels, value)
+                self._fill(browser, action.labels, value, action.frame_path)
                 filled.add(action.field_key)
             elif isinstance(action, SelectAction):
                 if not values.get(action.field_key, ""):
                     return registration_handoff(
                         "HANDOFF_DATA_INCOMPLETE", data.portal_url
                     )
-                browser.select(action.labels, action.option)
+                self._select(
+                    browser, action.labels, action.option, action.frame_path
+                )
                 filled.add(action.field_key)
             elif isinstance(action, CheckAction):
-                browser.check(action.labels)
+                self._check(browser, action.labels, action.frame_path)
             elif isinstance(action, WaitAction):
                 browser.wait(action.max_seconds)
             elif isinstance(action, ClickAction):
@@ -200,11 +202,11 @@ class AIRegistrationAdapter:
                         }
                     )
                     browser.stage = "SUBMITTING_REGISTRATION"
-                    browser.click(action.labels)
+                    self._click(browser, action.labels, action.frame_path)
                     browser.stage = "SUBMITTED_PENDING_RESULT"
                     submitted = True
                 else:
-                    browser.click(action.labels)
+                    self._click(browser, action.labels, action.frame_path)
 
     def _finish(self, data, browser, success_marker):
         account_id = browser.registration_account_id(success_marker)
@@ -246,6 +248,34 @@ class AIRegistrationAdapter:
             "NEEDS_MANUAL_REVIEW",
             browser.intervene(kind, checkpoint),
         )
+
+    @staticmethod
+    def _fill(browser, labels, value, frame_path):
+        if frame_path:
+            browser.fill(labels, value, frame_path=frame_path)
+        else:
+            browser.fill(labels, value)
+
+    @staticmethod
+    def _select(browser, labels, option, frame_path):
+        if frame_path:
+            browser.select(labels, option, frame_path=frame_path)
+        else:
+            browser.select(labels, option)
+
+    @staticmethod
+    def _check(browser, labels, frame_path):
+        if frame_path:
+            browser.check(labels, frame_path=frame_path)
+        else:
+            browser.check(labels)
+
+    @staticmethod
+    def _click(browser, labels, frame_path):
+        if frame_path:
+            browser.click(labels, frame_path=frame_path)
+        else:
+            browser.click(labels)
 
     def _is_registration_click(self, labels, intent=None):
         if intent in {"register", "create_account", "sign_up"}:

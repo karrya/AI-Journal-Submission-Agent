@@ -9,6 +9,32 @@ from app.automation.registration_actions import (
 from app.automation.registration_contracts import RegistrationAutomationError
 from app.automation.trust_domains import host_allowed
 
+_DANGEROUS_LABEL_TOKENS = frozenset(
+    {
+        "pay",
+        "purchase",
+        "subscribe",
+        "delete",
+        "remove account",
+        "cancel account",
+        "submit manuscript",
+        "change password",
+        "authorize third party",
+    }
+)
+_CONSENT_LABEL_TOKENS = (
+    "i agree",
+    "accept and",
+    "terms and conditions",
+    "privacy policy",
+    "agree to the terms",
+)
+
+
+def is_dangerous_label(label: str) -> bool:
+    normalized = " ".join(str(label).split()).casefold()
+    return any(token in normalized for token in _DANGEROUS_LABEL_TOKENS)
+
 
 @dataclass(frozen=True)
 class ActionContext:
@@ -41,19 +67,7 @@ class RegistrationActionPolicy:
             "finish",
         }
     )
-    dangerous_label_tokens = frozenset(
-        {
-            "pay",
-            "purchase",
-            "subscribe",
-            "delete",
-            "remove account",
-            "cancel account",
-            "submit manuscript",
-            "change password",
-            "authorize third party",
-        }
-    )
+    dangerous_label_tokens = _DANGEROUS_LABEL_TOKENS
 
     def __init__(self, *, max_steps: int = 12):
         self.max_steps = max_steps
@@ -70,7 +84,7 @@ class RegistrationActionPolicy:
                 action.url, context.trust_domains, context.allowed_hosts
             )
         if isinstance(action, (ClickAction, CheckAction)):
-            self._validate_labels(action.labels)
+            self._validate_labels(action.labels, context)
         if isinstance(action, ClickAction):
             self._validate_click(action, context)
         if isinstance(action, CheckAction) and not context.terms_authorized:
@@ -108,14 +122,18 @@ class RegistrationActionPolicy:
                 "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单"
             )
 
-    def _validate_labels(self, labels):
+    def _validate_labels(self, labels, context):
         for label in labels:
-            normalized_label = " ".join(label.split()).casefold()
-            if any(
-                token in normalized_label for token in self.dangerous_label_tokens
-            ):
+            if is_dangerous_label(label):
                 raise RegistrationAutomationError(
                     "AI_ACTION_NOT_ALLOWED", "AI 不能执行付款、删除、投稿或改密动作"
+                )
+            normalized = " ".join(str(label).split()).casefold()
+            if not context.terms_authorized and any(
+                token in normalized for token in _CONSENT_LABEL_TOKENS
+            ):
+                raise RegistrationAutomationError(
+                    "AI_ACTION_NOT_ALLOWED", "条款同意缺少显式授权"
                 )
 
     def _validate_click(self, action, context):

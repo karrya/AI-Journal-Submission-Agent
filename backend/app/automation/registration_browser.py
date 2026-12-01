@@ -15,6 +15,7 @@ from app.automation.registration_observation import (
     detect_signals,
     sanitize_url,
 )
+from app.automation.registration_policy import is_dangerous_label
 from app.automation.trust_domains import host_allowed
 
 _OBSERVE_SCRIPT = """() => {
@@ -66,6 +67,7 @@ class VisibleRegistrationBrowser:
         url_checker=None,
         locale="en-US",
         timezone_id=None,
+        proxy_url=None,
         min_action_delay=0.4,
         max_action_delay=1.2,
     ):
@@ -77,6 +79,7 @@ class VisibleRegistrationBrowser:
         self.url_checker = url_checker
         self.locale = locale
         self.timezone_id = timezone_id
+        self.proxy_url = proxy_url
         self.min_action_delay = max(0.0, float(min_action_delay))
         self.max_action_delay = max(
             self.min_action_delay, float(max_action_delay)
@@ -87,6 +90,7 @@ class VisibleRegistrationBrowser:
         self._context = None
         self._page = None
         self._pre_click_text = ""
+        self.trust_expansion_required_host = None
 
     def _start(self):
         if self._page is not None:
@@ -101,6 +105,8 @@ class VisibleRegistrationBrowser:
             "--disable-backgrounding-occluded-windows",
         ]
         launch_kwargs = {"headless": self.headless, "args": args}
+        if self.proxy_url:
+            launch_kwargs["proxy"] = {"server": self.proxy_url}
         channel = os.environ.get("PLAYWRIGHT_CHROMIUM_CHANNEL", "chrome")
         try:
             self._browser = self._playwright.chromium.launch(
@@ -146,14 +152,40 @@ class VisibleRegistrationBrowser:
         try:
             self._assert_allowed(route.request.url)
         except RegistrationAutomationError:
+            request = route.request
+            if (
+                getattr(request, "resource_type", None) == "document"
+                and self._page is not None
+                and getattr(request, "frame", None) == self._page.main_frame
+            ):
+                parsed = urlsplit(request.url)
+                self.trust_expansion_required_host = (
+                    parsed.hostname or ""
+                ).lower().rstrip(".")
             route.abort()
             return
         route.continue_()
 
     def open(self, url):
+        self.trust_expansion_required_host = None
         self._assert_allowed(url)
+        if self.url_checker is not None:
+            self.url_checker.assert_allowed(url)
         self._start()
-        self._page.goto(url, wait_until="domcontentloaded")
+        try:
+            self._page.goto(url, wait_until="domcontentloaded")
+        except Exception:
+            if self.trust_expansion_required_host:
+                raise RegistrationAutomationError(
+                    "TRUST_EXPANSION_REQUIRED",
+                    f"https://{self.trust_expansion_required_host}/",
+                ) from None
+            raise
+        if self.trust_expansion_required_host:
+            raise RegistrationAutomationError(
+                "TRUST_EXPANSION_REQUIRED",
+                f"https://{self.trust_expansion_required_host}/",
+            )
         self._assert_allowed(self._page.url)
         if self.url_checker is not None:
             self.url_checker.assert_allowed(self._page.url)
@@ -163,31 +195,42 @@ class VisibleRegistrationBrowser:
             return
         time.sleep(random.uniform(self.min_action_delay, self.max_action_delay))
 
-    def fill(self, labels, value):
+    def _frame(self, frame_path):
+        if not frame_path:
+            return self._page
+        for frame in self._page.frames:
+            if frame_path in {frame.name, frame.url}:
+                return frame
+        raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", frame_path)
+
+    def fill(self, labels, value, frame_path=""):
         self._pause()
         self._assert_allowed(self._page.url)
+        target = self._frame(frame_path)
         for label in labels:
-            field = self._page.get_by_label(label, exact=False)
+            field = target.get_by_label(label, exact=False)
             if field.count():
                 field.first.fill(value)
                 return
         raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
 
-    def select(self, labels, option):
+    def select(self, labels, option, frame_path=""):
         self._pause()
         self._assert_allowed(self._page.url)
+        target = self._frame(frame_path)
         for label in labels:
-            field = self._page.get_by_label(label, exact=False)
+            field = target.get_by_label(label, exact=False)
             if field.count():
                 field.first.select_option(label=option)
                 return
         raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
 
-    def check(self, labels):
+    def check(self, labels, frame_path=""):
         self._pause()
         self._assert_allowed(self._page.url)
+        target = self._frame(frame_path)
         for label in labels:
-            field = self._page.get_by_label(label, exact=False)
+            field = target.get_by_label(label, exact=False)
             if field.count():
                 field.first.check()
                 return
@@ -197,11 +240,24 @@ class VisibleRegistrationBrowser:
         self._assert_allowed(self._page.url)
         self._page.wait_for_timeout(min(int(max_seconds), 30) * 1000)
 
-    def click(self, labels):
+    def click(self, labels, frame_path=""):
         self._pause()
+        target = self._frame(frame_path)
         for label in labels:
-            button = self._page.get_by_role("button", name=label, exact=False)
+            button = target.get_by_role("button", name=label, exact=False)
             if button.count():
+                read_text = getattr(button.first, "inner_text", None)
+                if callable(read_text):
+                    try:
+                        resolved_text = read_text()
+                    except Exception:
+                        raise RegistrationAutomationError(
+                            "AI_ACTION_NOT_ALLOWED", "无法确认按钮文本"
+                        ) from None
+                    if is_dangerous_label(resolved_text):
+                        raise RegistrationAutomationError(
+                            "AI_ACTION_NOT_ALLOWED", "AI 不能点击危险按钮"
+                        )
                 action = button.first.evaluate(
                     """button => button.getAttribute('formaction')
                         || button.form?.getAttribute('action')
@@ -224,8 +280,12 @@ class VisibleRegistrationBrowser:
         errors = []
         headings = []
         for frame in self._page.frames:
-            frame_path = "" if frame == self._page.main_frame else (
-                frame.name or frame.url
+            frame_path = "" if frame == self._page.main_frame else _redact(
+                frame.name
+                or sanitize_url(
+                    frame.url, sensitive_values=sensitive_values
+                ),
+                sensitive_values,
             )
             try:
                 raw = frame.evaluate(_OBSERVE_SCRIPT)
@@ -261,7 +321,9 @@ class VisibleRegistrationBrowser:
             )
         heading = " ".join(item for item in headings if item)
         return RegistrationObservation(
-            url=sanitize_url(self._page.url),
+            url=sanitize_url(
+                self._page.url, sensitive_values=sensitive_values
+            ),
             title=_redact(self._page.title(), sensitive_values)[:300],
             heading=_redact(heading, sensitive_values)[:500],
             controls=tuple(controls),
@@ -277,11 +339,17 @@ class VisibleRegistrationBrowser:
         return {
             "url": observation.url,
             "controls": [
-                {"label": item.label, "required": item.required}
+                {
+                    "label": item.label,
+                    "required": item.required,
+                    "options": list(item.options),
+                    "frame_path": item.frame_path,
+                }
                 for item in observation.controls[:50]
             ],
             "buttons": [item.label for item in observation.buttons[:50]],
             "errors": list(observation.errors[:20]),
+            "signals": observation.signals.model_dump(),
         }
 
     @property

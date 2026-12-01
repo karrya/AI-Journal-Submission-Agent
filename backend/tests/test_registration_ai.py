@@ -302,6 +302,116 @@ class FormChangedAdapter:
             },
         )
 
+
+class TrustExpansionAdapter:
+    def execute(self, data, browser, checkpoint):
+        raise RegistrationAutomationError(
+            "TRUST_EXPANSION_REQUIRED", "https://evil.example.net/start"
+        )
+
+    def resume(self, data, browser, checkpoint):
+        raise RegistrationAutomationError(
+            "TRUST_EXPANSION_REQUIRED", "https://evil.example.net/start"
+        )
+
+
+def test_executor_maps_trust_expansion_error_to_handoff():
+    executor, task, session = _executor(
+        SafetyBrowser(), TrustExpansionAdapter(), RecordingModel([])
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_TRUST_EXPANSION_REQUIRED"
+
+
+class StaticAIAdapter:
+    def __init__(self, receipt):
+        self.receipt = receipt
+        self.resumed = False
+
+    def execute(self, data, browser, checkpoint):
+        return self.receipt
+
+    def resume(self, data, browser, checkpoint):
+        self.resumed = True
+        raise AssertionError("generic AI handoff must not auto-resume")
+
+
+def test_executor_passes_browser_settings_to_factory():
+    captured = {}
+
+    def factory(**kwargs):
+        captured.update(kwargs)
+        return SafetyBrowser()
+
+    adapter = StaticAIAdapter(
+        RegistrationReceipt(
+            "NEEDS_MANUAL_REVIEW",
+            {"current_step": "HANDOFF_FORM_CHANGED"},
+        )
+    )
+    executor = RegistrationAutomationExecutor(
+        preflight=SimpleNamespace(evaluate=lambda portal: adapter),
+        provider=SimpleNamespace(load=lambda task, session: registration_data()),
+        adapters=SimpleNamespace(),
+        browser_factory=factory,
+        browser_locale="en-GB",
+        browser_timezone="Europe/London",
+        proxy_url="http://127.0.0.1:7890",
+    )
+    task = SimpleNamespace(
+        id="task-browser-settings",
+        portal_id="portal-1",
+        current_step=None,
+        browser_handoff_id=None,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: SimpleNamespace(
+            final_url="https://register.example/start"
+        )
+    )
+
+    executor.execute(task, session, lambda value: None)
+
+    assert captured["locale"] == "en-GB"
+    assert captured["timezone_id"] == "Europe/London"
+    assert captured["proxy_url"] == "http://127.0.0.1:7890"
+
+
+def test_executor_does_not_auto_resume_generic_ai_handoff():
+    adapter = StaticAIAdapter(
+        RegistrationReceipt(
+            "NEEDS_MANUAL_REVIEW",
+            {
+                "current_step": "HANDOFF_FORM_CHANGED",
+                "browser_handoff_id": "handoff-generic-ai",
+            },
+        )
+    )
+    provider = SimpleNamespace(load=lambda task, session: registration_data())
+    executor = RegistrationAutomationExecutor(
+        preflight=SimpleNamespace(evaluate=lambda portal: adapter),
+        provider=provider,
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: SafetyBrowser(),
+        ai_adapter=adapter,
+    )
+    task = SimpleNamespace(
+        id="task-generic-ai",
+        portal_id="portal-1",
+        current_step=None,
+        browser_handoff_id=None,
+    )
+    portal = SimpleNamespace(final_url="https://register.example/start")
+    session = SimpleNamespace(get=lambda model, key: portal)
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert adapter.resumed is False
+    assert result.checkpoint["current_step"] == "HANDOFF_FORM_CHANGED"
+
     def resume(self, data, browser, checkpoint):
         return self.execute(data, browser, checkpoint)
 
@@ -627,6 +737,27 @@ def test_ai_executes_select_and_wait():
     assert "select:Country" in browser.events
     assert "wait" in browser.events
     assert result.status == "NEEDS_MANUAL_REVIEW"
+
+
+def test_ai_passes_frame_path_to_browser():
+    model = RecordingModel(
+        actions=[
+            {
+                "kind": "fill",
+                "field_key": "given_name",
+                "labels": ["Given name"],
+                "frame_path": "main-frame",
+            },
+            {"kind": "handoff", "reason": "FORM_CHANGED"},
+        ]
+    )
+    browser = SafetyBrowser()
+
+    AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert browser.frame_paths == ["main-frame"]
 
 
 def test_ai_hands_off_when_local_field_value_is_missing():

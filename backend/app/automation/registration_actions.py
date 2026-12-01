@@ -50,6 +50,7 @@ class FillAction(InputModel):
     kind: Literal["fill"]
     field_key: FieldKey
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+    frame_path: str = Field(default="", max_length=500)
 
 
 class SelectAction(InputModel):
@@ -57,18 +58,21 @@ class SelectAction(InputModel):
     field_key: FieldKey
     option: str = Field(min_length=1, max_length=200)
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+    frame_path: str = Field(default="", max_length=500)
 
 
 class CheckAction(InputModel):
     kind: Literal["check"]
     intent: Literal["accept_terms"]
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+    frame_path: str = Field(default="", max_length=500)
 
 
 class ClickAction(InputModel):
     kind: Literal["click"]
     intent: ClickIntent | None = None
     labels: tuple[str, ...] = Field(min_length=1, max_length=8)
+    frame_path: str = Field(default="", max_length=500)
 
 
 class WaitAction(InputModel):

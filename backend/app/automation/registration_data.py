@@ -149,7 +149,11 @@ class RegistrationDataProvider:
             },
             portal_url=portal.final_url,
             allowed_hosts=tuple(portal.adapter_allowed_domains or []),
-            trust_domains=tuple(portal.trust_domain_set or []),
+            trust_domains=(
+                tuple(portal.trust_domain_set or [])
+                if portal.automation_mode == "GENERIC_AI"
+                else ()
+            ),
             adapter_code=portal.adapter_code or "",
             adapter_version=portal.adapter_version or "",
             publisher_code=(publisher.registration_code or "") if publisher else "",

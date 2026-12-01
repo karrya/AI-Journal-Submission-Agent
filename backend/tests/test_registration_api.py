@@ -655,8 +655,12 @@ def test_manual_portal_rejects_query_secrets(client, admin_context, registration
 
 
 def test_create_task_with_user_provided_entry_url(
-    client, operator_context, registration_records
+    client, operator_context, registration_records, monkeypatch
 ):
+    monkeypatch.setattr(
+        "app.api.v1.registration.get_settings",
+        lambda: SimpleNamespace(registration_generic_ai_enabled=True),
+    )
     response = client.post(
         "/api/v1/registration/tasks",
         json={
@@ -677,3 +681,28 @@ def test_create_task_with_user_provided_entry_url(
     assert body["entry_source"] == "USER_PROVIDED"
     assert body["channel_mode"] == "GENERIC_AI"
     assert "outside.example.net" in body["trust_domain_set"]
+
+
+def test_create_generic_task_rejected_when_flag_disabled(
+    client, operator_context, registration_records, monkeypatch
+):
+    monkeypatch.setattr(
+        "app.api.v1.registration.get_settings",
+        lambda: SimpleNamespace(registration_generic_ai_enabled=False),
+    )
+    response = client.post(
+        "/api/v1/registration/tasks",
+        json={
+            "author_id": registration_records.author.id,
+            "publisher_id": registration_records.publisher.id,
+            "journal_id": registration_records.journal.id,
+            "authorization_id": registration_records.grant.id,
+            "registration_email_id": registration_records.registration_email.id,
+            "confirm_registration_email": True,
+            "entry_url": "https://outside.example.net/register",
+            "entry_source": "USER_PROVIDED",
+            "idempotency_key": "idem-api-user-provided-disabled-123",
+        },
+    )
+
+    assert_error(response, 409, "GENERIC_AI_DISABLED")

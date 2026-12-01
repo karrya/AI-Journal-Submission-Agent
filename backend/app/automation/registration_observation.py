@@ -73,9 +73,23 @@ _CONSENT_MARKERS = (
 )
 
 
-def sanitize_url(url: str) -> str:
+_UUID_PATTERN = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+_LONG_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{24,}")
+
+
+def sanitize_url(url: str, *, sensitive_values=()) -> str:
     parsed = urlsplit(url)
-    path = re.sub(r"[0-9a-fA-F]{16,}", "[REDACTED]", parsed.path or "/")
+    path = parsed.path or "/"
+    for value in sorted(
+        (item for item in sensitive_values if item), key=len, reverse=True
+    ):
+        path = path.replace(value, "[REDACTED]")
+    path = _UUID_PATTERN.sub("[REDACTED]", path)
+    path = _LONG_TOKEN_PATTERN.sub("[REDACTED]", path)
+    path = re.sub(r"[0-9a-fA-F]{16,}", "[REDACTED]", path)
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 

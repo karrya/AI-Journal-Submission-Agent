@@ -22,27 +22,36 @@ class SafetyBrowser:
         self.open_calls = 0
         self.submit_calls = 0
         self.filled = []
+        self.frame_paths = []
         self.closed = False
 
     def open(self, url):
         self.open_calls += 1
         self.events.append("open")
 
-    def fill(self, labels, value):
+    def fill(self, labels, value, frame_path=""):
+        if frame_path:
+            self.frame_paths.append(frame_path)
         self.filled.append((labels[0], value))
         self.events.append(f"fill:{labels[0]}")
 
-    def select(self, labels, option):
+    def select(self, labels, option, frame_path=""):
+        if frame_path:
+            self.frame_paths.append(frame_path)
         self.filled.append((labels[0], option))
         self.events.append(f"select:{labels[0]}")
 
-    def check(self, labels):
+    def check(self, labels, frame_path=""):
+        if frame_path:
+            self.frame_paths.append(frame_path)
         self.events.append(f"check:{labels[0]}")
 
     def wait(self, max_seconds):
         self.events.append("wait")
 
-    def click(self, labels):
+    def click(self, labels, frame_path=""):
+        if frame_path:
+            self.frame_paths.append(frame_path)
         self.submit_calls += 1
         self.events.append("click")
 

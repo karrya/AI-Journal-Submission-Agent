@@ -1,4 +1,9 @@
+from types import SimpleNamespace
+
+import pytest
+
 from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.crawlers.url_security import UrlSecurityError
 
 
 class FakePage:
@@ -86,3 +91,82 @@ def test_browser_allows_subdomain_of_generic_trust_domain():
         max_action_delay=0,
     )
     browser._assert_allowed("https://auth.example.com/register")
+
+
+def test_open_checks_url_policy_before_navigation():
+    class Checker:
+        def assert_allowed(self, url):
+            raise UrlSecurityError("blocked")
+
+    class Page:
+        def __init__(self):
+            self.goto_calls = 0
+
+        def goto(self, *args, **kwargs):
+            self.goto_calls += 1
+
+    page = Page()
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+        url_checker=Checker(),
+    )
+    browser._page = page
+
+    with pytest.raises(UrlSecurityError):
+        browser.open("https://register.example.com/start")
+
+    assert page.goto_calls == 0
+
+
+def test_browser_passes_configured_proxy(monkeypatch):
+    manager = FakeManager()
+    monkeypatch.setattr(
+        "app.automation.registration_browser.sync_playwright",
+        lambda: manager,
+    )
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+        proxy_url="http://127.0.0.1:7890",
+    )
+    browser._start()
+
+    assert manager.playwright.chromium.launches[0]["proxy"] == {
+        "server": "http://127.0.0.1:7890"
+    }
+
+
+def test_guard_records_main_frame_trust_expansion():
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+    main_frame = object()
+    browser._page = SimpleNamespace(
+        main_frame=main_frame, url="https://register.example.com/start"
+    )
+
+    class Request:
+        url = "https://evil.example.net/start"
+        resource_type = "document"
+        frame = main_frame
+
+    class Route:
+        request = Request()
+        aborted = False
+
+        def abort(self):
+            self.aborted = True
+
+        def continue_(self):
+            raise AssertionError("must not continue")
+
+    route = Route()
+    browser._guard_request(route)
+
+    assert route.aborted is True
+    assert browser.trust_expansion_required_host == "evil.example.net"

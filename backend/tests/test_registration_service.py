@@ -432,12 +432,42 @@ def test_generic_non_whitelist_portal_creates_task(
     db_session.commit()
 
     task = RegistrationService(
-        db_session, registration_records.user
+        db_session,
+        registration_records.user,
+        generic_ai_enabled=True,
     ).create_task(approved_input)
 
     assert task.entry_source == "USER_PROVIDED"
     assert task.channel_mode == "GENERIC_AI"
     assert task.trust_domain_set == ["example.com", "register.example"]
+
+
+def test_generic_task_creation_rejected_when_flag_disabled(
+    db_session, registration_records, approved_input
+):
+    publisher = registration_records.publisher
+    publisher.registration_code = None
+    publisher.registration_support_status = None
+    publisher.registration_support_level = None
+    portal = registration_records.portal
+    portal.verification_status = "UNVERIFIED"
+    portal.access_status = "USER_PROVIDED"
+    portal.adapter_code = None
+    portal.adapter_name = None
+    portal.adapter_version = None
+    portal.adapter_support_status = None
+    portal.support_status = "TESTING"
+    portal.entry_source = "USER_PROVIDED"
+    portal.automation_mode = "GENERIC_AI"
+    portal.trust_domain_set = ["example.com", "register.example"]
+    db_session.commit()
+
+    with pytest.raises(AppError) as caught:
+        RegistrationService(
+            db_session, registration_records.user, generic_ai_enabled=False
+        ).create_task(approved_input)
+
+    assert caught.value.code == "GENERIC_AI_DISABLED"
 
 
 def test_user_provided_entry_url_creates_generic_portal(
@@ -456,7 +486,9 @@ def test_user_provided_entry_url_creates_generic_portal(
     )
 
     task = RegistrationService(
-        db_session, registration_records.user
+        db_session,
+        registration_records.user,
+        generic_ai_enabled=True,
     ).create_task(payload)
 
     portal = db_session.get(JournalSubmissionPortal, task.portal_id)
@@ -464,6 +496,37 @@ def test_user_provided_entry_url_creates_generic_portal(
     assert portal.automation_mode == "GENERIC_AI"
     assert "outside.example.net" in portal.trust_domain_set
     assert task.channel_mode == "GENERIC_AI"
+
+
+def test_user_provided_urls_on_same_registrable_domain_conflict(
+    db_session, registration_records
+):
+    first = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        registration_email_id=registration_records.registration_email.id,
+        confirm_registration_email=True,
+        entry_url="https://register.example.com/one",
+        entry_source="USER_PROVIDED",
+        idempotency_key="idem-domain-conflict-1",
+    )
+    second = first.model_copy(
+        update={
+            "entry_url": "https://auth.example.com/two",
+            "idempotency_key": "idem-domain-conflict-2",
+        }
+    )
+    service = RegistrationService(
+        db_session, registration_records.user, generic_ai_enabled=True
+    )
+    service.create_task(first)
+
+    with pytest.raises(AppError) as caught:
+        service.create_task(second)
+
+    assert caught.value.code == "REGISTRATION_TASK_CONFLICT"
 
 
 def test_user_provided_entry_url_rejects_non_https(
@@ -482,5 +545,36 @@ def test_user_provided_entry_url_rejects_non_https(
     )
 
     with pytest.raises(AppError) as caught:
-        RegistrationService(db_session, registration_records.user).create_task(payload)
+        RegistrationService(
+            db_session, registration_records.user, generic_ai_enabled=True
+        ).create_task(payload)
+    assert caught.value.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "entry_url",
+    [
+        "https://outside.example.net/register?token=classified-link",
+        "https://outside.example.net/register#classified-link",
+    ],
+)
+def test_user_provided_entry_url_rejects_query_and_fragment(
+    db_session, registration_records, entry_url
+):
+    payload = RegistrationTaskCreate(
+        author_id=registration_records.author.id,
+        publisher_id=registration_records.publisher.id,
+        journal_id=registration_records.journal.id,
+        authorization_id=registration_records.grant.id,
+        registration_email_id=registration_records.registration_email.id,
+        confirm_registration_email=True,
+        entry_url=entry_url,
+        entry_source="USER_PROVIDED",
+        idempotency_key=f"idem-user-provided-{abs(hash(entry_url))}",
+    )
+
+    with pytest.raises(AppError) as caught:
+        RegistrationService(
+            db_session, registration_records.user, generic_ai_enabled=True
+        ).create_task(payload)
     assert caught.value.status_code == 422

@@ -23,6 +23,9 @@ class RegistrationAutomationExecutor:
         browser_factory=VisibleRegistrationBrowser,
         url_checker=None,
         ai_adapter=None,
+        browser_locale="en-US",
+        browser_timezone=None,
+        proxy_url=None,
     ):
         self.preflight = preflight
         self.provider = provider
@@ -30,6 +33,9 @@ class RegistrationAutomationExecutor:
         self.browser_factory = browser_factory
         self.url_checker = url_checker
         self.ai_adapter = ai_adapter
+        self.browser_locale = browser_locale
+        self.browser_timezone = browser_timezone
+        self.proxy_url = proxy_url
         self._handoffs = {}
 
     def execute(self, task, session, checkpoint_callback):
@@ -66,6 +72,9 @@ class RegistrationAutomationExecutor:
                     trust_domains=data.trust_domains,
                     headless=False,
                     url_checker=self.url_checker,
+                    locale=self.browser_locale,
+                    timezone_id=self.browser_timezone,
+                    proxy_url=self.proxy_url,
                 )
             if handoff_id in self._handoffs:
                 receipt = decision.resume(data, browser, checkpoint_callback)
@@ -77,6 +86,13 @@ class RegistrationAutomationExecutor:
             self._handoffs.pop(handoff_id, None)
             raise
         except RegistrationAutomationError as exc:
+            if exc.code == "TRUST_EXPANSION_REQUIRED":
+                if browser is not None:
+                    browser.close()
+                self._handoffs.pop(handoff_id, None)
+                return registration_handoff(
+                    "HANDOFF_TRUST_EXPANSION_REQUIRED", data.portal_url
+                )
             if exc.retryable:
                 if browser is not None:
                     browser.close()
@@ -101,6 +117,7 @@ class RegistrationAutomationExecutor:
 
         if (
             self.ai_adapter is not None
+            and decision is not self.ai_adapter
             and receipt.status == "NEEDS_MANUAL_REVIEW"
             and receipt.checkpoint.get("current_step") == "HANDOFF_FORM_CHANGED"
             and receipt.checkpoint.get("last_external_action")
@@ -113,6 +130,12 @@ class RegistrationAutomationExecutor:
                 self._handoffs.pop(handoff_id, None)
                 raise
             except RegistrationAutomationError as exc:
+                if exc.code == "TRUST_EXPANSION_REQUIRED":
+                    browser.close()
+                    self._handoffs.pop(handoff_id, None)
+                    return registration_handoff(
+                        "HANDOFF_TRUST_EXPANSION_REQUIRED", data.portal_url
+                    )
                 if exc.retryable:
                     browser.close()
                     self._handoffs.pop(handoff_id, None)

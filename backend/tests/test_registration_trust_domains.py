@@ -27,3 +27,10 @@ def test_derive_trust_domains_keeps_hosts_and_registrable_domains():
 def test_host_allowed_rejects_lookalike_suffix():
     assert host_allowed("auth.example.com", ("example.com",)) is True
     assert host_allowed("example.com.evil.net", ("example.com",)) is False
+
+
+def test_registrable_domain_fails_closed_for_unknown_tld():
+    assert registrable_domain("register.music") == "register.music"
+    domains = derive_trust_domains("https://register.music/start")
+    assert "music" not in domains
+    assert host_allowed("evil.music", domains) is False

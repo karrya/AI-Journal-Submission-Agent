@@ -99,6 +99,27 @@ def test_generic_portal_uses_ai_adapter_when_enabled():
     assert preflight.evaluate(portal) is ai
 
 
+def test_adapter_portal_does_not_use_generic_trust_domain():
+    portal = SimpleNamespace(
+        final_url="https://auth.example.com/start",
+        normalized_host="auth.example.com",
+        adapter_allowed_domains=["register.example.com"],
+        adapter_code="TEST_ADAPTER",
+        adapter_version="1.0.0",
+        adapter_support_status="SUPPORTED",
+        automation_mode="ADAPTER",
+        support_status="SUPPORTED",
+        trust_domain_set=["example.com"],
+    )
+    registry = RegistrationAdapterRegistry()
+    registry.register("TEST_ADAPTER", "1.0.0", object())
+    preflight = RegistrationPreflight(adapters=registry, url_checker=FakeChecker())
+
+    with pytest.raises(RegistrationAutomationError) as caught:
+        preflight.evaluate(portal)
+    assert caught.value.code == "PLATFORM_DOMAIN_NOT_ALLOWED"
+
+
 def test_generic_portal_is_rejected_when_generic_ai_disabled():
     portal = SimpleNamespace(
         final_url="https://register.example.com/start",

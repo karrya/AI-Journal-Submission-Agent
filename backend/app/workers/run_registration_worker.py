@@ -19,8 +19,14 @@ def default_worker_id() -> str:
     return f"{socket.gethostname()}:{os.getpid()}"
 
 
+def ensure_registration_policy(settings) -> None:
+    if not settings.registration_respect_robots:
+        raise RuntimeError("REGISTRATION_RESPECT_ROBOTS=false 不允许执行注册任务")
+
+
 def main() -> None:
     settings = get_settings()
+    ensure_registration_policy(settings)
     engine = create_mysql_engine(settings.database_url)
     stop = Event()
 
@@ -30,7 +36,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, request_stop)
     signal.signal(signal.SIGTERM, request_stop)
     registry = RegistrationAdapterRegistry()
-    url_checker = SafeHttpClient()
+    url_checker = SafeHttpClient(proxy_url=settings.registration_proxy_url)
     registry.register("LABEL_FORM", "1.0.0", LabelFormRegistrationAdapter())
     ai_adapter = None
     if (
@@ -56,6 +62,9 @@ def main() -> None:
         ai_adapter=(
             ai_adapter if settings.ai_registration_enabled else None
         ),
+        browser_locale=settings.registration_browser_locale,
+        browser_timezone=settings.registration_browser_timezone,
+        proxy_url=settings.registration_proxy_url,
     )
     worker = RegistrationWorker(
         engine,

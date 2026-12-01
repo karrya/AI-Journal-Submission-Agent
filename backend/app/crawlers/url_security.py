@@ -161,6 +161,7 @@ class SafeHttpClient:
         max_redirects: int = 5,
         min_interval_seconds: float = 0.2,
         respect_robots: bool = True,
+        proxy_url: str | None = None,
         session=None,
     ):
         self.policy = UrlSecurityPolicy(allow_local_http=allow_local_http)
@@ -170,7 +171,16 @@ class SafeHttpClient:
         self.max_redirects = max_redirects
         self.min_interval_seconds = min_interval_seconds
         self.respect_robots = respect_robots
-        self.session = session or Session(impersonate=CHROME_PROFILE, trust_env=False)
+        if session is not None:
+            self.session = session
+        elif proxy_url:
+            self.session = Session(
+                impersonate=CHROME_PROFILE,
+                trust_env=False,
+                proxies={"http": proxy_url, "https": proxy_url},
+            )
+        else:
+            self.session = Session(impersonate=CHROME_PROFILE, trust_env=False)
         self._session_lock = Lock()
         self._rate_lock = Lock()
         self._last_request: dict[str, float] = {}

@@ -1,6 +1,6 @@
 from urllib.parse import urlsplit
 
-from publicsuffix2 import get_sld  # type: ignore[import-untyped]
+from publicsuffix2 import get_sld, get_tld  # type: ignore[import-untyped]
 
 
 def normalize_host(host: str) -> str:
@@ -9,9 +9,15 @@ def normalize_host(host: str) -> str:
 
 def registrable_domain(host: str) -> str:
     normalized = normalize_host(host)
-    if not normalized:
-        return ""
-    return get_sld(normalized) or normalized
+    if not normalized or "." not in normalized:
+        return normalized
+    suffix = get_tld(normalized, strict=False)
+    if not suffix or normalized == suffix:
+        return normalized
+    registrable = get_sld(normalized)
+    if not registrable or "." not in registrable:
+        return normalized
+    return registrable
 
 
 def derive_trust_domains(*urls: str) -> tuple[str, ...]:

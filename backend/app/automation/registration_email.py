@@ -2,12 +2,17 @@ import email
 import hashlib
 import imaplib
 import re
+import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.header import decode_header
 from email.utils import getaddresses, parsedate_to_datetime
 from urllib.parse import urlsplit
 
+from app.automation.registration_contracts import (
+    RegistrationAutomationError,
+    RegistrationData,
+)
 from app.automation.trust_domains import host_allowed
 
 _VERIFICATION_KEYWORDS = (
@@ -210,3 +215,95 @@ class ImapMailboxClient:
             return messages
         finally:
             client.logout()
+
+
+class EmailVerificationService:
+    def __init__(
+        self,
+        *,
+        imap_client,
+        credential_store,
+        clock=time.monotonic,
+        sleeper=time.sleep,
+    ):
+        self.imap_client = imap_client
+        self.credential_store = credential_store
+        self.clock = clock
+        self.sleeper = sleeper
+
+    def verify(
+        self,
+        *,
+        data: RegistrationData,
+        browser,
+        checkpoint,
+        timeout_seconds: int = 180,
+        poll_seconds: float = 5.0,
+        lease_renew_seconds: float = 30.0,
+    ) -> str:
+        mailbox = data.mailbox
+        if mailbox is None or data.task_started_at is None:
+            return "EMAIL_NOT_AUTHORIZED"
+        password = self.credential_store.get(mailbox.credential_ref)
+        if password is None:
+            return "EMAIL_NOT_AUTHORIZED"
+        since = data.task_started_at - timedelta(minutes=5)
+        started = self.clock()
+        last_renew = started
+        while self.clock() - started < timeout_seconds:
+            if self.clock() - last_renew >= lease_renew_seconds:
+                checkpoint({"current_step": "VERIFYING_EMAIL"})
+                last_renew = self.clock()
+            messages = self.imap_client.fetch_messages(
+                mailbox, password, since=since
+            )
+            for message in messages:
+                if message.message_id_hash == data.email_message_hash:
+                    continue
+                if not match_message(
+                    message,
+                    login_name=data.login_name,
+                    sender_domains=tuple(data.trust_domains),
+                    since=since,
+                ):
+                    continue
+                artifact = extract_verification(
+                    message, trust_domains=tuple(data.trust_domains)
+                )
+                if artifact is None:
+                    return "EMAIL_AMBIGUOUS"
+                checkpoint(
+                    {
+                        "current_step": "VERIFYING_EMAIL",
+                        "email_message_hash": message.message_id_hash,
+                    }
+                )
+                if artifact.kind == "LINK":
+                    try:
+                        browser.open(artifact.value)
+                    except RegistrationAutomationError as exc:
+                        if exc.code == "TRUST_EXPANSION_REQUIRED":
+                            return "TRUST_EXPANSION_REQUIRED"
+                        return "EMAIL_AMBIGUOUS"
+                else:
+                    return self._fill_code(browser, artifact.value)
+                return "VERIFIED"
+            self.sleeper(poll_seconds)
+        return "EMAIL_TIMEOUT"
+
+    @staticmethod
+    def _fill_code(browser, code: str) -> str:
+        observation = browser.observe_structured()
+        candidates = [
+            control
+            for control in observation.controls
+            if any(
+                token in control.label.casefold()
+                for token in ("verification code", "code", "otp", "验证码")
+            )
+            and (control.input_type or "").lower() in {"", "text", "tel", "number"}
+        ]
+        if len(candidates) != 1:
+            return "EMAIL_AMBIGUOUS"
+        browser.fill([candidates[0].label], code)
+        return "VERIFIED"

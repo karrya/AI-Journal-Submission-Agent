@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any, Callable, Protocol
 from uuid import uuid4
 
@@ -34,6 +35,9 @@ class RegistrationData:
     checkpoint: dict[str, str] = field(default_factory=dict)
     publisher_code: str = ""
     trust_domains: tuple[str, ...] = ()
+    mailbox: Any = None
+    task_started_at: datetime | None = None
+    email_message_hash: str | None = None
 
 
 @dataclass(frozen=True)

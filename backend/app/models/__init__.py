@@ -17,7 +17,11 @@ from app.models.discovery import (
 from app.models.files import FileFamily, ManuscriptFile
 from app.models.journals import Journal, Publisher
 from app.models.manuscripts import Manuscript, ManuscriptAuthor, ManuscriptVersion
-from app.models.registration import RegistrationConfirmation, RegistrationTask
+from app.models.registration import (
+    RegistrationConfirmation,
+    RegistrationMailboxAuthorization,
+    RegistrationTask,
+)
 
 __all__ = [
     "Author",
@@ -40,6 +44,7 @@ __all__ = [
     "OperationLog",
     "Publisher",
     "RegistrationConfirmation",
+    "RegistrationMailboxAuthorization",
     "RegistrationTask",
     "Role",
     "User",

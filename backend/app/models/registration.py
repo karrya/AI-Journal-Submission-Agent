@@ -104,6 +104,16 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     trust_domain_set: Mapped[list | None] = mapped_column(JSON, nullable=True)
     channel_mode: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
     channel_plan: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    mailbox_authorization_id: Mapped[str | None] = mapped_column(
+        CHAR(36),
+        ForeignKey(
+            "registration_mailbox_authorizations.id", ondelete="RESTRICT"
+        ),
+        nullable=True,
+    )
+    email_message_hash: Mapped[str | None] = mapped_column(
+        CHAR(64), nullable=True
+    )
     browser_handoff_id: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     idempotency_key: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
     blocking_scope: Mapped[str | None] = mapped_column(
@@ -123,6 +133,10 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
         DATETIME(fsp=6), nullable=True
     )
     completed_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), nullable=True)
+
+    @property
+    def mailbox_authorized(self) -> bool:
+        return self.mailbox_authorization_id is not None
 
 
 class RegistrationConfirmation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
@@ -144,3 +158,40 @@ class RegistrationConfirmation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DATETIME(fsp=6), nullable=False)
     consumed_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), nullable=True)
+
+
+class RegistrationMailboxAuthorization(
+    UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base
+):
+    __tablename__ = "registration_mailbox_authorizations"
+    __table_args__ = (
+        UniqueConstraint(
+            "author_id",
+            "mailbox_email",
+            "provider",
+            name="uq_mailbox_authorization_scope",
+        ),
+        Index("idx_mailbox_authorization_author", "author_id", "status"),
+        MYSQL_TABLE_OPTIONS,
+    )
+
+    author_id: Mapped[str] = mapped_column(
+        CHAR(36), ForeignKey("authors.id", ondelete="RESTRICT"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(
+        VARCHAR(16), default="IMAP", nullable=False
+    )
+    mailbox_email: Mapped[str] = mapped_column(VARCHAR(254), nullable=False)
+    imap_host: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
+    imap_port: Mapped[int] = mapped_column(
+        INTEGER(unsigned=True), default=993, nullable=False
+    )
+    use_tls: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    username: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
+    credential_ref: Mapped[str] = mapped_column(VARCHAR(255), nullable=False)
+    status: Mapped[str] = mapped_column(
+        VARCHAR(16), default="ACTIVE", nullable=False
+    )
+    last_used_at: Mapped[datetime | None] = mapped_column(
+        DATETIME(fsp=6), nullable=True
+    )

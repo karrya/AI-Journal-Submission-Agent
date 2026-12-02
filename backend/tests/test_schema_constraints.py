@@ -41,6 +41,7 @@ EXPECTED_TABLES = {
     "discovery_tasks",
     "registration_tasks",
     "registration_confirmations",
+    "registration_mailbox_authorizations",
 }
 
 NEW_MODELS = {
@@ -58,6 +59,7 @@ NEW_MODELS = {
     "DiscoveryTask",
     "RegistrationTask",
     "RegistrationConfirmation",
+    "RegistrationMailboxAuthorization",
 }
 
 EXPECTED_NEW_COLUMNS = {
@@ -253,6 +255,7 @@ EXPECTED_NEW_COLUMNS = {
         "lease_expires_at", "available_at", "last_heartbeat_at", "retryable",
         "cancel_requested", "last_external_action", "external_evidence_ref",
         "entry_source", "trust_domain_set", "channel_mode", "channel_plan",
+        "mailbox_authorization_id", "email_message_hash",
         "browser_handoff_id", "idempotency_key", "error_code", "error_message",
         "blocking_scope", "started_at", "last_activity_at", "completed_at",
         "created_at", "updated_at",
@@ -261,6 +264,11 @@ EXPECTED_NEW_COLUMNS = {
     "registration_confirmations": {
         "id", "task_id", "action_type", "summary_hash", "token_hash", "requested_by",
         "expires_at", "consumed_at", "created_at",
+    },
+    "registration_mailbox_authorizations": {
+        "id", "author_id", "provider", "mailbox_email", "imap_host",
+        "imap_port", "use_tls", "username", "credential_ref", "status",
+        "created_by", "created_at", "updated_at", "last_used_at",
     },
     "operation_logs": {
         "id",
@@ -625,7 +633,7 @@ def test_mig_01_empty_upgrade_head_is_cleanly_repeatable(db_engine):
             name: inspect(db_engine).get_table_options(name) for name in EXPECTED_TABLES
         } == first_options
         with db_engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0014"
             assert connection.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
     finally:
         command.upgrade(config, "head")
@@ -739,7 +747,7 @@ def test_invalid_legacy_issn_aborts_before_any_ddl(db_engine, db_session):
     db_session.commit()
     command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0014"
     if previous_url is None:
         os.environ.pop("ALEMBIC_DATABASE_URL", None)
     else:

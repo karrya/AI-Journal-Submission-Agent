@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     registration_browser_locale: str = "en-US"
     registration_browser_timezone: str | None = None
     registration_proxy_url: str | None = None
+    registration_mailbox_enabled: bool = False
+    registration_email_poll_seconds: float = Field(default=5.0, gt=0, le=60)
+    registration_email_timeout_seconds: int = Field(default=180, ge=1, le=900)
+    registration_imap_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
 
 
 @lru_cache

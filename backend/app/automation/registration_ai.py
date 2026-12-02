@@ -41,11 +41,15 @@ class AIRegistrationAdapter:
         policy=None,
         max_steps: int = 12,
         timeout_seconds: int = 120,
+        email_verifier=None,
+        email_timeout_seconds: int = 180,
         clock=None,
     ):
         self.model = model
         self.policy = policy or RegistrationActionPolicy(max_steps=max_steps)
         self.timeout_seconds = timeout_seconds
+        self.email_verifier = email_verifier
+        self.email_timeout_seconds = email_timeout_seconds
         self.clock = clock or time.monotonic
 
     def execute(self, data, browser, checkpoint):
@@ -109,6 +113,7 @@ class AIRegistrationAdapter:
         recent = ()
         step_count = 0
         submitted = False
+        email_verified = False
         while True:
             if self.clock() - started >= self.timeout_seconds:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
@@ -119,6 +124,31 @@ class AIRegistrationAdapter:
                 )
             try:
                 observation = browser.observe(sensitive_values=sensitive_values)
+                if (
+                    submitted
+                    and not email_verified
+                    and observation.get("signals", {}).get("email_verification")
+                ):
+                    if self.email_verifier is None or data.mailbox is None:
+                        return registration_handoff(
+                            "HANDOFF_EMAIL_NOT_AUTHORIZED",
+                            data.portal_url,
+                            last_external_action="SUBMITTING",
+                        )
+                    outcome = self.email_verifier.verify(
+                        data=data,
+                        browser=browser,
+                        checkpoint=checkpoint,
+                        timeout_seconds=self.email_timeout_seconds,
+                    )
+                    if outcome == "VERIFIED":
+                        email_verified = True
+                        continue
+                    return registration_handoff(
+                        f"HANDOFF_{outcome}",
+                        data.portal_url,
+                        last_external_action="SUBMITTING",
+                    )
                 raw_action = self.model.propose(observation)
                 action = RegistrationAction.model_validate(raw_action)
                 self.policy.validate(
@@ -209,8 +239,12 @@ class AIRegistrationAdapter:
                     self._click(browser, action.labels, action.frame_path)
 
     def _finish(self, data, browser, success_marker):
-        account_id = browser.registration_account_id(success_marker)
-        if not account_id:
+        evidence = (
+            browser.registration_evidence(success_marker)
+            if hasattr(browser, "registration_evidence")
+            else browser.registration_account_id(success_marker)
+        )
+        if not evidence:
             return registration_handoff(
                 "HANDOFF_SUBMISSION_UNKNOWN",
                 data.portal_url,
@@ -220,7 +254,7 @@ class AIRegistrationAdapter:
             "REGISTERED",
             {
                 "current_step": "COMPLETED",
-                "external_evidence_ref": account_id,
+                "external_evidence_ref": evidence,
                 "last_external_action": "SUBMITTING",
             },
         )

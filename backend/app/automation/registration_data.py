@@ -6,6 +6,7 @@ import keyring
 from sqlalchemy import select
 
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
+from app.automation.registration_email import MailboxAuthorizationConfig
 from app.models import (
     Author,
     AuthorEmail,
@@ -14,6 +15,7 @@ from app.models import (
     Journal,
     JournalSubmissionPortal,
     Publisher,
+    RegistrationMailboxAuthorization,
 )
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
@@ -117,6 +119,27 @@ class RegistrationDataProvider:
             else None
         )
 
+        mailbox = (
+            session.get(
+                RegistrationMailboxAuthorization,
+                task.mailbox_authorization_id,
+            )
+            if task.mailbox_authorization_id
+            else None
+        )
+        mailbox_config = (
+            MailboxAuthorizationConfig(
+                mailbox_email=mailbox.mailbox_email,
+                imap_host=mailbox.imap_host,
+                imap_port=mailbox.imap_port,
+                use_tls=mailbox.use_tls,
+                username=mailbox.username,
+                credential_ref=mailbox.credential_ref,
+            )
+            if mailbox is not None and mailbox.status == "ACTIVE"
+            else None
+        )
+
         credential_reference = f"registration:{task.id}"
         secret = self.store.get(credential_reference)
         if secret is None:
@@ -157,4 +180,7 @@ class RegistrationDataProvider:
             adapter_code=portal.adapter_code or "",
             adapter_version=portal.adapter_version or "",
             publisher_code=(publisher.registration_code or "") if publisher else "",
+            mailbox=mailbox_config,
+            task_started_at=task.started_at or task.created_at,
+            email_message_hash=task.email_message_hash,
         )

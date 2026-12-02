@@ -6,6 +6,13 @@ from threading import Event
 from app.automation.registration_adapters import LabelFormRegistrationAdapter
 from app.automation.registration_ai import AIRegistrationAdapter
 from app.automation.registration_data import RegistrationDataProvider
+from app.automation.registration_email import (
+    EmailVerificationService,
+    ImapMailboxClient,
+)
+from app.automation.registration_mailbox_credentials import (
+    KeychainMailboxCredentialStore,
+)
 from app.automation.registration_executor import RegistrationAutomationExecutor
 from app.automation.registration_model import RegistrationModelClient
 from app.automation.registration_preflight import RegistrationAdapterRegistry, RegistrationPreflight
@@ -38,6 +45,14 @@ def main() -> None:
     registry = RegistrationAdapterRegistry()
     url_checker = SafeHttpClient(proxy_url=settings.registration_proxy_url)
     registry.register("LABEL_FORM", "1.0.0", LabelFormRegistrationAdapter())
+    email_verifier = None
+    if settings.registration_mailbox_enabled:
+        email_verifier = EmailVerificationService(
+            imap_client=ImapMailboxClient(
+                timeout=settings.registration_imap_timeout_seconds
+            ),
+            credential_store=KeychainMailboxCredentialStore(),
+        )
     ai_adapter = None
     if (
         settings.ai_registration_enabled
@@ -47,6 +62,8 @@ def main() -> None:
             model=RegistrationModelClient(),
             max_steps=settings.ai_registration_max_steps,
             timeout_seconds=settings.ai_registration_timeout_seconds,
+            email_verifier=email_verifier,
+            email_timeout_seconds=settings.registration_email_timeout_seconds,
         )
     automation_executor = RegistrationAutomationExecutor(
         preflight=RegistrationPreflight(

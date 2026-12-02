@@ -1,3 +1,4 @@
+import hashlib
 import os
 import random
 import time
@@ -381,6 +382,22 @@ class VisibleRegistrationBrowser:
             if self._pre_click_text and success_marker in self._pre_click_text:
                 return None
         return marker.first.get_attribute("data-account-id")
+
+    def registration_evidence(self, success_marker=None):
+        account_id = self.registration_account_id(success_marker)
+        if account_id:
+            return account_id
+        if success_marker is None:
+            return None
+        body_text = self._page.locator("body").inner_text()
+        if success_marker not in body_text:
+            return None
+        if self._pre_click_text and success_marker in self._pre_click_text:
+            return None
+        payload = f"{sanitize_url(self._page.url)}|{success_marker}"
+        return "success-page:" + hashlib.sha256(
+            payload.encode("utf-8")
+        ).hexdigest()
 
     def close(self):
         if self._context is not None:

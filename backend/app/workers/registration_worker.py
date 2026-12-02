@@ -33,6 +33,7 @@ _CHECKPOINT_FIELDS = frozenset(
         "last_external_action",
         "external_evidence_ref",
         "browser_handoff_id",
+        "email_message_hash",
     }
 )
 _AUDIT_FIELDS = frozenset(

@@ -120,6 +120,35 @@ def test_open_checks_url_policy_before_navigation():
     assert page.goto_calls == 0
 
 
+def test_registration_evidence_falls_back_to_success_page_hash():
+    class Marker:
+        def count(self):
+            return 0
+
+    class Body:
+        def inner_text(self):
+            return "Registration complete"
+
+    class Page:
+        url = "https://register.example.com/complete"
+
+        def locator(self, selector):
+            return Marker() if selector == "[data-account-id]" else Body()
+
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+    browser._page = Page()
+    browser._pre_click_text = "before submit"
+
+    evidence = browser.registration_evidence("Registration complete")
+
+    assert evidence is not None
+    assert evidence.startswith("success-page:")
+
+
 def test_browser_passes_configured_proxy(monkeypatch):
     manager = FakeManager()
     monkeypatch.setattr(

@@ -1,5 +1,6 @@
 import json
 from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
 
 import httpx
@@ -337,6 +338,63 @@ class StaticAIAdapter:
     def resume(self, data, browser, checkpoint):
         self.resumed = True
         raise AssertionError("generic AI handoff must not auto-resume")
+
+
+class RecordingVerifier:
+    def __init__(self, outcome="VERIFIED"):
+        self.outcome = outcome
+        self.calls = 0
+
+    def verify(self, **kwargs):
+        self.calls += 1
+        return self.outcome
+
+
+def test_ai_triggers_email_verifier_after_submit():
+    class EmailSignalBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["signals"] = {"email_verification": True}
+            return payload
+
+    verifier = RecordingVerifier("VERIFIED")
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "handoff", "reason": "FORM_CHANGED"},
+        ]
+    )
+    browser = EmailSignalBrowser()
+    data = replace(
+        registration_data(),
+        mailbox=SimpleNamespace(credential_ref="mailbox:1"),
+        task_started_at=datetime(2026, 12, 1, 15, 55),
+    )
+
+    result = AIRegistrationAdapter(
+        model=model, email_verifier=verifier
+    ).execute(data, browser, lambda value: None)
+
+    assert verifier.calls == 1
+    assert result.checkpoint["current_step"] == "HANDOFF_SUBMISSION_UNKNOWN"
+
+
+def test_ai_without_mailbox_hands_off_email_not_authorized():
+    class EmailSignalBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["signals"] = {"email_verification": True}
+            return payload
+
+    model = RecordingModel(actions=[{"kind": "click", "labels": ["Register"]}])
+    browser = EmailSignalBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.checkpoint["current_step"] == "HANDOFF_EMAIL_NOT_AUTHORIZED"
+    assert result.checkpoint["last_external_action"] == "SUBMITTING"
 
 
 def test_executor_passes_browser_settings_to_factory():

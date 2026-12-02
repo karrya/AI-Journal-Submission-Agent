@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.models import JournalSubmissionPortal, RegistrationTask, User, utc_now
 from app.services.audit import AuditService
 from app.services.registration_admission import (
+    require_generic_registration_target,
     require_manual_registration_target,
     require_supported_registration_target,
 )
@@ -449,6 +450,11 @@ class RegistrationWorker:
         portal = session.get(JournalSubmissionPortal, portal_id)
         if portal is not None and portal.access_status == "MANUAL_REVIEW":
             require_manual_registration_target(
+                session, task.publisher_id, journal_id, portal_id
+            )
+            return
+        if portal is not None and portal.automation_mode == "GENERIC_AI":
+            require_generic_registration_target(
                 session, task.publisher_id, journal_id, portal_id
             )
             return

@@ -783,3 +783,28 @@ def test_robots_preflight_reaches_handoff_api_without_browser(
     assert response.json()["current_step"] == "HANDOFF_ROBOTS"
     assert response.json()["browser_handoff_id"]
     assert response.json()["resumable"] is False
+
+
+def test_worker_accepts_generic_portal_prerequisites(
+    db_session, operator, registration_records, task
+):
+    publisher = registration_records.publisher
+    publisher.registration_code = None
+    publisher.registration_support_status = None
+    publisher.registration_support_level = None
+    portal = registration_records.portal
+    portal.verification_status = "UNVERIFIED"
+    portal.access_status = "USER_PROVIDED"
+    portal.adapter_code = None
+    portal.adapter_name = None
+    portal.adapter_version = None
+    portal.adapter_support_status = None
+    portal.support_status = "TESTING"
+    portal.entry_source = "USER_PROVIDED"
+    portal.automation_mode = "GENERIC_AI"
+    portal.trust_domain_set = ["example.com", "register.example"]
+    db_session.commit()
+
+    worker = RegistrationWorker(db_session.bind, worker_id="worker-generic")
+
+    worker._validate_prerequisites(task, db_session)

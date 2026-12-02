@@ -27,6 +27,9 @@ from app.repositories.registration import RegistrationRepository
 from app.schemas.common import ErrorResponse, InputModel
 from app.schemas.identification import JournalOption, JournalOptionsResponse, SubmissionPortalResponse
 from app.schemas.registration import (
+    MailboxAuthorizationCreate,
+    MailboxAuthorizationListResponse,
+    MailboxAuthorizationResponse,
     ManualRegistrationConfirmRequest,
     PublisherSupportListResponse,
     PublisherSupportResponse,
@@ -37,6 +40,10 @@ from app.schemas.registration import (
 )
 from app.services.audit import AuditService
 from app.services.registration import RegistrationService
+from app.services.registration_mailbox import (
+    MailboxAuthorizationService,
+    mask_email,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["registration"])
 VALIDATION_RESPONSE: dict[int | str, dict[str, Any]] = {422: {"model": ErrorResponse}}
@@ -760,3 +767,72 @@ def retry_registration_task(
 ) -> RegistrationTaskResponse:
     task = registration_service(db, principal, request).retry_task(str(task_id))
     return RegistrationTaskResponse.model_validate(task)
+
+
+def _mailbox_response(record) -> MailboxAuthorizationResponse:
+    return MailboxAuthorizationResponse(
+        id=record.id,
+        author_id=record.author_id,
+        provider=record.provider,
+        masked_email=mask_email(record.mailbox_email),
+        imap_host=record.imap_host,
+        imap_port=record.imap_port,
+        use_tls=record.use_tls,
+        status=record.status,
+        last_used_at=record.last_used_at,
+        created_at=record.created_at,
+    )
+
+
+@router.get(
+    "/registration/mailbox-authorizations",
+    response_model=MailboxAuthorizationListResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def list_mailbox_authorizations(
+    request: Request,
+    author_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> MailboxAuthorizationListResponse:
+    records = MailboxAuthorizationService(
+        db, principal.user, request.state.request_id
+    ).list_for_author(str(author_id))
+    return MailboxAuthorizationListResponse(
+        items=[_mailbox_response(record) for record in records]
+    )
+
+
+@router.post(
+    "/registration/mailbox-authorizations",
+    response_model=MailboxAuthorizationResponse,
+    status_code=201,
+    responses=VALIDATION_RESPONSE,
+)
+def create_mailbox_authorization(
+    payload: MailboxAuthorizationCreate,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> MailboxAuthorizationResponse:
+    record = MailboxAuthorizationService(
+        db, principal.user, request.state.request_id
+    ).create(payload)
+    return _mailbox_response(record)
+
+
+@router.delete(
+    "/registration/mailbox-authorizations/{authorization_id}",
+    response_model=MailboxAuthorizationResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def revoke_mailbox_authorization(
+    authorization_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> MailboxAuthorizationResponse:
+    record = MailboxAuthorizationService(
+        db, principal.user, request.state.request_id
+    ).revoke(str(authorization_id))
+    return _mailbox_response(record)

@@ -68,6 +68,34 @@ class RegistrationHandoffResponse(OutputModel):
     resumable: bool
 
 
+class MailboxAuthorizationCreate(InputModel):
+    author_id: UUID
+    authorization_id: UUID
+    mailbox_email: str = Field(min_length=1, max_length=254)
+    imap_host: str = Field(min_length=1, max_length=255)
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    use_tls: bool = True
+    username: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class MailboxAuthorizationResponse(OutputModel):
+    id: UUID
+    author_id: UUID
+    provider: str
+    masked_email: str
+    imap_host: str
+    imap_port: int
+    use_tls: bool
+    status: str
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class MailboxAuthorizationListResponse(OutputModel):
+    items: list[MailboxAuthorizationResponse]
+
+
 class PublisherSupportResponse(OutputModel):
     id: UUID
     publisher_id: UUID

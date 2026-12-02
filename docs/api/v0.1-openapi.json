@@ -5438,6 +5438,197 @@
         }
       }
     },
+    "/api/v1/registration/mailbox-authorizations": {
+      "get": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "List Mailbox Authorizations",
+        "operationId": "list_mailbox_authorizations_api_v1_registration_mailbox_authorizations_get",
+        "parameters": [
+          {
+            "name": "author_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "作者 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxAuthorizationListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "Create Mailbox Authorization",
+        "operationId": "create_mailbox_authorization_api_v1_registration_mailbox_authorizations_post",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MailboxAuthorizationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxAuthorizationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
+    "/api/v1/registration/mailbox-authorizations/{authorization_id}": {
+      "delete": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "Revoke Mailbox Authorization",
+        "operationId": "revoke_mailbox_authorization_api_v1_registration_mailbox_authorizations__authorization_id__delete",
+        "parameters": [
+          {
+            "name": "authorization_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "授权 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailboxAuthorizationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
     "/api/v1/journals/identify": {
       "post": {
         "tags": [
@@ -10282,6 +10473,154 @@
           "absolute_expires_at"
         ],
         "title": "登录响应"
+      },
+      "MailboxAuthorizationCreate": {
+        "properties": {
+          "author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "作者 ID"
+          },
+          "authorization_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "授权 ID"
+          },
+          "mailbox_email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 1,
+            "title": "注册邮箱"
+          },
+          "imap_host": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "IMAP 主机"
+          },
+          "imap_port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "IMAP 端口",
+            "default": 993
+          },
+          "use_tls": {
+            "type": "boolean",
+            "title": "使用 TLS",
+            "default": true
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "用户名"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "密码"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "author_id",
+          "authorization_id",
+          "mailbox_email",
+          "imap_host",
+          "username",
+          "password"
+        ],
+        "title": "邮箱授权创建请求"
+      },
+      "MailboxAuthorizationListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MailboxAuthorizationResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "邮箱授权列表响应"
+      },
+      "MailboxAuthorizationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "作者 ID"
+          },
+          "provider": {
+            "type": "string",
+            "title": "服务商"
+          },
+          "masked_email": {
+            "type": "string",
+            "title": "脱敏邮箱"
+          },
+          "imap_host": {
+            "type": "string",
+            "title": "IMAP 主机"
+          },
+          "imap_port": {
+            "type": "integer",
+            "title": "IMAP 端口"
+          },
+          "use_tls": {
+            "type": "boolean",
+            "title": "使用 TLS"
+          },
+          "status": {
+            "type": "string",
+            "title": "状态"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "最近使用时间"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "author_id",
+          "provider",
+          "masked_email",
+          "imap_host",
+          "imap_port",
+          "use_tls",
+          "status",
+          "last_used_at",
+          "created_at"
+        ],
+        "title": "邮箱授权响应"
       },
       "ManagedUserResponse": {
         "properties": {

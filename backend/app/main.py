@@ -192,6 +192,13 @@ _OPENAPI_FIELD_TITLES = {
     "eissn": "eISSN（电子国际标准连续出版物号）",
     "email": "邮箱",
     "email_id": "邮箱 ID",
+    "mailbox_email": "注册邮箱",
+    "masked_email": "脱敏邮箱",
+    "imap_host": "IMAP 主机",
+    "imap_port": "IMAP 端口",
+    "use_tls": "使用 TLS",
+    "provider": "服务商",
+    "last_used_at": "最近使用时间",
     "error_code": "错误代码",
     "error_message": "错误信息",
     "ethics_statement": "伦理声明",
@@ -360,6 +367,9 @@ _OPENAPI_FIELD_TITLES = {
     "resumable": "是否可恢复执行",
 }
 _OPENAPI_COMPONENT_TITLES = {
+    "MailboxAuthorizationCreate": "邮箱授权创建请求",
+    "MailboxAuthorizationListResponse": "邮箱授权列表响应",
+    "MailboxAuthorizationResponse": "邮箱授权响应",
     "AlternateName": "作者别名",
     "AuditLogResponse": "审计日志响应",
     "AuthorCreate": "作者创建请求",

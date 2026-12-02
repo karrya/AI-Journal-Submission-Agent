@@ -22,7 +22,7 @@ def require_registration_consent(
     db: Session,
     user: User,
     author_id: str,
-    authorization_id: str,
+    authorization_id: str | None,
     permissions: Collection[str],
     request_id: str | None,
 ) -> Author:

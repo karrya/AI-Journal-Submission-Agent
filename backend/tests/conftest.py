@@ -61,6 +61,7 @@ def clear_test_data(connection: Connection) -> None:
     for table in (
         "registration_confirmations",
         "registration_tasks",
+        "registration_mailbox_authorizations",
         "operation_logs",
         "journal_discovery_logs",
         "journal_source_snapshots",

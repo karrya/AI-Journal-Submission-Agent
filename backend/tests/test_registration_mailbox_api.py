@@ -1,4 +1,9 @@
-from test_registration_api import registration_records  # noqa: F401
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from app.models import Author, AuthorAuthorization, AuthorEmail, utc_now
 
 
 class FakeMailboxClient:
@@ -23,8 +28,43 @@ class FakeCredentialStore:
         self.values.pop(reference, None)
 
 
+@pytest.fixture
+def mailbox_records(db_session, operator):
+    now = utc_now()
+    author = Author(display_name="Mailbox Author", alternate_names=[])
+    db_session.add(author)
+    db_session.flush()
+    email = AuthorEmail(
+        author_id=author.id,
+        email="synthetic-mailbox-registration",
+        normalized_email="synthetic-mailbox-registration",
+        purpose="registration",
+        verification_status="unverified",
+        authorization_status="unconfirmed",
+    )
+    grant = AuthorAuthorization(
+        author_id=author.id,
+        user_id=operator.id,
+        permissions=[
+            "account:register",
+            "email:verification:read",
+            "credential:use",
+        ],
+        valid_from=now - timedelta(minutes=1),
+        valid_to=now + timedelta(hours=1),
+    )
+    db_session.add_all([email, grant])
+    db_session.commit()
+    return SimpleNamespace(
+        author=author,
+        registration_email=email,
+        grant=grant,
+        user=operator,
+    )
+
+
 def test_mailbox_authorization_create_and_revoke(
-    client, operator_context, registration_records, db_session, monkeypatch
+    client, operator_context, mailbox_records, monkeypatch
 ):
     fake_client = FakeMailboxClient()
     fake_store = FakeCredentialStore()
@@ -37,20 +77,12 @@ def test_mailbox_authorization_create_and_revoke(
         lambda: fake_store,
     )
 
-    grant = registration_records.grant
-    grant.permissions = [
-        "account:register",
-        "email:verification:read",
-        "credential:use",
-    ]
-    db_session.commit()
-
     response = client.post(
         "/api/v1/registration/mailbox-authorizations",
         json={
-            "author_id": registration_records.author.id,
-            "authorization_id": grant.id,
-            "mailbox_email": registration_records.registration_email.normalized_email,
+            "author_id": mailbox_records.author.id,
+            "authorization_id": mailbox_records.grant.id,
+            "mailbox_email": mailbox_records.registration_email.normalized_email,
             "imap_host": "imap.example.com",
             "imap_port": 993,
             "use_tls": True,

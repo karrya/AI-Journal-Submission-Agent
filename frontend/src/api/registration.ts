@@ -27,6 +27,10 @@ export interface RegistrationTask {
   current_step: string | null
   retryable: boolean
   created_at: string
+  entry_source?: string | null
+  channel_mode?: string | null
+  trust_domain_set?: string[] | null
+  mailbox_authorized?: boolean
 }
 
 export interface RegistrationTaskCreate {
@@ -38,6 +42,32 @@ export interface RegistrationTaskCreate {
   confirm_registration_email: true
   platform_code?: string
   idempotency_key: string
+  entry_url?: string
+  entry_source?: 'USER_PROVIDED'
+}
+
+export interface MailboxAuthorization {
+  id: string
+  author_id: string
+  provider: string
+  masked_email: string
+  imap_host: string
+  imap_port: number
+  use_tls: boolean
+  status: string
+  last_used_at: string | null
+  created_at: string
+}
+
+export interface MailboxAuthorizationCreate {
+  author_id: string
+  authorization_id: string
+  mailbox_email: string
+  imap_host: string
+  imap_port: number
+  use_tls: boolean
+  username: string
+  password: string
 }
 
 export interface RegistrationTaskQuery {
@@ -102,6 +132,35 @@ export async function confirmRegistrationManually(
 export async function resumeRegistrationTask(taskId: string): Promise<RegistrationTask> {
   const response = await api.post<RegistrationTask>(
     `/registration/tasks/${encodeURIComponent(taskId)}/resume`,
+  )
+  return response.data
+}
+
+export async function getMailboxAuthorizations(
+  authorId: string,
+): Promise<MailboxAuthorization[]> {
+  const response = await api.get<{ items: MailboxAuthorization[] }>(
+    '/registration/mailbox-authorizations',
+    { params: { author_id: authorId } },
+  )
+  return response.data.items
+}
+
+export async function createMailboxAuthorization(
+  payload: MailboxAuthorizationCreate,
+): Promise<MailboxAuthorization> {
+  const response = await api.post<MailboxAuthorization>(
+    '/registration/mailbox-authorizations',
+    payload,
+  )
+  return response.data
+}
+
+export async function revokeMailboxAuthorization(
+  id: string,
+): Promise<MailboxAuthorization> {
+  const response = await api.delete<MailboxAuthorization>(
+    `/registration/mailbox-authorizations/${encodeURIComponent(id)}`,
   )
   return response.data
 }

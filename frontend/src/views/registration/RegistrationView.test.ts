@@ -865,4 +865,41 @@ describe('RegistrationView', () => {
     expect(wrapper.text()).toContain('现在可以重新创建注册任务')
   })
 
+  it('sends a user-provided registration entry URL', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/registration/tasks') {
+        return success(config, { ...task, id: 'created-generic', entry_source: 'USER_PROVIDED', channel_mode: 'GENERIC_AI', trust_domain_set: ['example.com'] }, 202)
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="registration-entry-url"]').setValue('https://journal.example/register')
+    await wrapper.get('[data-test="create-registration-task"]').trigger('click')
+    await flushPromises()
+
+    const createCall = adapter.mock.calls.find(([config]) => (
+      config.method === 'post' && config.url === '/registration/tasks'
+    ))
+    const payload = JSON.parse(String(createCall?.[0].data))
+    expect(payload.entry_url).toBe('https://journal.example/register')
+    expect(payload.entry_source).toBe('USER_PROVIDED')
+    expect(payload.platform_code).toBeUndefined()
+  })
+
+  it('blocks non-https entry URLs', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="registration-email"]').setValue('email-1')
+    await wrapper.get('[data-test="confirm-registration-email"]').setValue(true)
+    await wrapper.get('[data-test="registration-entry-url"]').setValue('http://journal.example/register')
+    expect(wrapper.get('[data-test="entry-url-error"]').text()).toContain('HTTPS')
+    expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
+  })
+
 })

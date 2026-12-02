@@ -17,8 +17,10 @@ import {
 } from '../../api/identification'
 import {
   cancelRegistrationTask,
+  createMailboxAuthorization,
   createRegistrationTask,
   deleteRegistrationTask,
+  getMailboxAuthorizations,
   getRegistrationJournals,
   getRegistrationHandoff,
   getRegistrationPublishers,
@@ -26,6 +28,8 @@ import {
   confirmRegistrationManually,
   resumeRegistrationTask,
   retryRegistrationTask,
+  revokeMailboxAuthorization,
+  type MailboxAuthorization,
   type RegistrationHandoff,
   type RegistrationPublisher,
   type RegistrationTask,
@@ -91,7 +95,7 @@ const actionMessage = ref('')
 
 const target = reactive({
   author_id: '', authorization_id: '', publisher_id: '', journal_id: '', portal_id: '',
-  registration_email_id: '',
+  registration_email_id: '', entryUrl: '',
 })
 const filters = reactive({
   page: 1,
@@ -163,13 +167,93 @@ const registrationEmailOptions = computed(() => emailItems.value.filter((item) =
 const selectedRegistrationEmail = computed(() => registrationEmailOptions.value.find((item) => (
   item.id === target.registration_email_id
 )) ?? null)
+const entryUrlError = computed(() => {
+  const value = target.entryUrl.trim()
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:') return '注册入口必须使用 HTTPS'
+    if (url.search || url.hash) return '注册入口不能包含 query 或 fragment'
+    return ''
+  } catch {
+    return '注册入口 URL 无效'
+  }
+})
 const canCreate = computed(() => Boolean(
   target.author_id && target.authorization_id && target.publisher_id && target.journal_id
   && target.registration_email_id && selectedRegistrationEmail.value && emailConfirmed.value
   && selectedPublisher.value?.support_status === 'SUPPORTED'
   && selectedAuthorization.value?.validity_status === 'active'
+  && !entryUrlError.value
   && !authorDataLoading.value && !journalsLoading.value && !platformsLoading.value && !creating.value,
 ))
+const mailboxDialogOpen = ref(false)
+const mailboxItems = ref<MailboxAuthorization[]>([])
+const mailboxLoading = ref(false)
+const mailboxSaving = ref(false)
+const mailboxError = ref('')
+const mailboxForm = reactive({
+  mailboxEmail: '',
+  imapHost: '',
+  imapPort: 993,
+  useTls: true,
+  username: '',
+  password: '',
+})
+
+async function loadMailboxAuthorizations(): Promise<void> {
+  if (!target.author_id) return
+  mailboxLoading.value = true
+  mailboxError.value = ''
+  try {
+    mailboxItems.value = await getMailboxAuthorizations(target.author_id)
+  } catch (error) {
+    mailboxError.value = safeError(error, '无法加载邮箱授权')
+  } finally {
+    mailboxLoading.value = false
+  }
+}
+
+async function openMailboxDialog(): Promise<void> {
+  mailboxDialogOpen.value = true
+  mailboxForm.mailboxEmail = selectedRegistrationEmail.value?.email ?? ''
+  mailboxError.value = ''
+  await loadMailboxAuthorizations()
+}
+
+async function saveMailboxAuthorization(): Promise<void> {
+  if (!target.author_id || !target.authorization_id) return
+  mailboxSaving.value = true
+  mailboxError.value = ''
+  try {
+    await createMailboxAuthorization({
+      author_id: target.author_id,
+      authorization_id: target.authorization_id,
+      mailbox_email: mailboxForm.mailboxEmail.trim(),
+      imap_host: mailboxForm.imapHost.trim(),
+      imap_port: mailboxForm.imapPort,
+      use_tls: mailboxForm.useTls,
+      username: mailboxForm.username.trim(),
+      password: mailboxForm.password,
+    })
+    mailboxForm.password = ''
+    await loadMailboxAuthorizations()
+  } catch (error) {
+    mailboxError.value = safeError(error, '无法保存邮箱授权，请检查 IMAP 配置')
+  } finally {
+    mailboxSaving.value = false
+  }
+}
+
+async function removeMailboxAuthorization(id: string): Promise<void> {
+  mailboxError.value = ''
+  try {
+    await revokeMailboxAuthorization(id)
+    await loadMailboxAuthorizations()
+  } catch (error) {
+    mailboxError.value = safeError(error, '无法撤销邮箱授权')
+  }
+}
 const manualGroups = computed(() => [
   {
     id: 'captcha', title: '等待验证码', statuses: ['WAITING_CAPTCHA'],
@@ -547,6 +631,7 @@ async function submitRegistrationTask(): Promise<void> {
   actionMessage.value = ''
   taskError.value = ''
   try {
+    const entryUrl = target.entryUrl.trim()
     const confirmedPayload = {
       author_id: target.author_id,
       publisher_id: target.publisher_id,
@@ -554,7 +639,10 @@ async function submitRegistrationTask(): Promise<void> {
       authorization_id: target.authorization_id,
       registration_email_id: target.registration_email_id,
       confirm_registration_email: true as const,
-      platform_code: selectedPortal.value?.platform_code,
+      platform_code: entryUrl ? undefined : selectedPortal.value?.platform_code,
+      ...(entryUrl
+        ? { entry_url: entryUrl, entry_source: 'USER_PROVIDED' as const }
+        : {}),
     }
     const signature = JSON.stringify(confirmedPayload)
     if (!createAttempt || createAttempt.signature !== signature) {
@@ -800,6 +888,18 @@ onUnmounted(() => {
             <option v-for="item in registrationEmailOptions" :key="item.id" :value="item.id">{{ maskEmail(item.email) }}</option>
           </select>
           <p v-if="target.author_id && !authorDataLoading && registrationEmailOptions.length === 0">请先添加注册邮箱；机构、通信和备用邮箱不能用于账号注册。</p>
+          <button
+            type="button"
+            class="secondary-button"
+            data-test="open-mailbox-authorization"
+            :disabled="!target.author_id || !target.authorization_id"
+            @click="openMailboxDialog"
+          >
+            配置自动验证
+          </button>
+          <p v-if="target.author_id && !mailboxLoading && mailboxItems.length > 0">
+            已授权自动读取验证邮件（脱敏显示）。
+          </p>
           <label class="registration-email-confirmation" for="confirm-registration-email">
             <input
               id="confirm-registration-email" v-model="emailConfirmed" data-test="confirm-registration-email"
@@ -844,6 +944,18 @@ onUnmounted(() => {
             >{{ platform.adapter_name }} · v{{ platform.adapter_version }} · {{ platform.support_status === 'SUPPORTED' && platform.adapter_support_status === 'SUPPORTED' ? '已支持' : '未验收，不可选' }}</option>
           </select>
           <p>仅列出当前期刊已核验入口绑定的具体适配器版本；平台最终准入由服务端复核。</p>
+          <label for="registration-entry-url">注册入口 URL（可选）</label>
+          <input
+            id="registration-entry-url"
+            v-model="target.entryUrl"
+            data-test="registration-entry-url"
+            type="url"
+            placeholder="https://journal.example/register"
+          >
+          <p>无已验收入口时填写官方注册页；仅 HTTPS，不能包含 query 或 fragment。</p>
+          <p v-if="entryUrlError" class="form-error" data-test="entry-url-error" role="alert">
+            {{ entryUrlError }}
+          </p>
         </div>
       </div>
       <div v-if="isAdmin && target.journal_id" class="manual-portal">
@@ -889,6 +1001,45 @@ onUnmounted(() => {
         </div>
       </div>
     </section>
+    </AppModal>
+
+    <AppModal
+      v-model="mailboxDialogOpen"
+      title="配置注册邮箱自动验证"
+      description="为当前作者的注册邮箱配置 IMAP。密码只保存到系统钥匙串。"
+      width="720px"
+      :busy="mailboxSaving"
+      :error="mailboxError"
+    >
+      <form @submit.prevent="saveMailboxAuthorization">
+        <div class="form-grid">
+          <label>注册邮箱
+            <select v-model="mailboxForm.mailboxEmail" data-test="mailbox-email">
+              <option v-for="item in registrationEmailOptions" :key="item.id" :value="item.email">
+                {{ maskEmail(item.email) }}
+              </option>
+            </select>
+          </label>
+          <label>IMAP 主机<input v-model="mailboxForm.imapHost" data-test="mailbox-host" required></label>
+          <label>端口<input v-model.number="mailboxForm.imapPort" data-test="mailbox-port" type="number" required></label>
+          <label>用户名<input v-model="mailboxForm.username" data-test="mailbox-username" required></label>
+          <label>应用专用密码<input v-model="mailboxForm.password" data-test="mailbox-password" type="password" required></label>
+        </div>
+        <label class="confirmation-control"><input v-model="mailboxForm.useTls" type="checkbox">使用 TLS</label>
+        <p v-if="mailboxError" class="form-error" data-test="mailbox-error" role="alert">{{ mailboxError }}</p>
+        <div class="create-step-actions">
+          <button class="secondary-button" type="button" @click="mailboxDialogOpen = false">关闭</button>
+          <button class="primary-button" type="submit" data-test="save-mailbox-authorization" :disabled="mailboxSaving">
+            {{ mailboxSaving ? '正在测试并保存…' : '保存授权' }}
+          </button>
+        </div>
+      </form>
+      <ul>
+        <li v-for="item in mailboxItems" :key="item.id">
+          {{ item.masked_email }} · {{ item.imap_host }} · {{ item.status }}
+          <button type="button" class="text-button" @click="removeMailboxAuthorization(item.id)">撤销</button>
+        </li>
+      </ul>
     </AppModal>
 
     <p v-if="actionMessage" class="action-message" role="status">{{ actionMessage }}</p>

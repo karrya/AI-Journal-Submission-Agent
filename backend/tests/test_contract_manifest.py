@@ -65,6 +65,21 @@ EXPECTED_ROUTES = {
     ("POST", "/registration/tasks/{task_id}/cancel", "RegistrationTaskResponse"),
     ("POST", "/registration/tasks/{task_id}/retry", "RegistrationTaskResponse"),
     (
+        "GET",
+        "/registration/mailbox-authorizations",
+        "MailboxAuthorizationListResponse",
+    ),
+    (
+        "POST",
+        "/registration/mailbox-authorizations",
+        "MailboxAuthorizationResponse",
+    ),
+    (
+        "DELETE",
+        "/registration/mailbox-authorizations/{authorization_id}",
+        "MailboxAuthorizationResponse",
+    ),
+    (
         "PATCH",
         "/registration/submission-portals/{portal_id}",
         "SubmissionPortalResponse",

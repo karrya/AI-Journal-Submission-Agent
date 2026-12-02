@@ -31,6 +31,7 @@ EXPECTED_TABLES = {
     "discovery_tasks",
     "registration_tasks",
     "registration_confirmations",
+    "registration_mailbox_authorizations",
 }
 
 

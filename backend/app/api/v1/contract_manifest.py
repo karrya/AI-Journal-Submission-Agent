@@ -57,6 +57,21 @@ CONTRACTS: tuple[RouteContract, ...] = (
         "POST", "/registration/tasks/{task_id}/retry", "RegistrationTaskResponse"
     ),
     RouteContract(
+        "GET",
+        "/registration/mailbox-authorizations",
+        "MailboxAuthorizationListResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/registration/mailbox-authorizations",
+        "MailboxAuthorizationResponse",
+    ),
+    RouteContract(
+        "DELETE",
+        "/registration/mailbox-authorizations/{authorization_id}",
+        "MailboxAuthorizationResponse",
+    ),
+    RouteContract(
         "PATCH",
         "/registration/submission-portals/{portal_id}",
         "SubmissionPortalResponse",

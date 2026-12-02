@@ -63,6 +63,11 @@ def _decode_header(value: str | None) -> str:
     return "".join(parts)
 
 
+def _payload_bytes(part: email.message.Message) -> bytes:
+    payload = part.get_payload(decode=True)
+    return payload if isinstance(payload, bytes) else b""
+
+
 def _body_parts(message: email.message.Message) -> tuple[str, str]:
     text = ""
     html = ""
@@ -70,16 +75,15 @@ def _body_parts(message: email.message.Message) -> tuple[str, str]:
         for part in message.walk():
             content_type = part.get_content_type()
             if content_type == "text/plain":
-                text += part.get_payload(decode=True).decode(
+                text += _payload_bytes(part).decode(
                     part.get_content_charset() or "utf-8", errors="replace"
                 )
             elif content_type == "text/html":
-                html += part.get_payload(decode=True).decode(
+                html += _payload_bytes(part).decode(
                     part.get_content_charset() or "utf-8", errors="replace"
                 )
     else:
-        payload = message.get_payload(decode=True) or b""
-        text = payload.decode(
+        text = _payload_bytes(message).decode(
             message.get_content_charset() or "utf-8", errors="replace"
         )
     return text, html
@@ -93,8 +97,10 @@ def parse_message(raw: bytes) -> MailboxMessage:
         address.casefold() for _, address in getaddresses(message.get_all("To", []))
     )
     body_text, body_html = _body_parts(message)
-    received_at = parsedate_to_datetime(message.get("Date"))
-    if received_at.tzinfo is not None:
+    received_at = parsedate_to_datetime(message.get("Date") or "")
+    if received_at is None:
+        received_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    elif received_at.tzinfo is not None:
         received_at = received_at.astimezone(timezone.utc).replace(tzinfo=None)
     message_id = message.get("Message-ID") or (
         f"{from_address}|{subject}|{received_at.isoformat()}"
@@ -169,6 +175,7 @@ class ImapMailboxClient:
         self.timeout = timeout
 
     def _connect(self, config: MailboxAuthorizationConfig, password: str):
+        client: imaplib.IMAP4
         if config.use_tls:
             client = imaplib.IMAP4_SSL(
                 config.imap_host, config.imap_port, timeout=self.timeout

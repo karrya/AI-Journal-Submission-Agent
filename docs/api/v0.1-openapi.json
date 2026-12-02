@@ -13126,6 +13126,11 @@
               }
             ],
             "title": "受信域集合"
+          },
+          "mailbox_authorized": {
+            "type": "boolean",
+            "title": "是否已授权邮箱验证",
+            "default": false
           }
         },
         "additionalProperties": false,

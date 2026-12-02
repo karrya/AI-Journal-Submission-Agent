@@ -18,6 +18,7 @@ from app.models import (
     Journal,
     JournalSubmissionPortal,
     Publisher,
+    RegistrationMailboxAuthorization,
     RegistrationTask,
     User,
     utc_now,
@@ -527,6 +528,31 @@ def test_user_provided_urls_on_same_registrable_domain_conflict(
         service.create_task(second)
 
     assert caught.value.code == "REGISTRATION_TASK_CONFLICT"
+
+
+def test_task_links_matching_active_mailbox_authorization(
+    db_session, registration_records, approved_input
+):
+    mailbox = RegistrationMailboxAuthorization(
+        author_id=registration_records.author.id,
+        provider="IMAP",
+        mailbox_email=registration_records.registration_email.normalized_email,
+        imap_host="imap.example.com",
+        imap_port=993,
+        use_tls=True,
+        username="synthetic-registration",
+        credential_ref="mailbox:synthetic",
+        status="ACTIVE",
+        created_by=registration_records.user.id,
+    )
+    db_session.add(mailbox)
+    db_session.commit()
+
+    task = RegistrationService(
+        db_session, registration_records.user
+    ).create_task(approved_input)
+
+    assert task.mailbox_authorization_id == mailbox.id
 
 
 def test_user_provided_entry_url_rejects_non_https(

@@ -20,6 +20,7 @@ from app.models import (
     Journal,
     JournalSubmissionPortal,
     Publisher,
+    RegistrationMailboxAuthorization,
     RegistrationTask,
     User,
     utc_now,
@@ -460,6 +461,16 @@ class RegistrationService:
             return self._reuse_existing(existing, payload), True
 
         registration_email = self._confirm_registration_email(payload)
+        mailbox_authorization = self.db.scalar(
+            select(RegistrationMailboxAuthorization).where(
+                RegistrationMailboxAuthorization.author_id
+                == str(payload.author_id),
+                RegistrationMailboxAuthorization.mailbox_email
+                == registration_email.normalized_email,
+                RegistrationMailboxAuthorization.provider == "IMAP",
+                RegistrationMailboxAuthorization.status == "ACTIVE",
+            )
+        )
         admission = self._admit_new_target(payload)
         # The portal lock serializes scope checks; recheck idempotency after waiting.
         existing = self.repository.task_by_idempotency(payload.idempotency_key)
@@ -503,6 +514,9 @@ class RegistrationService:
                 "entry_source": admission.portal.entry_source,
                 "preflight": None,
             },
+            mailbox_authorization_id=(
+                mailbox_authorization.id if mailbox_authorization else None
+            ),
             task_status="PENDING",
             idempotency_key=payload.idempotency_key,
             created_by=self.user.id,

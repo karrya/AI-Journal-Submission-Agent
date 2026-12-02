@@ -1,6 +1,9 @@
+import imaplib
+from dataclasses import replace
 from datetime import datetime
 
 from app.automation.registration_contracts import RegistrationData
+from app.core.errors import AppError
 from app.automation.registration_email import (
     EmailVerificationService,
     MailboxAuthorizationConfig,
@@ -177,6 +180,73 @@ def test_verifier_returns_not_authorized_without_mailbox():
         data=data(mailbox=False),
         browser=FakeBrowser(),
         checkpoint=lambda value: None,
+    ) == "EMAIL_NOT_AUTHORIZED"
+
+
+def test_verifier_returns_config_error_on_imap_failure():
+    class FailingImap:
+        def fetch_messages(self, config, password, *, since, limit=50):
+            raise imaplib.IMAP4.error("boom")
+
+    service = EmailVerificationService(
+        imap_client=FailingImap(),
+        credential_store=FakeStore(),
+        clock=FakeClock(),
+        sleeper=lambda seconds: None,
+    )
+
+    assert service.verify(
+        data=data(), browser=FakeBrowser(), checkpoint=lambda value: None
+    ) == "EMAIL_CONFIG_ERROR"
+
+
+def test_verifier_stops_when_mailbox_revoked():
+    service = EmailVerificationService(
+        imap_client=FakeImap([message()]),
+        credential_store=FakeStore(),
+        clock=FakeClock(),
+        sleeper=lambda seconds: None,
+    )
+
+    assert service.verify(
+        data=replace(data(), mailbox_revalidate=lambda: False),
+        browser=FakeBrowser(),
+        checkpoint=lambda value: None,
+    ) == "EMAIL_NOT_AUTHORIZED"
+
+
+def test_verifier_records_mailbox_read():
+    reads = []
+    service = EmailVerificationService(
+        imap_client=FakeImap([message()]),
+        credential_store=FakeStore(),
+        clock=FakeClock(),
+        sleeper=lambda seconds: None,
+    )
+
+    outcome = service.verify(
+        data=replace(data(), mailbox_on_read=lambda *args: reads.append(args)),
+        browser=FakeBrowser(),
+        checkpoint=lambda value: None,
+    )
+
+    assert outcome == "VERIFIED"
+    assert reads == [("hash-1", "editorialmanager", "LINK")]
+
+
+def test_verifier_stops_when_grant_revoked_on_checkpoint():
+    def revoked(payload):
+        raise AppError(403, "AUTHORIZATION_INVALID", "revoked")
+
+    service = EmailVerificationService(
+        imap_client=FakeImap([message()]),
+        credential_store=FakeStore(),
+        clock=FakeClock(),
+        sleeper=lambda seconds: None,
+    )
+
+    assert service.verify(
+        data=data(), browser=FakeBrowser(), checkpoint=revoked
     ) == "EMAIL_NOT_AUTHORIZED"
 
 

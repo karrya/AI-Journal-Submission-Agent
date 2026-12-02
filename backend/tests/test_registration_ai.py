@@ -397,6 +397,79 @@ def test_ai_without_mailbox_hands_off_email_not_authorized():
     assert result.checkpoint["last_external_action"] == "SUBMITTING"
 
 
+def test_ai_allows_post_submit_verify_click():
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "click", "intent": "verify", "labels": ["Verify email"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = SafetyBrowser(
+        account_id="account", success_markers={"Account created"}
+    )
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.events.count("click") == 2
+
+
+def test_ai_email_wait_does_not_consume_ai_timeout():
+    class Clock:
+        def __init__(self):
+            self.value = 0.0
+
+        def __call__(self):
+            return self.value
+
+    clock = Clock()
+
+    class AdvancingVerifier:
+        def __init__(self):
+            self.calls = 0
+
+        def verify(self, **kwargs):
+            self.calls += 1
+            clock.value += 200
+            kwargs["browser"].account_id = "account"
+            kwargs["browser"].success_markers.add("Account created")
+            return "VERIFIED"
+
+    class EmailSignalBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["signals"] = {"email_verification": True}
+            return payload
+
+    verifier = AdvancingVerifier()
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = EmailSignalBrowser(account_id=None)
+    data = replace(
+        registration_data(),
+        mailbox=SimpleNamespace(credential_ref="mailbox:1"),
+        task_started_at=datetime(2026, 12, 1, 15, 55),
+    )
+
+    result = AIRegistrationAdapter(
+        model=model,
+        email_verifier=verifier,
+        timeout_seconds=120,
+        clock=clock,
+    ).execute(data, browser, lambda value: None)
+
+    assert verifier.calls == 1
+    assert result.status == "REGISTERED"
+
+
 def test_executor_passes_browser_settings_to_factory():
     captured = {}
 

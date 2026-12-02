@@ -200,6 +200,13 @@ const mailboxForm = reactive({
   username: '',
   password: '',
 })
+const mailboxPermissionError = computed(() => {
+  const permissions = selectedAuthorization.value?.permissions ?? []
+  return permissions.includes('email:verification:read')
+    && permissions.includes('credential:use')
+    ? ''
+    : '当前授权缺少邮箱验证权限，请先在“作者授权”中添加 email:verification:read 和 credential:use'
+})
 
 async function loadMailboxAuthorizations(): Promise<void> {
   if (!target.author_id) return
@@ -223,6 +230,7 @@ async function openMailboxDialog(): Promise<void> {
 
 async function saveMailboxAuthorization(): Promise<void> {
   if (!target.author_id || !target.authorization_id) return
+  if (mailboxPermissionError.value) return
   mailboxSaving.value = true
   mailboxError.value = ''
   try {
@@ -1026,10 +1034,11 @@ onUnmounted(() => {
           <label>应用专用密码<input v-model="mailboxForm.password" data-test="mailbox-password" type="password" required></label>
         </div>
         <label class="confirmation-control"><input v-model="mailboxForm.useTls" type="checkbox">使用 TLS</label>
+        <p v-if="mailboxPermissionError" class="form-error" data-test="mailbox-permission-error" role="alert">{{ mailboxPermissionError }}</p>
         <p v-if="mailboxError" class="form-error" data-test="mailbox-error" role="alert">{{ mailboxError }}</p>
         <div class="create-step-actions">
           <button class="secondary-button" type="button" @click="mailboxDialogOpen = false">关闭</button>
-          <button class="primary-button" type="submit" data-test="save-mailbox-authorization" :disabled="mailboxSaving">
+          <button class="primary-button" type="submit" data-test="save-mailbox-authorization" :disabled="mailboxSaving || Boolean(mailboxPermissionError)">
             {{ mailboxSaving ? '正在测试并保存…' : '保存授权' }}
           </button>
         </div>
@@ -1124,6 +1133,10 @@ onUnmounted(() => {
           <div><span>期刊</span><strong>{{ journalName(selectedTask.journal_id) }}</strong></div>
           <div><span>平台</span><strong>{{ platformName(selectedTask.platform_code) }}</strong></div>
           <div data-test="selected-task-status"><span>当前状态</span><strong>{{ taskStatusLabel(selectedTask.task_status) }}</strong></div>
+          <div data-test="selected-task-channel"><span>执行通道</span><strong>{{ selectedTask.channel_mode ?? '未记录' }}</strong></div>
+          <div data-test="selected-task-entry-source"><span>入口来源</span><strong>{{ selectedTask.entry_source ?? '未记录' }}</strong></div>
+          <div data-test="selected-task-trust-domains"><span>受信域</span><strong>{{ (selectedTask.trust_domain_set ?? []).join(', ') || '未记录' }}</strong></div>
+          <div data-test="selected-task-mailbox"><span>邮箱自动验证</span><strong>{{ selectedTask.mailbox_authorized ? '已授权' : '未授权' }}</strong></div>
         </div>
         <p v-else class="muted-empty">选择一项任务查看执行步骤和时间线。</p>
         <ol class="workflow-steps" data-test="registration-workflow" aria-label="注册工作流步骤">

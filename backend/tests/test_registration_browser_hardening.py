@@ -120,6 +120,26 @@ def test_open_checks_url_policy_before_navigation():
     assert page.goto_calls == 0
 
 
+def test_email_otp_phrasing_is_not_mfa_when_prefer_email():
+    class Body:
+        def inner_text(self):
+            return "Enter the verification code sent to your email"
+
+    class Page:
+        def locator(self, selector):
+            return Body()
+
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+    browser._page = Page()
+
+    assert browser.intervention_for(prefer_email=True) is None
+    assert browser.intervention_for(prefer_email=False) == "MFA"
+
+
 def test_registration_evidence_falls_back_to_success_page_hash():
     class Marker:
         def count(self):

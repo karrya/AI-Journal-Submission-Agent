@@ -8,6 +8,7 @@ from app.automation.registration_email import (
     extract_verification,
     match_message,
     parse_message,
+    parse_message_safely,
 )
 
 
@@ -122,3 +123,35 @@ def test_imap_client_uses_read_only_login(monkeypatch):
 
     assert ("select", "INBOX", True) in calls
     assert ("logout",) in calls
+
+
+def test_parse_message_safely_skips_missing_date():
+    message = build_message()
+    del message["Date"]
+
+    assert parse_message_safely(message.as_bytes()) is None
+
+
+def test_extract_verification_rejects_non_https_link():
+    parsed = parse_message(
+        build_message(body="Verify at http://www.editorialmanager.com/verify").as_bytes()
+    )
+
+    assert extract_verification(
+        parsed, trust_domains=("editorialmanager.com",)
+    ) is None
+
+
+def test_match_message_rejects_display_name_spoof():
+    parsed = parse_message(
+        build_message(
+            from_address='"trusted@editorialmanager" <evil@example.net>'
+        ).as_bytes()
+    )
+
+    assert not match_message(
+        parsed,
+        login_name="synthetic-registration",
+        sender_domains=("editorialmanager",),
+        since=datetime(2026, 12, 1, 15, 55, 0),
+    )

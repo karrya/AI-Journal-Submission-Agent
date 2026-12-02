@@ -61,7 +61,7 @@ describe('AuthorizationView', () => {
     await authorSelect.setValue('a1')
     await userSelect.setValue('user-1')
     const options = wrapper.findAll('[data-test="permission-option"]')
-    expect(options).toHaveLength(10)
+    expect(options).toHaveLength(12)
     expect(options.map((option) => option.attributes('value'))).toEqual([...PERMISSION_CODES])
 
     await wrapper.get('[data-test="authorization-form"]').trigger('submit')

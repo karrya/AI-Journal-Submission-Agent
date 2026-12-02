@@ -14,6 +14,7 @@ from app.automation.registration_contracts import (
     RegistrationData,
 )
 from app.automation.trust_domains import host_allowed
+from app.core.errors import AppError
 
 _VERIFICATION_KEYWORDS = (
     "verify", "verification", "confirm", "activate", "registration", "验证", "激活"
@@ -57,7 +58,10 @@ def _decode_header(value: str | None) -> str:
     parts = []
     for chunk, charset in decode_header(value):
         if isinstance(chunk, bytes):
-            parts.append(chunk.decode(charset or "utf-8", errors="replace"))
+            try:
+                parts.append(chunk.decode(charset or "utf-8", errors="replace"))
+            except LookupError:
+                parts.append(chunk.decode("utf-8", errors="replace"))
         else:
             parts.append(chunk)
     return "".join(parts)
@@ -68,6 +72,15 @@ def _payload_bytes(part: email.message.Message) -> bytes:
     return payload if isinstance(payload, bytes) else b""
 
 
+def _decode_payload(part: email.message.Message) -> str:
+    payload = _payload_bytes(part)
+    charset = part.get_content_charset() or "utf-8"
+    try:
+        return payload.decode(charset, errors="replace")
+    except LookupError:
+        return payload.decode("utf-8", errors="replace")
+
+
 def _body_parts(message: email.message.Message) -> tuple[str, str]:
     text = ""
     html = ""
@@ -75,17 +88,11 @@ def _body_parts(message: email.message.Message) -> tuple[str, str]:
         for part in message.walk():
             content_type = part.get_content_type()
             if content_type == "text/plain":
-                text += _payload_bytes(part).decode(
-                    part.get_content_charset() or "utf-8", errors="replace"
-                )
+                text += _decode_payload(part)
             elif content_type == "text/html":
-                html += _payload_bytes(part).decode(
-                    part.get_content_charset() or "utf-8", errors="replace"
-                )
+                html += _decode_payload(part)
     else:
-        text = _payload_bytes(message).decode(
-            message.get_content_charset() or "utf-8", errors="replace"
-        )
+        text = _decode_payload(message)
     return text, html
 
 
@@ -97,10 +104,16 @@ def parse_message(raw: bytes) -> MailboxMessage:
         address.casefold() for _, address in getaddresses(message.get_all("To", []))
     )
     body_text, body_html = _body_parts(message)
-    received_at = parsedate_to_datetime(message.get("Date") or "")
+    date_header = message.get("Date")
+    if not date_header:
+        raise ValueError("missing Date header")
+    try:
+        received_at = parsedate_to_datetime(date_header)
+    except (TypeError, ValueError):
+        raise ValueError("invalid Date header") from None
     if received_at is None:
-        received_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    elif received_at.tzinfo is not None:
+        raise ValueError("invalid Date header")
+    if received_at.tzinfo is not None:
         received_at = received_at.astimezone(timezone.utc).replace(tzinfo=None)
     message_id = message.get("Message-ID") or (
         f"{from_address}|{subject}|{received_at.isoformat()}"
@@ -115,6 +128,13 @@ def parse_message(raw: bytes) -> MailboxMessage:
         body_html=body_html,
         received_at=received_at,
     )
+
+
+def parse_message_safely(raw: bytes) -> MailboxMessage | None:
+    try:
+        return parse_message(raw)
+    except (LookupError, TypeError, ValueError):
+        return None
 
 
 def match_message(
@@ -218,7 +238,9 @@ class ImapMailboxClient:
                 typ, payload = client.uid("fetch", uid, "(RFC822)")
                 if typ != "OK" or not payload or not isinstance(payload[0], tuple):
                     continue
-                messages.append(parse_message(payload[0][1]))
+                parsed = parse_message_safely(payload[0][1])
+                if parsed is not None:
+                    messages.append(parsed)
             return messages
         finally:
             client.logout()
@@ -258,12 +280,23 @@ class EmailVerificationService:
         started = self.clock()
         last_renew = started
         while self.clock() - started < timeout_seconds:
+            if (
+                data.mailbox_revalidate is not None
+                and not data.mailbox_revalidate()
+            ):
+                return "EMAIL_NOT_AUTHORIZED"
             if self.clock() - last_renew >= lease_renew_seconds:
-                checkpoint({"current_step": "VERIFYING_EMAIL"})
+                try:
+                    checkpoint({"current_step": "VERIFYING_EMAIL"})
+                except AppError:
+                    return "EMAIL_NOT_AUTHORIZED"
                 last_renew = self.clock()
-            messages = self.imap_client.fetch_messages(
-                mailbox, password, since=since
-            )
+            try:
+                messages = self.imap_client.fetch_messages(
+                    mailbox, password, since=since
+                )
+            except (imaplib.IMAP4.error, OSError):
+                return "EMAIL_CONFIG_ERROR"
             for message in messages:
                 if message.message_id_hash == data.email_message_hash:
                     continue
@@ -277,14 +310,23 @@ class EmailVerificationService:
                 artifact = extract_verification(
                     message, trust_domains=tuple(data.trust_domains)
                 )
+                if data.mailbox_on_read is not None:
+                    data.mailbox_on_read(
+                        message.message_id_hash,
+                        message.from_address.rpartition("@")[2],
+                        artifact.kind if artifact is not None else "AMBIGUOUS",
+                    )
                 if artifact is None:
                     return "EMAIL_AMBIGUOUS"
-                checkpoint(
-                    {
-                        "current_step": "VERIFYING_EMAIL",
-                        "email_message_hash": message.message_id_hash,
-                    }
-                )
+                try:
+                    checkpoint(
+                        {
+                            "current_step": "VERIFYING_EMAIL",
+                            "email_message_hash": message.message_id_hash,
+                        }
+                    )
+                except AppError:
+                    return "EMAIL_NOT_AUTHORIZED"
                 if artifact.kind == "LINK":
                     try:
                         browser.open(artifact.value)

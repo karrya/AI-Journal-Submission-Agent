@@ -16,7 +16,9 @@ from app.models import (
     JournalSubmissionPortal,
     Publisher,
     RegistrationMailboxAuthorization,
+    utc_now,
 )
+from app.services.audit import AuditService
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
 
@@ -140,6 +142,51 @@ class RegistrationDataProvider:
             else None
         )
 
+        def revalidate_mailbox() -> bool:
+            if task.mailbox_authorization_id is None:
+                return False
+            row = session.get(
+                RegistrationMailboxAuthorization,
+                task.mailbox_authorization_id,
+            )
+            return row is not None and row.status == "ACTIVE"
+
+        def record_mailbox_read(
+            message_id_hash: str,
+            sender_domain: str,
+            artifact_kind: str,
+        ) -> None:
+            if task.mailbox_authorization_id is None:
+                return
+            row = session.get(
+                RegistrationMailboxAuthorization,
+                task.mailbox_authorization_id,
+            )
+            if row is None:
+                return
+            row.last_used_at = utc_now()
+            AuditService(session).record(
+                actor_user_id=None,
+                actor_type="system",
+                category="business",
+                action="registration.mailbox.read",
+                target_type="registration_mailbox_authorization",
+                target_id=row.id,
+                author_id=row.author_id,
+                request_id=f"registration-worker:{task.id}",
+                result="success",
+                after={
+                    "message_id_hash": message_id_hash,
+                    "sender_domain": sender_domain,
+                    "artifact_kind": artifact_kind,
+                },
+                allowed_fields={
+                    "message_id_hash",
+                    "sender_domain",
+                    "artifact_kind",
+                },
+            )
+
         credential_reference = f"registration:{task.id}"
         secret = self.store.get(credential_reference)
         if secret is None:
@@ -181,6 +228,8 @@ class RegistrationDataProvider:
             adapter_version=portal.adapter_version or "",
             publisher_code=(publisher.registration_code or "") if publisher else "",
             mailbox=mailbox_config,
+            mailbox_revalidate=revalidate_mailbox,
+            mailbox_on_read=record_mailbox_read,
             task_started_at=task.started_at or task.created_at,
             email_message_hash=task.email_message_hash,
         )

@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.automation.registration_email import (
@@ -76,6 +77,71 @@ class MailboxAuthorizationService:
             raise AppError(
                 422, "REGISTRATION_EMAIL_INVALID", "邮箱不属于该作者的注册邮箱"
             )
+        existing = self.db.scalar(
+            select(RegistrationMailboxAuthorization).where(
+                RegistrationMailboxAuthorization.author_id
+                == str(payload.author_id),
+                RegistrationMailboxAuthorization.mailbox_email == normalized,
+                RegistrationMailboxAuthorization.provider == "IMAP",
+            )
+        )
+        if existing is not None:
+            config = MailboxAuthorizationConfig(
+                mailbox_email=normalized,
+                imap_host=payload.imap_host,
+                imap_port=payload.imap_port,
+                use_tls=payload.use_tls,
+                username=payload.username,
+                credential_ref=existing.credential_ref,
+            )
+            try:
+                self.imap_client.test_connection(config, payload.password)
+            except Exception:
+                raise AppError(
+                    422, "IMAP_CONNECTION_FAILED", "IMAP 连接测试失败"
+                ) from None
+            previous_password = self.credential_store.get(
+                existing.credential_ref
+            )
+            existing.imap_host = payload.imap_host
+            existing.imap_port = payload.imap_port
+            existing.use_tls = payload.use_tls
+            existing.username = payload.username
+            existing.status = "ACTIVE"
+            self.credential_store.put(
+                existing.credential_ref, payload.password
+            )
+            try:
+                self.db.flush()
+            except IntegrityError:
+                self.db.rollback()
+                if previous_password is not None:
+                    self.credential_store.put(
+                        existing.credential_ref, previous_password
+                    )
+                else:
+                    self.credential_store.delete(existing.credential_ref)
+                raise AppError(
+                    409,
+                    "MAILBOX_AUTHORIZATION_CONFLICT",
+                    "邮箱授权已存在",
+                ) from None
+            self.audit.record(
+                actor_user_id=self.user.id,
+                actor_type="user",
+                category="business",
+                action="registration.mailbox_authorization.update",
+                target_type="registration_mailbox_authorization",
+                target_id=existing.id,
+                author_id=existing.author_id,
+                request_id=self.request_id,
+                result="success",
+                after={"status": "ACTIVE", "provider": "IMAP"},
+                allowed_fields={"status", "provider"},
+            )
+            self.db.commit()
+            return existing
+
         authorization_id = str(uuid4())
         config = MailboxAuthorizationConfig(
             mailbox_email=normalized,
@@ -106,7 +172,14 @@ class MailboxAuthorizationService:
             created_by=self.user.id,
         )
         self.db.add(record)
-        self.db.flush()
+        try:
+            self.db.flush()
+        except IntegrityError:
+            self.db.rollback()
+            self.credential_store.delete(config.credential_ref)
+            raise AppError(
+                409, "MAILBOX_AUTHORIZATION_CONFLICT", "邮箱授权已存在"
+            ) from None
         self.audit.record(
             actor_user_id=self.user.id,
             actor_type="user",

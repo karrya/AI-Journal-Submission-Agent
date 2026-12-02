@@ -902,4 +902,13 @@ describe('RegistrationView', () => {
     expect(wrapper.get('[data-test="create-registration-task"]').attributes('disabled')).toBeDefined()
   })
 
+  it('shows mailbox permission guidance when the grant lacks mailbox permissions', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    await selectSupportedTarget(wrapper)
+    await wrapper.get('[data-test="open-mailbox-authorization"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="mailbox-permission-error"]').text()).toContain('email:verification:read')
+  })
+
 })

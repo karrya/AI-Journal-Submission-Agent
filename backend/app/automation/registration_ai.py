@@ -114,41 +114,24 @@ class AIRegistrationAdapter:
         step_count = 0
         submitted = False
         email_verified = False
+        post_submit_clicks = 0
         while True:
             if self.clock() - started >= self.timeout_seconds:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
-            intervention = browser.intervene_on
+            prefer_email = (
+                submitted and data.mailbox is not None and not email_verified
+            )
+            intervention = (
+                browser.intervention_for(prefer_email=True)
+                if prefer_email and hasattr(browser, "intervention_for")
+                else browser.intervene_on
+            )
             if intervention:
                 return self._intervene(
                     data, browser, intervention, submitted=submitted
                 )
             try:
                 observation = browser.observe(sensitive_values=sensitive_values)
-                if (
-                    submitted
-                    and not email_verified
-                    and observation.get("signals", {}).get("email_verification")
-                ):
-                    if self.email_verifier is None or data.mailbox is None:
-                        return registration_handoff(
-                            "HANDOFF_EMAIL_NOT_AUTHORIZED",
-                            data.portal_url,
-                            last_external_action="SUBMITTING",
-                        )
-                    outcome = self.email_verifier.verify(
-                        data=data,
-                        browser=browser,
-                        checkpoint=checkpoint,
-                        timeout_seconds=self.email_timeout_seconds,
-                    )
-                    if outcome == "VERIFIED":
-                        email_verified = True
-                        continue
-                    return registration_handoff(
-                        f"HANDOFF_{outcome}",
-                        data.portal_url,
-                        last_external_action="SUBMITTING",
-                    )
                 raw_action = self.model.propose(observation)
                 action = RegistrationAction.model_validate(raw_action)
                 self.policy.validate(
@@ -174,15 +157,55 @@ class AIRegistrationAdapter:
             step_count += 1
             recent = (*recent[-1:], self._fingerprint(action))
 
-            if isinstance(action, HandoffAction):
-                return self._handoff(data, action.reason, submitted=submitted)
             if isinstance(action, FinishAction):
                 if not submitted:
                     return registration_handoff(
                         "HANDOFF_AI_ACTION_REJECTED", data.portal_url
                     )
-                return self._finish(data, browser, action.success_marker)
+                receipt = self._finish(data, browser, action.success_marker)
+                if receipt.status == "REGISTERED" or not observation.get(
+                    "signals", {}
+                ).get("email_verification"):
+                    return receipt
+
+            if (
+                submitted
+                and not email_verified
+                and observation.get("signals", {}).get("email_verification")
+            ):
+                if self.email_verifier is None or data.mailbox is None:
+                    return registration_handoff(
+                        "HANDOFF_EMAIL_NOT_AUTHORIZED",
+                        data.portal_url,
+                        last_external_action="SUBMITTING",
+                    )
+                outcome = self.email_verifier.verify(
+                    data=data,
+                    browser=browser,
+                    checkpoint=checkpoint,
+                    timeout_seconds=self.email_timeout_seconds,
+                )
+                if outcome == "VERIFIED":
+                    email_verified = True
+                    started = self.clock()
+                    continue
+                return registration_handoff(
+                    f"HANDOFF_{outcome}",
+                    data.portal_url,
+                    last_external_action="SUBMITTING",
+                )
+
+            if isinstance(action, HandoffAction):
+                return self._handoff(data, action.reason, submitted=submitted)
             if submitted:
+                if (
+                    isinstance(action, ClickAction)
+                    and action.intent in {"verify", "continue"}
+                    and post_submit_clicks < 2
+                ):
+                    post_submit_clicks += 1
+                    self._click(browser, action.labels, action.frame_path)
+                    continue
                 return registration_handoff(
                     "HANDOFF_SUBMISSION_UNKNOWN",
                     data.portal_url,

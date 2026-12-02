@@ -105,3 +105,46 @@ def test_mailbox_authorization_create_and_revoke(
     assert revoked.status_code == 200, revoked.text
     assert revoked.json()["status"] == "REVOKED"
     assert fake_store.values == {}
+
+
+def test_mailbox_authorization_can_be_reactivated_after_revoke(
+    client, operator_context, mailbox_records, monkeypatch
+):
+    fake_client = FakeMailboxClient()
+    fake_store = FakeCredentialStore()
+    monkeypatch.setattr(
+        "app.services.registration_mailbox.ImapMailboxClient",
+        lambda: fake_client,
+    )
+    monkeypatch.setattr(
+        "app.services.registration_mailbox.KeychainMailboxCredentialStore",
+        lambda: fake_store,
+    )
+    payload = {
+        "author_id": mailbox_records.author.id,
+        "authorization_id": mailbox_records.grant.id,
+        "mailbox_email": mailbox_records.registration_email.normalized_email,
+        "imap_host": "imap.example.com",
+        "imap_port": 993,
+        "use_tls": True,
+        "username": "synthetic-registration",
+        "password": "synthetic-password",
+    }
+    created = client.post(
+        "/api/v1/registration/mailbox-authorizations", json=payload
+    )
+    assert created.status_code == 201, created.text
+    authorization_id = created.json()["id"]
+
+    revoked = client.delete(
+        f"/api/v1/registration/mailbox-authorizations/{authorization_id}"
+    )
+    assert revoked.status_code == 200, revoked.text
+
+    reactivated = client.post(
+        "/api/v1/registration/mailbox-authorizations", json=payload
+    )
+    assert reactivated.status_code == 201, reactivated.text
+    assert reactivated.json()["id"] == authorization_id
+    assert reactivated.json()["status"] == "ACTIVE"
+    assert len(fake_store.values) == 1

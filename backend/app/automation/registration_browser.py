@@ -353,16 +353,23 @@ class VisibleRegistrationBrowser:
             "signals": observation.signals.model_dump(),
         }
 
-    @property
-    def intervene_on(self):
+    def intervention_for(self, *, prefer_email=False):
         if self._page is None:
             return None
         text = self._page.locator("body").inner_text().lower()
         if "captcha" in text:
             return "CAPTCHA"
-        if any(marker in text for marker in ("mfa", "2fa", "verification code", "多因素", "验证码")):
+        strong_mfa = ("mfa", "2fa", "multi-factor", "authenticator", "多因素")
+        if any(marker in text for marker in strong_mfa):
+            return "MFA"
+        email_otp = ("verification code", "one-time code", "验证码")
+        if not prefer_email and any(marker in text for marker in email_otp):
             return "MFA"
         return None
+
+    @property
+    def intervene_on(self):
+        return self.intervention_for(prefer_email=False)
 
     def intervene(self, kind, checkpoint):
         return {

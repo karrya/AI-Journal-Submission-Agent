@@ -12,6 +12,8 @@ export const PERMISSION_CODES = [
   'author:address:read',
   'author:profile:update',
   'account:register',
+  'email:verification:read',
+  'credential:use',
 ] as const
 
 export type PermissionCode = typeof PERMISSION_CODES[number]

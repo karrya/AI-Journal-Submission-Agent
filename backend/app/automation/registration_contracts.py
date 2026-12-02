@@ -36,6 +36,8 @@ class RegistrationData:
     publisher_code: str = ""
     trust_domains: tuple[str, ...] = ()
     mailbox: Any = None
+    mailbox_revalidate: Any = None
+    mailbox_on_read: Any = None
     task_started_at: datetime | None = None
     email_message_hash: str | None = None
 

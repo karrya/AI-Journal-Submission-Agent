@@ -1,0 +1,43 @@
+backend/app/api/v1/authors.py
+  s_364809ddfd3c68::t_c2f12e2f9a0177 17-18,130-175
+backend/app/api/v1/contract_manifest.py
+  s_364809ddfd3c68::t_28cafe43e8a020 94-108
+backend/app/automation/registration_data.py
+  s_364809ddfd3c68::t_964a33b8cb8774 25-29,197-201
+backend/app/main.py
+  s_364809ddfd3c68::t_19e872bd24f6ab 256,382-383
+backend/app/schemas/authors.py
+  s_364809ddfd3c68::t_913310e6d8f816 119-126
+backend/app/services/authors.py
+  s_364809ddfd3c68::t_37aab620b3b19b 12-15,41-42,239-246,249-328
+backend/tests/test_author_registration_password.py
+  s_364809ddfd3c68::t_adc0968a2e4cfe 1-75
+backend/tests/test_contract_manifest.py
+  s_364809ddfd3c68::t_b04c4f330c2391 58-72
+backend/tests/test_registration_data.py
+  s_364809ddfd3c68::t_e1dcd92fff7c6d 195-213
+frontend/src/api/authors.ts
+  s_364809ddfd3c68::t_7f0445b2c48b65 97-100,320-348
+frontend/src/views/authors/AuthorDetailView.test.ts
+  s_364809ddfd3c68::t_6222ca0ecfec05 595-643
+frontend/src/views/authors/AuthorDetailView.vue
+  s_364809ddfd3c68::t_2b2d8169e81484 8,12,17,69-75,118-123,187-268,504-554
+docs/api/v0.1-openapi.json
+  s_364809ddfd3c68::t_a102826eb06097 654-852,7766-7795
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "3d9ff28b834177f2c13333f017b5e3f75482144a",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

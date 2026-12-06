@@ -263,6 +263,37 @@ def test_wrong_password_does_not_fall_through_to_registration():
     assert not any(label == "givenNames" for label, _ in browser.fills)
 
 
+def test_login_with_chinese_field_labels():
+    browser = FakeBrowser(
+        [
+            observation(
+                url="https://idp.example/gateway",
+                controls=[control("邮箱", input_type="text", required=True)],
+                buttons=["继续"],
+            ),
+            observation(
+                url="https://idp.example/gateway/password",
+                controls=[control("密码", input_type="password", required=True)],
+                buttons=["继续"],
+            ),
+            observation(
+                url="https://submission.example/new-submission/1",
+                controls=[],
+                buttons=[],
+                title="Wiley Authors",
+            ),
+        ],
+        bodies=["", "", "退出登录"],
+    )
+
+    result = login_first_then_prepare(browser, data())
+
+    assert result.outcome == "LOGGED_IN"
+    assert ("邮箱", "synthetic-login") in browser.fills
+    assert ("密码", "classified-secret") in browser.fills
+    assert browser.clicks == ["继续", "继续"]
+
+
 def test_rejects_optional_cookies_before_filling():
     browser = FakeBrowser(
         [

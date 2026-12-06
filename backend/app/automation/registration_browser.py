@@ -94,9 +94,11 @@ class VisibleRegistrationBrowser:
         locale="en-US",
         timezone_id=None,
         proxy_url=None,
+        cdp_url=None,
         min_action_delay=0.4,
         max_action_delay=1.2,
     ):
+        self.cdp_url = cdp_url
         self.allowed_hosts = {host.lower().rstrip(".") for host in allowed_hosts}
         self.trust_domains = tuple(
             host.lower().rstrip(".") for host in trust_domains
@@ -122,6 +124,19 @@ class VisibleRegistrationBrowser:
         if self._page is not None:
             return
         self._playwright = sync_playwright().start()
+        if self.cdp_url:
+            self._browser = self._playwright.chromium.connect_over_cdp(
+                self.cdp_url
+            )
+            contexts = self._browser.contexts
+            self._context = (
+                contexts[0] if contexts else self._browser.new_context()
+            )
+            pages = self._context.pages
+            self._page = (
+                pages[0] if pages else self._context.new_page()
+            )
+            return
         args = [
             "--disable-blink-features=AutomationControlled",
             "--no-first-run",
@@ -191,6 +206,17 @@ class VisibleRegistrationBrowser:
             route.abort()
             return
         route.continue_()
+
+    def attach(self):
+        self._start()
+        if self._page is None:
+            raise RegistrationAutomationError(
+                "BROWSER_NOT_OPENED", "无法连接现有浏览器"
+            )
+        self._assert_allowed(self._page.url)
+        if self.url_checker is not None:
+            self.url_checker.assert_allowed(self._page.url)
+        return self._page.url
 
     def open(self, url):
         self.trust_expansion_required_host = None
@@ -515,6 +541,14 @@ class VisibleRegistrationBrowser:
         ).hexdigest()
 
     def close(self):
+        if self.cdp_url:
+            self._context = None
+            self._browser = None
+            self._page = None
+            if self._playwright is not None:
+                self._playwright.stop()
+            self._playwright = None
+            return
         if self._context is not None:
             self._context.close()
         if self._browser is not None:

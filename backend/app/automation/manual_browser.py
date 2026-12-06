@@ -39,7 +39,7 @@ _COOKIE_REJECT_LABELS = frozenset(
     }
 )
 _LOGIN_LABELS = frozenset(
-    {"sign in", "log in", "login", "continue", "登录"}
+    {"sign in", "log in", "login", "continue", "登录", "继续"}
 )
 _REGISTER_LABELS = frozenset(
     {"register", "create account", "sign up", "注册"}
@@ -60,6 +60,8 @@ _LOGIN_SUCCESS_MARKERS = (
     "my submissions",
     "dashboard",
     "submission system",
+    "退出登录",
+    "注销",
 )
 _REGISTRATION_SUCCESS_MARKERS = (
     "registration complete",
@@ -110,9 +112,15 @@ def _value_for(control, data: RegistrationData, given: str, family: str):
     autocomplete = (getattr(control, "autocomplete", None) or "").casefold()
     raw = f"{control.label} {autocomplete}"
     normalized = _normalized(raw)
-    if input_type == "password" or "password" in normalized:
+    if input_type == "password" or "password" in normalized or "密码" in normalized:
         return data.secret
-    if input_type == "email" or "email" in normalized or autocomplete == "email":
+    if (
+        input_type == "email"
+        or "email" in normalized
+        or "邮箱" in normalized
+        or "电子邮件" in normalized
+        or autocomplete == "email"
+    ):
         return data.login_name
     if "username" in normalized or "user name" in normalized:
         return data.login_name
@@ -120,6 +128,7 @@ def _value_for(control, data: RegistrationData, given: str, family: str):
         "given" in normalized
         or "first name" in normalized
         or "firstname" in normalized
+        or normalized == "名"
         or autocomplete == "given-name"
     ):
         return given
@@ -128,6 +137,7 @@ def _value_for(control, data: RegistrationData, given: str, family: str):
         or "last name" in normalized
         or "lastname" in normalized
         or "surname" in normalized
+        or normalized == "姓"
         or autocomplete == "family-name"
     ):
         return family
@@ -258,6 +268,8 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
             for control in observation.controls
             if (control.input_type or "").casefold() == "email"
             or "email" in _normalized(control.label)
+            or "邮箱" in _normalized(control.label)
+            or "电子邮件" in _normalized(control.label)
         ),
         None,
     )

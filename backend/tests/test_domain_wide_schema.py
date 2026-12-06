@@ -32,6 +32,12 @@ EXPECTED_TABLES = {
     "registration_tasks",
     "registration_confirmations",
     "registration_mailbox_authorizations",
+    "manuscript_import_jobs",
+    "manuscript_import_items",
+    "manuscript_metadata_candidates",
+    "manuscript_generation_jobs",
+    "manuscript_documents",
+    "manuscript_document_renditions",
 }
 
 

@@ -42,6 +42,12 @@ EXPECTED_TABLES = {
     "registration_tasks",
     "registration_confirmations",
     "registration_mailbox_authorizations",
+    "manuscript_import_jobs",
+    "manuscript_import_items",
+    "manuscript_metadata_candidates",
+    "manuscript_generation_jobs",
+    "manuscript_documents",
+    "manuscript_document_renditions",
 }
 
 NEW_MODELS = {
@@ -635,7 +641,7 @@ def test_mig_01_empty_upgrade_head_is_cleanly_repeatable(db_engine):
             name: inspect(db_engine).get_table_options(name) for name in EXPECTED_TABLES
         } == first_options
         with db_engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
             assert connection.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
     finally:
         command.upgrade(config, "head")
@@ -749,7 +755,7 @@ def test_invalid_legacy_issn_aborts_before_any_ddl(db_engine, db_session):
     db_session.commit()
     command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
     if previous_url is None:
         os.environ.pop("ALEMBIC_DATABASE_URL", None)
     else:

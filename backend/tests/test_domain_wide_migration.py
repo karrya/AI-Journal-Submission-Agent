@@ -134,7 +134,7 @@ def test_0010_merges_existing_data_before_dropping_redundant_tables(
 
     inspector = inspect(db_engine)
     table_names = set(inspector.get_table_names())
-    assert len(table_names - {"alembic_version"}) == 24
+    assert len(table_names - {"alembic_version"}) == 30
     assert {
         "publisher_registration_support",
         "publisher_aliases",

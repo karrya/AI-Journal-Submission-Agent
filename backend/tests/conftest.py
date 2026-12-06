@@ -59,6 +59,12 @@ def clear_test_data(connection: Connection) -> None:
     if "users" in table_names:
         connection.execute(text("UPDATE users SET created_by = NULL"))
     for table in (
+        "manuscript_document_renditions",
+        "manuscript_documents",
+        "manuscript_generation_jobs",
+        "manuscript_metadata_candidates",
+        "manuscript_import_items",
+        "manuscript_import_jobs",
         "registration_confirmations",
         "registration_tasks",
         "registration_mailbox_authorizations",

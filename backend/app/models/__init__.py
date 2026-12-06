@@ -17,6 +17,14 @@ from app.models.discovery import (
 from app.models.files import FileFamily, ManuscriptFile
 from app.models.journals import Journal, Publisher
 from app.models.manuscripts import Manuscript, ManuscriptAuthor, ManuscriptVersion
+from app.models.manuscript_pipeline import (
+    ManuscriptDocument,
+    ManuscriptDocumentRendition,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    ManuscriptImportJob,
+    ManuscriptMetadataCandidate,
+)
 from app.models.registration import (
     RegistrationConfirmation,
     RegistrationMailboxAuthorization,
@@ -41,6 +49,12 @@ __all__ = [
     "ManuscriptAuthor",
     "ManuscriptFile",
     "ManuscriptVersion",
+    "ManuscriptDocument",
+    "ManuscriptDocumentRendition",
+    "ManuscriptGenerationJob",
+    "ManuscriptImportItem",
+    "ManuscriptImportJob",
+    "ManuscriptMetadataCandidate",
     "OperationLog",
     "Publisher",
     "RegistrationConfirmation",

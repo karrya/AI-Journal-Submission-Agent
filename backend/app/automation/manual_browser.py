@@ -233,6 +233,9 @@ def _bring_to_front(browser) -> None:
 
 def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
     filled: list[str] = []
+    wait = getattr(browser, "wait", None)
+    if callable(wait):
+        wait(5)
     challenge = _challenge(browser)
     if challenge:
         _bring_to_front(browser)

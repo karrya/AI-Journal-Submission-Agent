@@ -2718,6 +2718,274 @@
         }
       }
     },
+    "/api/v1/manuscript-imports": {
+      "post": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "上传并创建稿件压缩包导入任务",
+        "operationId": "create_manuscript_import_api_v1_manuscript_imports_post",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_manuscript_import_api_v1_manuscript_imports_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受处理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}": {
+      "get": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "获取稿件压缩包导入任务",
+        "operationId": "get_manuscript_import_api_v1_manuscript_imports__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "取消稿件压缩包导入任务",
+        "operationId": "cancel_manuscript_import_api_v1_manuscript_imports__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "重试稿件压缩包导入任务",
+        "operationId": "retry_manuscript_import_api_v1_manuscript_imports__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/versions/{version_id}/files": {
       "get": {
         "tags": [
@@ -8693,6 +8961,45 @@
         ],
         "title": "授权用户选项"
       },
+      "Body_create_manuscript_import_api_v1_manuscript_imports_post": {
+        "properties": {
+          "archive": {
+            "type": "string",
+            "format": "binary",
+            "title": "稿件压缩包"
+          },
+          "owner_author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "所有者作者 ID"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "幂等键"
+          },
+          "manuscript_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "稿件 ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "archive",
+          "owner_author_id",
+          "idempotency_key"
+        ],
+        "title": "稿件压缩包导入请求"
+      },
       "Body_upload_file_api_v1_manuscripts__manuscript_id__versions__version_id__files_post": {
         "properties": {
           "file": {
@@ -9709,6 +10016,90 @@
           "candidates"
         ],
         "title": "期刊识别响应"
+      },
+      "ImportJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "manuscript_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "稿件 ID"
+          },
+          "owner_author_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "所有者作者 ID"
+          },
+          "status": {
+            "type": "string",
+            "title": "状态"
+          },
+          "current_step": {
+            "type": "string",
+            "title": "当前注册步骤"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "进度"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "已尝试次数"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "是否可重试"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "更新时间"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "完成时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "manuscript_id",
+          "owner_author_id",
+          "status",
+          "current_step",
+          "progress",
+          "attempt_count",
+          "retryable",
+          "created_at",
+          "updated_at",
+          "completed_at"
+        ],
+        "title": "稿件压缩包导入任务响应"
       },
       "InstitutionCreate": {
         "properties": {

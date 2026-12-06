@@ -19,6 +19,7 @@ from app.api.v1 import (
     identification,
     journals,
     manuscripts,
+    manuscript_imports,
     readiness,
     registration,
     users,
@@ -49,6 +50,10 @@ _OPENAPI_SUMMARIES = {
     "confirm_task_candidate": "确认网络识别候选",
     "list_submission_portals": "获取期刊投稿入口与证据",
     "list_registration_publishers": "获取注册出版社支持列表",
+    "create_manuscript_import": "上传并创建稿件压缩包导入任务",
+    "get_manuscript_import": "获取稿件压缩包导入任务",
+    "cancel_manuscript_import": "取消稿件压缩包导入任务",
+    "retry_manuscript_import": "重试稿件压缩包导入任务",
     "list_registration_journals": "获取出版社可注册期刊",
     "configure_registration_publisher": "配置出版社注册支持",
     "list_registration_adapters": "获取注册平台适配器",
@@ -208,6 +213,7 @@ _OPENAPI_FIELD_TITLES = {
     "extension": "文件扩展名",
     "family_name": "姓",
     "file": "文件",
+    "archive": "稿件压缩包",
     "file_family_id": "文件族 ID",
     "file_id": "文件 ID",
     "file_type": "文件类型",
@@ -261,6 +267,9 @@ _OPENAPI_FIELD_TITLES = {
     "conflict_reason": "冲突原因",
     "task_type": "任务类型",
     "task_id": "任务 ID",
+    "job_id": "稿件导入任务 ID",
+    "attempt_count": "已尝试次数",
+    "completed_at": "完成时间",
     "progress": "进度",
     "expected_updated_at": "预期更新时间",
     "confirmation_note": "确认说明",
@@ -468,6 +477,8 @@ _OPENAPI_COMPONENT_TITLES = {
     "RegistrationPortalUpdate": "注册入口配置更新请求",
     "RegistrationPortalCreate": "人工核验投稿入口创建请求",
     "ManualRegistrationConfirmRequest": "人工确认注册完成请求",
+    "ImportJobResponse": "稿件压缩包导入任务响应",
+    "Body_create_manuscript_import_api_v1_manuscript_imports_post": "稿件压缩包导入请求",
     "RegistrationHandoffResponse": "注册任务人工接管信息响应",
     "RegistrationTaskCreate": "注册任务创建请求",
     "RegistrationTaskResponse": "注册任务响应",
@@ -564,6 +575,7 @@ app.include_router(readiness.router)
 app.include_router(auth.router)
 app.include_router(authors.router)
 app.include_router(manuscripts.router)
+app.include_router(manuscript_imports.router)
 app.include_router(files.router)
 app.include_router(authorizations.router)
 app.include_router(journals.router)

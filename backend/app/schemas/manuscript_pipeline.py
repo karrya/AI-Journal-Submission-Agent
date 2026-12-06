@@ -1,6 +1,10 @@
 """Public enums and typed contracts for manuscript archive processing."""
 
+from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
+
+from app.schemas.common import OutputModel
 
 
 class DocumentType(StrEnum):
@@ -56,3 +60,17 @@ class RenditionFormat(StrEnum):
 class RenditionKind(StrEnum):
     DRAFT = "DRAFT"
     FINAL = "FINAL"
+
+
+class ImportJobResponse(OutputModel):
+    id: UUID
+    manuscript_id: UUID | None
+    owner_author_id: UUID
+    status: str
+    current_step: str
+    progress: int
+    attempt_count: int
+    retryable: bool
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None

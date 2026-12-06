@@ -15,6 +15,7 @@ from app.schemas import (
     identification,
     journals,
     manuscripts,
+    manuscript_pipeline,
     registration,
     users,
 )
@@ -152,6 +153,10 @@ EXPECTED_ROUTES = {
     ("GET", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     ("PATCH", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     ("DELETE", "/manuscripts/{manuscript_id}", "None"),
+    ("POST", "/manuscript-imports", "ImportJobResponse"),
+    ("GET", "/manuscript-imports/{job_id}", "ImportJobResponse"),
+    ("POST", "/manuscript-imports/{job_id}/cancel", "ImportJobResponse"),
+    ("POST", "/manuscript-imports/{job_id}/retry", "ImportJobResponse"),
     ("GET", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("PUT", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("GET", "/manuscripts/{manuscript_id}/versions", "ManuscriptVersionPage"),
@@ -255,6 +260,7 @@ def test_manifest_response_names_resolve_to_schema_exports():
         identification,
         journals,
         manuscripts,
+        manuscript_pipeline,
         registration,
         users,
     )

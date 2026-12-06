@@ -1,0 +1,21 @@
+backend/app/automation/manual_browser.py
+  s_364809ddfd3c68::t_098b7f9635ebf2 267-301,319-323,353,412-414
+backend/tests/test_registration_manual_browser.py
+  s_364809ddfd3c68::t_ba1c3151addc0f 325-375,378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "28e24be7af23fdbc99f9825b94201d16c8b0d452",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

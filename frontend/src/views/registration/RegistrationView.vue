@@ -74,6 +74,9 @@ const STEP_LABELS: Record<string, string> = {
   HANDOFF_CAPTCHA: '请完成人机验证',
   HANDOFF_LOGIN: '请完成登录',
   HANDOFF_MFA: '请完成多因素验证',
+  WAITING_CAPTCHA: '等待人机验证',
+  WAITING_LOGIN: '等待登录',
+  WAITING_MFA: '等待多因素验证',
 }
 const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'])
 

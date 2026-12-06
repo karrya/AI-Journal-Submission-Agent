@@ -71,6 +71,33 @@ export interface MailboxAuthorizationCreate {
   password: string
 }
 
+export interface RegistrationAccount {
+  author_id: string
+  author_name: string
+  publisher_id: string
+  publisher_name: string
+  journal_id: string | null
+  journal_name: string
+  registration_email: string
+  result: 'SUCCESS' | 'FAILED' | 'PENDING' | 'CANCELLED'
+  task_status: string
+  current_step: string | null
+  last_activity_at: string
+  success_count: number
+  failed_count: number
+  cancelled_count: number
+  total_count: number
+}
+
+export interface RegistrationAccountQuery {
+  page?: number
+  page_size?: number
+  author_id?: string
+  publisher_id?: string
+  journal_id?: string
+  result?: RegistrationAccount['result']
+}
+
 export interface RegistrationTaskQuery {
   page?: number
   page_size?: number
@@ -98,6 +125,15 @@ export async function getRegistrationTasks(
   query: RegistrationTaskQuery = {},
 ): Promise<Page<RegistrationTask>> {
   const response = await api.get<Page<RegistrationTask>>('/registration/tasks', {
+    params: { page: 1, page_size: 20, ...query },
+  })
+  return response.data
+}
+
+export async function getRegistrationAccounts(
+  query: RegistrationAccountQuery = {},
+): Promise<Page<RegistrationAccount>> {
+  const response = await api.get<Page<RegistrationAccount>>('/registration/accounts', {
     params: { page: 1, page_size: 20, ...query },
   })
   return response.data

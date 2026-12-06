@@ -53,6 +53,7 @@ EXPECTED_ROUTES = {
     ("PUT", "/registration/publishers/{publisher_id}/support", "PublisherSupportResponse"),
     ("POST", "/registration/tasks", "RegistrationTaskResponse"),
     ("GET", "/registration/tasks", "RegistrationTaskPage"),
+    ("GET", "/registration/accounts", "RegistrationAccountPage"),
     ("GET", "/registration/tasks/{task_id}", "RegistrationTaskResponse"),
     ("DELETE", "/registration/tasks/{task_id}", "None"),
     (

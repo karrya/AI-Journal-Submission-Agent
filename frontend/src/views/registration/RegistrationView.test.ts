@@ -36,6 +36,12 @@ const task = {
   id: 't1', author_id: 'a1', publisher_id: 'p1', journal_id: 'j1', platform_code: 'EM',
   task_status: 'PENDING', current_step: '等待执行', retryable: false, created_at: now,
 }
+const account = {
+  author_id: 'a1', author_name: 'Author One', publisher_id: 'p1', publisher_name: 'Elsevier',
+  journal_id: 'j1', journal_name: 'Journal of Tests', registration_email: 'author@example.org',
+  result: 'SUCCESS', task_status: 'REGISTERED', current_step: 'COMPLETED', last_activity_at: now,
+  success_count: 1, failed_count: 0, cancelled_count: 0, total_count: 1,
+}
 const authorization = {
   id: 'grant-1', author_id: 'a1', user_id: 'u1', permissions: ['account:register'],
   valid_from: '2026-11-19T07:00:00Z', valid_to: '2026-11-20T07:00:00Z', evidence_ref: null,
@@ -236,6 +242,92 @@ describe('RegistrationView', () => {
     expect(wrapper.text()).not.toContain('author@example.com')
     expect(wrapper.find('[data-test="publisher-accounts"]').exists()).toBe(false)
     expect(adapter.mock.calls.some(([config]) => config.url === '/publisher-accounts')).toBe(false)
+  })
+
+  it('shows full account emails and reveals passwords only on request', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/accounts') return success(config, page([account]))
+      if (config.method === 'post' && config.url === '/authors/a1/registration-password/reveal') {
+        return success(config, { password: 'secret-password' })
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="show-registration-accounts"]').trigger('click')
+    await flushPromises()
+
+    const accounts = wrapper.get('[data-test="registration-accounts"]')
+    expect(accounts.text()).toContain('Author One')
+    expect(accounts.text()).toContain('Journal of Tests')
+    expect(accounts.text()).toContain('author@example.org')
+    expect(accounts.text()).toContain('••••••••')
+    expect(accounts.text()).not.toContain('secret-password')
+    expect(adapter.mock.calls.some(([config]) => config.url?.endsWith('/registration-password/reveal'))).toBe(false)
+
+    await wrapper.get('[data-test="reveal-account-password-a1-j1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="account-password-a1-j1"]').text()).toBe('secret-password')
+
+    await wrapper.get('[data-test="hide-account-password-a1-j1"]').trigger('click')
+    expect(wrapper.find('[data-test="account-password-a1-j1"]').exists()).toBe(false)
+    expect(accounts.text()).not.toContain('secret-password')
+    expect(accounts.text()).toContain('••••••••')
+  })
+
+  it('ignores a late password response after refreshing accounts', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    let resolveReveal!: (value: AxiosResponse<{ password: string }>) => void
+    let revealConfig!: InternalAxiosRequestConfig
+    const pendingReveal = new Promise<AxiosResponse<{ password: string }>>((resolve) => {
+      resolveReveal = resolve
+    })
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/accounts') return success(config, page([account]))
+      if (config.method === 'post' && config.url === '/authors/a1/registration-password/reveal') {
+        revealConfig = config
+        return pendingReveal
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="show-registration-accounts"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-test="reveal-account-password-a1-j1"]').trigger('click')
+    await wrapper.get('[data-test="registration-accounts"] .section-heading .secondary-button').trigger('click')
+    await flushPromises()
+    resolveReveal(success(revealConfig, { password: 'late-secret-password' }))
+    await flushPromises()
+
+    const accounts = wrapper.get('[data-test="registration-accounts"]')
+    expect(accounts.text()).not.toContain('late-secret-password')
+    expect(accounts.text()).toContain('••••••••')
+    expect(wrapper.find('[data-test="account-password-a1-j1"]').exists()).toBe(false)
+  })
+
+  it('shows a useful message when an account password has not been set', async () => {
+    const defaultAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/accounts') return success(config, page([account]))
+      if (config.method === 'post' && config.url === '/authors/a1/registration-password/reveal') {
+        throw failure(config, 404, {
+          code: 'REGISTRATION_PASSWORD_NOT_SET', message: '尚未设置注册密码', request_id: null, details: null,
+        })
+      }
+      return defaultAdapter(config)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="show-registration-accounts"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="reveal-account-password-a1-j1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="account-password-error-a1-j1"]').text()).toContain('尚未设置注册密码')
+    expect(wrapper.text()).not.toContain('secret-password')
   })
 
   it('loads journals after publisher selection and submits a read-only confirmed target', async () => {

@@ -6,7 +6,8 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,7 +28,10 @@ from app.models import (
 )
 from app.repositories.authorizations import AuthorizationRepository
 from app.repositories.registration import RegistrationRepository
-from app.schemas.registration import RegistrationTaskCreate
+from app.schemas.registration import (
+    RegistrationAccountItem,
+    RegistrationTaskCreate,
+)
 from app.services.audit import AuditService
 from app.services.permissions import (
     Permission,
@@ -705,6 +709,173 @@ class RegistrationService:
             .limit(page_size)
         )
         return list(records), total
+
+    def list_accounts(
+        self,
+        filters: Mapping[str, object] | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> tuple[list[RegistrationAccountItem], int]:
+        if page < 1:
+            raise ValueError("page must be greater than or equal to 1")
+        if page_size < 1 or page_size > 100:
+            raise ValueError("page_size must be between 1 and 100")
+        filters = filters or {}
+        authorized_grants = self._authorized_grant_ids()
+        if not authorized_grants:
+            return [], 0
+
+        predicates: list[ColumnElement[bool]] = [
+            RegistrationTask.authorization_id.in_(authorized_grants),
+            RegistrationTask.task_status != "DELETED",
+            Author.deleted_at.is_(None),
+            Publisher.deleted_at.is_(None),
+            or_(
+                RegistrationTask.journal_id.is_(None),
+                Journal.deleted_at.is_(None),
+            ),
+        ]
+        for field in ("author_id", "publisher_id", "journal_id"):
+            value = filters.get(field)
+            if value is not None:
+                predicates.append(getattr(RegistrationTask, field) == value)
+
+        terminal_statuses = {"REGISTERED", "FAILED", "CANCELLED", "EXPIRED"}
+        pending_predicate = RegistrationTask.task_status.not_in(terminal_statuses)
+        failed_predicate = RegistrationTask.task_status.in_(["FAILED", "EXPIRED"])
+        success_count = func.sum(
+            case((RegistrationTask.task_status == "REGISTERED", 1), else_=0)
+        )
+        pending_count = func.sum(case((pending_predicate, 1), else_=0))
+        failed_count = func.sum(case((failed_predicate, 1), else_=0))
+        cancelled_count = func.sum(
+            case((RegistrationTask.task_status == "CANCELLED", 1), else_=0)
+        )
+        activity = func.coalesce(
+            RegistrationTask.last_activity_at, RegistrationTask.created_at
+        )
+        group_activity = func.max(activity)
+        result = case(
+            (success_count > 0, "SUCCESS"),
+            (pending_count > 0, "PENDING"),
+            (failed_count > 0, "FAILED"),
+            else_="CANCELLED",
+        )
+        statement = (
+            select(
+                RegistrationTask.author_id,
+                RegistrationTask.journal_id,
+                result.label("result"),
+                group_activity.label("last_activity_at"),
+                success_count.label("success_count"),
+                failed_count.label("failed_count"),
+                cancelled_count.label("cancelled_count"),
+                func.count(RegistrationTask.id).label("total_count"),
+            )
+            .join(Author, Author.id == RegistrationTask.author_id)
+            .join(Publisher, Publisher.id == RegistrationTask.publisher_id)
+            .outerjoin(Journal, Journal.id == RegistrationTask.journal_id)
+            .where(*predicates)
+            .group_by(RegistrationTask.author_id, RegistrationTask.journal_id)
+        )
+        if filters.get("result") is not None:
+            statement = statement.having(result == filters["result"])
+        total = (
+            self.db.scalar(select(func.count()).select_from(statement.subquery())) or 0
+        )
+        groups = self.db.execute(
+            statement.order_by(
+                group_activity.desc(),
+                RegistrationTask.author_id.asc(),
+                RegistrationTask.journal_id.asc(),
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        if not groups:
+            return [], total
+
+        group_predicate = or_(
+            *(
+                and_(
+                    RegistrationTask.author_id == group.author_id,
+                    (
+                        RegistrationTask.journal_id.is_(None)
+                        if group.journal_id is None
+                        else RegistrationTask.journal_id == group.journal_id
+                    ),
+                )
+                for group in groups
+            )
+        )
+        details = (
+            select(
+                RegistrationTask.id,
+                RegistrationTask.author_id,
+                RegistrationTask.publisher_id,
+                RegistrationTask.journal_id,
+                RegistrationTask.registration_email_snapshot,
+                RegistrationTask.task_status,
+                RegistrationTask.current_step,
+                Author.display_name.label("author_name"),
+                Publisher.name.label("publisher_name"),
+                Journal.name.label("journal_name"),
+            )
+            .join(Author, Author.id == RegistrationTask.author_id)
+            .join(Publisher, Publisher.id == RegistrationTask.publisher_id)
+            .outerjoin(Journal, Journal.id == RegistrationTask.journal_id)
+            .where(*predicates, group_predicate)
+            .order_by(
+                activity.desc(),
+                RegistrationTask.created_at.desc(),
+                RegistrationTask.id.asc(),
+            )
+        )
+        grouped: dict[tuple[str, str | None], list[Row[Any]]] = {}
+        for row in self.db.execute(details).all():
+            grouped.setdefault((row.author_id, row.journal_id), []).append(row)
+
+        accounts: list[RegistrationAccountItem] = []
+        for group in groups:
+            rows = grouped[(group.author_id, group.journal_id)]
+            if group.result == "SUCCESS":
+                representative = next(
+                    row for row in rows if row.task_status == "REGISTERED"
+                )
+            elif group.result == "PENDING":
+                representative = next(
+                    row for row in rows if row.task_status not in terminal_statuses
+                )
+            elif group.result == "FAILED":
+                representative = next(
+                    row for row in rows if row.task_status in {"FAILED", "EXPIRED"}
+                )
+            else:
+                representative = next(
+                    row for row in rows if row.task_status == "CANCELLED"
+                )
+            accounts.append(
+                RegistrationAccountItem(
+                    author_id=group.author_id,
+                    author_name=representative.author_name,
+                    publisher_id=representative.publisher_id,
+                    publisher_name=representative.publisher_name,
+                    journal_id=group.journal_id,
+                    journal_name=representative.journal_name or "未关联期刊",
+                    registration_email=(
+                        representative.registration_email_snapshot or "未记录"
+                    ),
+                    result=group.result,
+                    task_status=representative.task_status,
+                    current_step=representative.current_step,
+                    last_activity_at=group.last_activity_at,
+                    success_count=int(group.success_count),
+                    failed_count=int(group.failed_count),
+                    cancelled_count=int(group.cancelled_count),
+                    total_count=group.total_count,
+                )
+            )
+        return accounts, total
 
     def _task_for_update(self, task_id: str) -> RegistrationTask:
         task = self.db.scalar(

@@ -38,11 +38,13 @@ import {
 import AppModal from '../../components/AppModal.vue'
 import AppConfirmDialog from '../../components/AppConfirmDialog.vue'
 import RegistrationHandoffDialog from '../../components/RegistrationHandoffDialog.vue'
+import RegistrationAccounts from './RegistrationAccounts.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.user?.roles.includes('system_admin') ?? false)
+const activeWorkspace = ref<'tasks' | 'accounts'>('tasks')
 
 const TASK_STATUS_LABELS: Record<string, string> = {
   PENDING: '待执行',
@@ -940,7 +942,7 @@ onUnmounted(() => {
         <h1 id="registration-title">注册任务工作台</h1>
         <p class="page-intro">集中核对授权目标、跟踪任务状态并处理人工介入。仅支持已核验的出版社与平台。</p>
       </div>
-      <span class="scope-note">规则允许时自动执行注册；必要时人工接管；不展示密码、凭据引用或完整验证链接</span>
+      <span class="scope-note">规则允许时自动执行注册；必要时人工接管；注册密码仅按需查看，不展示凭据引用或完整验证链接</span>
     </header>
 
     <p v-if="catalogError" class="inline-alert" role="alert">
@@ -1130,9 +1132,26 @@ onUnmounted(() => {
       </ul>
     </AppModal>
 
+    <nav class="workspace-tabs" aria-label="注册工作区">
+      <button
+        type="button"
+        data-test="show-registration-tasks"
+        :class="{ active: activeWorkspace === 'tasks' }"
+        :aria-pressed="activeWorkspace === 'tasks'"
+        @click="activeWorkspace = 'tasks'"
+      >注册任务</button>
+      <button
+        type="button"
+        data-test="show-registration-accounts"
+        :class="{ active: activeWorkspace === 'accounts' }"
+        :aria-pressed="activeWorkspace === 'accounts'"
+        @click="activeWorkspace = 'accounts'"
+      >注册账号</button>
+    </nav>
+
     <p v-if="actionMessage" class="action-message" role="status">{{ actionMessage }}</p>
 
-    <div class="workspace-grid">
+    <div v-show="activeWorkspace === 'tasks'" class="workspace-grid">
       <section class="workbench-panel task-panel" data-test="registration-task-list" :aria-busy="tasksLoading" aria-labelledby="registration-tasks-title">
         <div class="section-heading">
           <div><p class="section-kicker">02 · 任务队列</p><h2 id="registration-tasks-title">注册任务</h2></div>
@@ -1293,7 +1312,7 @@ onUnmounted(() => {
       @cancel="closeHandoff"
     />
 
-    <section class="workbench-panel manual-panel" aria-labelledby="manual-center-title">
+    <section v-show="activeWorkspace === 'tasks'" class="workbench-panel manual-panel" aria-labelledby="manual-center-title">
       <div class="section-heading"><div><p class="section-kicker">04 · 人工处理中心</p><h2 id="manual-center-title">需要人工关注的任务</h2></div><span>仅查看与定位，不执行外部操作</span></div>
       <div class="manual-grid">
         <section v-for="group in manualGroups" :key="group.id" class="manual-group" :data-test="`manual-${group.id}`" :aria-label="group.title">
@@ -1306,6 +1325,8 @@ onUnmounted(() => {
         </section>
       </div>
     </section>
+
+    <RegistrationAccounts v-if="activeWorkspace === 'accounts'" />
 
     </div>
 
@@ -1370,6 +1391,9 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .danger-text-button { color: #9a2f2f; }
 .inline-alert { margin: 12px 0; padding: 11px 13px; color: #7e2828; background: #fff5f4; border: 1px solid #ebc7c3; border-radius: 8px; line-height: 1.6; }
 .action-message { padding: 12px 14px; color: #245c47; background: #eff8f3; border: 1px solid #c9e3d5; border-radius: 8px; }
+.workspace-tabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.workspace-tabs button { min-height: 42px; padding: 8px 18px; color: var(--ink-secondary); font-weight: 650; background: transparent; border: 0; border-bottom: 3px solid transparent; }
+.workspace-tabs button.active { color: #285fbd; border-bottom-color: #285fbd; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, .85fr); gap: 22px; }
 .task-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; padding: 16px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 9px; }
 .task-filters label { align-self: end; font-size: 12px; font-weight: 650; }

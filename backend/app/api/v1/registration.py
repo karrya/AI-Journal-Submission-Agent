@@ -35,6 +35,7 @@ from app.schemas.registration import (
     ManualRegistrationConfirmRequest,
     PublisherSupportListResponse,
     PublisherSupportResponse,
+    RegistrationAccountPage,
     RegistrationHandoffResponse,
     RegistrationTaskCreate,
     RegistrationTaskPage,
@@ -659,6 +660,40 @@ def list_registration_tasks(
     )
     return RegistrationTaskPage(
         items=[RegistrationTaskResponse.model_validate(record) for record in records],
+        page=page,
+        page_size=page_size,
+        total=total,
+    )
+
+
+@router.get(
+    "/registration/accounts",
+    response_model=RegistrationAccountPage,
+    responses=VALIDATION_RESPONSE,
+)
+def list_registration_accounts(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    author_id: UUID | None = None,
+    publisher_id: UUID | None = None,
+    journal_id: UUID | None = None,
+    result: Literal["SUCCESS", "FAILED", "PENDING", "CANCELLED"] | None = None,
+) -> RegistrationAccountPage:
+    records, total = registration_service(db, principal, request).list_accounts(
+        {
+            "author_id": str(author_id) if author_id else None,
+            "publisher_id": str(publisher_id) if publisher_id else None,
+            "journal_id": str(journal_id) if journal_id else None,
+            "result": result,
+        },
+        page=page,
+        page_size=page_size,
+    )
+    return RegistrationAccountPage(
+        items=records,
         page=page,
         page_size=page_size,
         total=total,

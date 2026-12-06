@@ -55,6 +55,27 @@ class RegistrationTaskResponse(OutputModel):
 RegistrationTaskPage = Page[RegistrationTaskResponse]
 
 
+class RegistrationAccountItem(OutputModel):
+    author_id: UUID
+    author_name: str
+    publisher_id: UUID
+    publisher_name: str
+    journal_id: UUID | None
+    journal_name: str
+    registration_email: str
+    result: Literal["SUCCESS", "FAILED", "PENDING", "CANCELLED"]
+    task_status: str
+    current_step: str | None
+    last_activity_at: datetime
+    success_count: int
+    failed_count: int
+    cancelled_count: int
+    total_count: int
+
+
+RegistrationAccountPage = Page[RegistrationAccountItem]
+
+
 class ManualRegistrationConfirmRequest(InputModel):
     evidence_ref: str = Field(
         min_length=1, max_length=255, title="人工注册证据"

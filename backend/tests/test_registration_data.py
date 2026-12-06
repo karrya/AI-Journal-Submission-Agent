@@ -177,3 +177,27 @@ def test_legacy_task_still_requires_verified_authorized_email(db_session):
 
     assert error.value.code == "REGISTRATION_DATA_INCOMPLETE"
     assert store.values == {}
+
+
+def test_loads_automation_checkpoint_with_projections(db_session):
+    task = build_task(db_session)
+    task.automation_checkpoint = {
+        "schema_version": 1,
+        "phase": "SUBMITTED",
+        "submitted_at": "2026-12-06T03:00:00+00:00",
+        "email_verified": True,
+        "processed_message_hashes": ["hash-1"],
+    }
+    task.current_step = "SUBMITTED_PENDING_RESULT"
+    task.last_external_action = "SUBMITTING"
+    task.browser_handoff_id = "handoff-1"
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(task, db_session)
+
+    assert data.checkpoint["phase"] == "SUBMITTED"
+    assert data.checkpoint["email_verified"] is True
+    assert data.checkpoint["current_step"] == "SUBMITTED_PENDING_RESULT"
+    assert data.checkpoint["last_external_action"] == "SUBMITTING"
+    assert data.checkpoint["browser_handoff_id"] == "handoff-1"
+    assert "classified" not in str(data.checkpoint)

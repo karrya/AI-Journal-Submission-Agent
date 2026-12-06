@@ -32,7 +32,7 @@ class RegistrationData:
     allowed_hosts: tuple[str, ...]
     adapter_code: str
     adapter_version: str
-    checkpoint: dict[str, str] = field(default_factory=dict)
+    checkpoint: dict[str, Any] = field(default_factory=dict)
     publisher_code: str = ""
     trust_domains: tuple[str, ...] = ()
     mailbox: Any = None

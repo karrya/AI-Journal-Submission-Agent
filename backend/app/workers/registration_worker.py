@@ -9,6 +9,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.automation.registration_checkpoint import (
+    AUTOMATION_CHECKPOINT_FIELDS,
+    merge_automation_checkpoint,
+)
 from app.automation.registration_contracts import registration_handoff
 from app.core.errors import AppError
 from app.models import JournalSubmissionPortal, RegistrationTask, User, utc_now
@@ -301,11 +305,19 @@ class RegistrationWorker:
         self.execute_claimed(task_id)
         return True
 
-    @staticmethod
-    def _checkpoint_values(checkpoint: dict) -> dict:
-        return {
-            key: value for key, value in checkpoint.items() if key in _CHECKPOINT_FIELDS
+    def _checkpoint_values(self, task: RegistrationTask, checkpoint: dict) -> dict:
+        values = {
+            key: value
+            for key, value in checkpoint.items()
+            if key in _CHECKPOINT_FIELDS
         }
+        if any(key in checkpoint for key in AUTOMATION_CHECKPOINT_FIELDS):
+            merged = merge_automation_checkpoint(
+                task.automation_checkpoint, checkpoint
+            )
+            task.automation_checkpoint = merged
+            values["automation_checkpoint"] = merged
+        return values
 
     def _save_checkpoint(self, session: Session, task: RegistrationTask, checkpoint: dict):
         now = utc_now()
@@ -313,7 +325,7 @@ class RegistrationWorker:
             update(RegistrationTask)
             .where(self._owned(task.id, allow_cancel=False))
             .values(
-                **self._checkpoint_values(checkpoint),
+                **self._checkpoint_values(task, checkpoint),
                 last_heartbeat_at=now,
                 last_activity_at=now,
                 lease_expires_at=now + timedelta(seconds=self.lease_seconds),
@@ -352,6 +364,7 @@ class RegistrationWorker:
                 self._validate_prerequisites(task, session)
                 executor = self.executor or self._default_executor
                 result = executor(task, session)
+                session.refresh(task)
 
                 self._revalidate_claimed(task_id)
                 evidence_ref = result.checkpoint.get("external_evidence_ref")
@@ -364,7 +377,7 @@ class RegistrationWorker:
                     .where(self._owned(task.id, allow_cancel=False))
                     .values(
                         task_status=result.status,
-                        **self._checkpoint_values(result.checkpoint),
+                        **self._checkpoint_values(task, result.checkpoint),
                         last_heartbeat_at=now,
                         last_activity_at=now,
                         completed_at=now,

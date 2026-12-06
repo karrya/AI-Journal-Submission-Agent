@@ -5,6 +5,7 @@ from typing import Protocol
 import keyring
 from sqlalchemy import select
 
+from app.automation.registration_checkpoint import merge_automation_checkpoint
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
 from app.automation.registration_email import MailboxAuthorizationConfig
 from app.models import (
@@ -192,6 +193,17 @@ class RegistrationDataProvider:
         if secret is None:
             secret = secrets.token_urlsafe(24)
             self.store.put(login_name=credential_reference, secret=secret)
+        checkpoint = merge_automation_checkpoint(task.automation_checkpoint, {})
+        for field in (
+            "current_step",
+            "last_external_action",
+            "external_evidence_ref",
+            "browser_handoff_id",
+            "email_message_hash",
+        ):
+            value = getattr(task, field)
+            if value is not None:
+                checkpoint[field] = value
         return RegistrationData(
             task_id=task.id,
             login_name=login_name,
@@ -226,6 +238,7 @@ class RegistrationDataProvider:
             ),
             adapter_code=portal.adapter_code or "",
             adapter_version=portal.adapter_version or "",
+            checkpoint=checkpoint,
             publisher_code=(publisher.registration_code or "") if publisher else "",
             mailbox=mailbox_config,
             mailbox_revalidate=revalidate_mailbox,

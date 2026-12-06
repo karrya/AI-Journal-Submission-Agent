@@ -808,3 +808,28 @@ def test_worker_accepts_generic_portal_prerequisites(
     worker = RegistrationWorker(db_session.bind, worker_id="worker-generic")
 
     worker._validate_prerequisites(task, db_session)
+
+
+def test_worker_persists_bounded_automation_checkpoint(db_engine, db_session, task):
+    worker = RegistrationWorker(db_engine, worker_id="worker-checkpoint")
+    assert worker.claim_next() == task.id
+
+    worker.save_checkpoint(
+        task.id,
+        {
+            "current_step": "SUBMITTING_REGISTRATION",
+            "last_external_action": "SUBMITTING",
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-06T03:00:00+00:00",
+            "email_verified": False,
+            "processed_message_hashes": ["hash-1"],
+            "password": "classified-secret",
+        },
+    )
+
+    stored = refresh_task(db_session, task.id)
+    assert stored.automation_checkpoint["phase"] == "SUBMITTED"
+    assert stored.automation_checkpoint["processed_message_hashes"] == ["hash-1"]
+    assert "classified-secret" not in str(stored.automation_checkpoint)
+    assert stored.current_step == "SUBMITTING_REGISTRATION"
+    assert stored.last_external_action == "SUBMITTING"

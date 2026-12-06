@@ -8,6 +8,8 @@ import pytest
 
 from app.automation.registration_ai import AIRegistrationAdapter
 from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.automation.registration_challenge import RegistrationChallengeWaiter
+from app.automation.registration_completion import RegistrationCompletionService
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationReceipt,
@@ -199,9 +201,14 @@ def test_ai_stops_before_model_call_on_browser_challenge(challenge):
     model = RecordingModel(actions=[])
     browser = SafetyBrowser()
     browser.intervene_on = challenge
-    result = AIRegistrationAdapter(model=model).execute(
-        registration_data(), browser, lambda value: None
-    )
+    result = AIRegistrationAdapter(
+        model=model,
+        completion=RegistrationCompletionService(
+            challenge_waiter=RegistrationChallengeWaiter(
+                poll_seconds=0, timeout_seconds=0
+            )
+        ),
+    ).execute(registration_data(), browser, lambda value: None)
 
     assert result.checkpoint["current_step"] == f"HANDOFF_{challenge}"
     assert model.observations == []
@@ -405,8 +412,14 @@ def test_ai_allows_post_submit_verify_click():
             {"kind": "finish", "success_marker": "Account created"},
         ]
     )
-    browser = SafetyBrowser(
-        account_id="account", success_markers={"Account created"}
+    class MarkerOnlyBrowser(SafetyBrowser):
+        def registration_account_id(self, success_marker=None):
+            if success_marker in self.success_markers:
+                return "account-after-verify"
+            return None
+
+    browser = MarkerOnlyBrowser(
+        account_id=None, success_markers={"Account created"}
     )
 
     result = AIRegistrationAdapter(model=model).execute(
@@ -669,7 +682,12 @@ def test_ai_post_click_captcha_keeps_submitting_marker():
     browser = CaptchaAfterClickBrowser(account_id=None)
 
     result = AIRegistrationAdapter(
-        model=RecordingModel(actions=[{"kind": "click", "labels": ["Register"]}])
+        model=RecordingModel(actions=[{"kind": "click", "labels": ["Register"]}]),
+        completion=RegistrationCompletionService(
+            challenge_waiter=RegistrationChallengeWaiter(
+                poll_seconds=0, timeout_seconds=0
+            )
+        ),
     ).execute(registration_data(), browser, lambda value: None)
 
     assert result.checkpoint["current_step"] == "HANDOFF_CAPTCHA"

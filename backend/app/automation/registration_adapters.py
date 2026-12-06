@@ -1,3 +1,10 @@
+from datetime import datetime, timezone
+
+from app.automation.registration_completion import (
+    CompletionState,
+    RegistrationCompletionService,
+    run_completion,
+)
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationFieldMapping,
@@ -7,10 +14,25 @@ from app.automation.registration_contracts import (
 
 
 class LabelFormRegistrationAdapter:
-    def __init__(self, *, mapping: RegistrationFieldMapping | None = None):
+    def __init__(
+        self,
+        *,
+        mapping: RegistrationFieldMapping | None = None,
+        completion: RegistrationCompletionService | None = None,
+    ):
         self.mapping = mapping or RegistrationFieldMapping()
+        self.completion = completion or RegistrationCompletionService()
 
     def execute(self, data, browser, checkpoint):
+        state = self.completion.restore(data=data, browser=browser)
+        if state.submitted:
+            return run_completion(
+                service=self.completion,
+                data=data,
+                browser=browser,
+                checkpoint=checkpoint,
+                state=state,
+            )
         checkpoint({"current_step": "OPENING_PORTAL"})
         browser.open(data.portal_url)
         browser.stage = "OPENED"
@@ -20,13 +42,24 @@ class LabelFormRegistrationAdapter:
         return self._continue(data, browser, checkpoint)
 
     def _continue(self, data, browser, checkpoint):
-        intervention = browser.intervene_on
-        if intervention:
-            return self._intervene(data, browser, intervention)
+        state = self.completion.restore(data=data, browser=browser)
+        if state.submitted or browser.stage == "SUBMITTED_PENDING_RESULT":
+            return run_completion(
+                service=self.completion,
+                data=data,
+                browser=browser,
+                checkpoint=checkpoint,
+                state=state,
+            )
+        challenge = self.completion.challenge_waiter.detect(browser)
+        if challenge:
+            wait = self.completion.challenge_waiter.wait(
+                browser=browser, checkpoint=checkpoint, kind=challenge
+            )
+            if wait.outcome != "CLEARED":
+                return self._intervene(data, browser, challenge)
         if browser.stage == "SUBMITTING_REGISTRATION":
             return self._unknown(data)
-        if browser.stage == "SUBMITTED_PENDING_RESULT":
-            return self._result(data, browser)
 
         try:
             checkpoint({"current_step": "FILLING_IDENTITY"})
@@ -41,40 +74,43 @@ class LabelFormRegistrationAdapter:
             browser.fill(self.mapping.password_labels, data.secret)
             browser.fill(self.mapping.confirm_password_labels, data.secret)
             browser.stage = "FORM_FILLED"
-            checkpoint({
+            submitted_at = (
+                data.checkpoint.get("submitted_at")
+                or datetime.now(timezone.utc).isoformat()
+            )
+            submission_checkpoint = {
                 "current_step": "SUBMITTING_REGISTRATION",
                 "last_external_action": "SUBMITTING",
-            })
+                "phase": "SUBMITTED",
+                "submitted_at": submitted_at,
+                "email_verified": False,
+            }
+            checkpoint(submission_checkpoint)
+            data.checkpoint.update(submission_checkpoint)
             browser.stage = "SUBMITTING_REGISTRATION"
             browser.click(self.mapping.register_labels)
             browser.stage = "SUBMITTED_PENDING_RESULT"
         except RegistrationAutomationError as exc:
             if exc.retryable:
                 raise
-            if browser.stage in {"SUBMITTING_REGISTRATION", "SUBMITTED_PENDING_RESULT"}:
+            if browser.stage in {
+                "SUBMITTING_REGISTRATION",
+                "SUBMITTED_PENDING_RESULT",
+            }:
                 return self._unknown(data)
             return self._intervene(data, browser, "FORM_CHANGED")
-        intervention = browser.intervene_on
-        if intervention:
-            return self._intervene(
-                data,
-                browser,
-                intervention,
-                last_external_action="SUBMITTING",
-            )
-        return self._result(data, browser)
 
-    def _result(self, data, browser):
-        account_id = browser.registration_account_id()
-        if not account_id:
-            return self._unknown(data)
-        return RegistrationReceipt(
-            "REGISTERED",
-            {
-                "current_step": "COMPLETED",
-                "external_evidence_ref": account_id,
-                "last_external_action": "SUBMITTING",
-            },
+        state = CompletionState(
+            submitted=True,
+            email_verified=False,
+            post_submit_continue_count=0,
+        )
+        return run_completion(
+            service=self.completion,
+            data=data,
+            browser=browser,
+            checkpoint=checkpoint,
+            state=state,
         )
 
     def _intervene(self, data, browser, kind, *, last_external_action=None):

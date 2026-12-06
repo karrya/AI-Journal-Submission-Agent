@@ -1,4 +1,5 @@
 import time
+from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
@@ -12,6 +13,10 @@ from app.automation.registration_actions import (
     SelectAction,
     WaitAction,
     RegistrationAction,
+)
+from app.automation.registration_completion import (
+    CompletionState,
+    RegistrationCompletionService,
 )
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
@@ -44,6 +49,7 @@ class AIRegistrationAdapter:
         email_verifier=None,
         email_timeout_seconds: int = 180,
         clock=None,
+        completion: RegistrationCompletionService | None = None,
     ):
         self.model = model
         self.policy = policy or RegistrationActionPolicy(max_steps=max_steps)
@@ -51,29 +57,104 @@ class AIRegistrationAdapter:
         self.email_verifier = email_verifier
         self.email_timeout_seconds = email_timeout_seconds
         self.clock = clock or time.monotonic
+        self.completion = completion or RegistrationCompletionService(
+            email_verifier=email_verifier,
+            email_timeout_seconds=email_timeout_seconds,
+        )
 
     def execute(self, data, browser, checkpoint):
+        state = self.completion.restore(data=data, browser=browser)
+        if state.submitted:
+            return self._run_post_submit(data, browser, checkpoint, state)
         checkpoint({"current_step": "OPENING_PORTAL"})
         browser.open(data.portal_url)
         return self._run(data, browser, checkpoint)
 
     def resume(self, data, browser, checkpoint):
+        state = self.completion.restore(data=data, browser=browser)
+        if state.submitted:
+            return self._run_post_submit(data, browser, checkpoint, state)
         return self._run(data, browser, checkpoint)
 
-    def _run(self, data, browser, checkpoint):
-        if data.checkpoint.get("current_step") in {
-            "SUBMITTING_REGISTRATION",
-            "SUBMITTED_PENDING_RESULT",
-        } or data.checkpoint.get("last_external_action") in {
-            "SUBMITTING",
-            "SUBMISSION_UNKNOWN",
-        }:
+    def _run_post_submit(self, data, browser, checkpoint, state):
+        started = getattr(self, "_post_submit_started", self.clock())
+        while True:
+            if self.clock() - started >= self.timeout_seconds:
+                return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
+            result = self.completion.step(
+                data=data,
+                browser=browser,
+                checkpoint=checkpoint,
+                state=state,
+            )
+            if result.waited:
+                started = self.clock()
+            state = result.state
+            if result.receipt is not None:
+                return result.receipt
+            observation = browser.observe(
+                sensitive_values=(data.login_name, data.secret)
+            )
+            try:
+                raw_action = self.model.propose(observation)
+                action = RegistrationAction.model_validate(raw_action)
+            except RegistrationAutomationError as exc:
+                if exc.retryable:
+                    raise
+                return registration_handoff(
+                    "HANDOFF_AI_ACTION_REJECTED", data.portal_url
+                )
+            except ValidationError:
+                return registration_handoff(
+                    "HANDOFF_AI_ACTION_REJECTED", data.portal_url
+                )
+            if isinstance(action, FinishAction):
+                final = self.completion.step(
+                    data=data,
+                    browser=browser,
+                    checkpoint=checkpoint,
+                    state=state,
+                    success_marker=action.success_marker,
+                )
+                if final.receipt is not None:
+                    return final.receipt
+                return registration_handoff(
+                    "HANDOFF_SUBMISSION_UNKNOWN",
+                    data.portal_url,
+                    last_external_action="SUBMISSION_UNKNOWN",
+                )
+            if (
+                isinstance(action, ClickAction)
+                and action.intent in {"verify", "continue"}
+                and state.post_submit_continue_count < 2
+            ):
+                next_count = state.post_submit_continue_count + 1
+                checkpoint(
+                    {
+                        "current_step": "POST_SUBMIT_CONTINUE",
+                        "post_submit_continue_count": next_count,
+                        "phase": "SUBMITTED",
+                    }
+                )
+                state = CompletionState(
+                    submitted=True,
+                    email_verified=state.email_verified,
+                    post_submit_continue_count=next_count,
+                )
+                self._click(browser, action.labels, action.frame_path)
+                continue
             return registration_handoff(
                 "HANDOFF_SUBMISSION_UNKNOWN",
                 data.portal_url,
                 last_external_action="SUBMISSION_UNKNOWN",
             )
+
+    def _run(self, data, browser, checkpoint):
+        state = self.completion.restore(data=data, browser=browser)
+        if state.submitted:
+            return self._run_post_submit(data, browser, checkpoint, state)
         started = self.clock()
+        self._post_submit_started = started
         values = {
             "given_name": data.profile.get("given_name", ""),
             "middle_name": data.profile.get("middle_name", ""),
@@ -112,24 +193,19 @@ class AIRegistrationAdapter:
         filled = set()
         recent = ()
         step_count = 0
-        submitted = False
-        email_verified = False
-        post_submit_clicks = 0
         while True:
             if self.clock() - started >= self.timeout_seconds:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
-            prefer_email = (
-                submitted and data.mailbox is not None and not email_verified
-            )
-            intervention = (
-                browser.intervention_for(prefer_email=True)
-                if prefer_email and hasattr(browser, "intervention_for")
-                else browser.intervene_on
-            )
-            if intervention:
-                return self._intervene(
-                    data, browser, intervention, submitted=submitted
+            waiter_kind = self.completion.challenge_waiter.detect(browser)
+            if waiter_kind:
+                wait = self.completion.challenge_waiter.wait(
+                    browser=browser, checkpoint=checkpoint, kind=waiter_kind
                 )
+                started = self.clock()
+                if wait.outcome != "CLEARED":
+                    return registration_handoff(
+                        f"HANDOFF_{waiter_kind}", data.portal_url
+                    )
             try:
                 observation = browser.observe(sensitive_values=sensitive_values)
                 raw_action = self.model.propose(observation)
@@ -158,59 +234,11 @@ class AIRegistrationAdapter:
             recent = (*recent[-1:], self._fingerprint(action))
 
             if isinstance(action, FinishAction):
-                if not submitted:
-                    return registration_handoff(
-                        "HANDOFF_AI_ACTION_REJECTED", data.portal_url
-                    )
-                receipt = self._finish(data, browser, action.success_marker)
-                if receipt.status == "REGISTERED" or not observation.get(
-                    "signals", {}
-                ).get("email_verification"):
-                    return receipt
-
-            if (
-                submitted
-                and not email_verified
-                and observation.get("signals", {}).get("email_verification")
-            ):
-                if self.email_verifier is None or data.mailbox is None:
-                    return registration_handoff(
-                        "HANDOFF_EMAIL_NOT_AUTHORIZED",
-                        data.portal_url,
-                        last_external_action="SUBMITTING",
-                    )
-                outcome = self.email_verifier.verify(
-                    data=data,
-                    browser=browser,
-                    checkpoint=checkpoint,
-                    timeout_seconds=self.email_timeout_seconds,
-                )
-                if outcome == "VERIFIED":
-                    email_verified = True
-                    started = self.clock()
-                    continue
                 return registration_handoff(
-                    f"HANDOFF_{outcome}",
-                    data.portal_url,
-                    last_external_action="SUBMITTING",
+                    "HANDOFF_AI_ACTION_REJECTED", data.portal_url
                 )
-
             if isinstance(action, HandoffAction):
-                return self._handoff(data, action.reason, submitted=submitted)
-            if submitted:
-                if (
-                    isinstance(action, ClickAction)
-                    and action.intent in {"verify", "continue"}
-                    and post_submit_clicks < 2
-                ):
-                    post_submit_clicks += 1
-                    self._click(browser, action.labels, action.frame_path)
-                    continue
-                return registration_handoff(
-                    "HANDOFF_SUBMISSION_UNKNOWN",
-                    data.portal_url,
-                    last_external_action="SUBMISSION_UNKNOWN",
-                )
+                return self._handoff(data, action.reason, submitted=False)
 
             if isinstance(action, OpenAction):
                 browser.open(action.url)
@@ -248,39 +276,33 @@ class AIRegistrationAdapter:
                     action.labels, action.intent
                 ) or bool(filled & {"login_name", "secret"})
                 if external:
-                    checkpoint(
-                        {
-                            "current_step": "SUBMITTING_REGISTRATION",
-                            "last_external_action": "SUBMITTING",
-                        }
+                    submitted_at = (
+                        data.checkpoint.get("submitted_at")
+                        or datetime.now(timezone.utc).isoformat()
                     )
+                    submission_checkpoint = {
+                        "current_step": "SUBMITTING_REGISTRATION",
+                        "last_external_action": "SUBMITTING",
+                        "phase": "SUBMITTED",
+                        "submitted_at": submitted_at,
+                        "email_verified": False,
+                    }
+                    checkpoint(submission_checkpoint)
+                    data.checkpoint.update(submission_checkpoint)
                     browser.stage = "SUBMITTING_REGISTRATION"
                     self._click(browser, action.labels, action.frame_path)
                     browser.stage = "SUBMITTED_PENDING_RESULT"
-                    submitted = True
-                else:
-                    self._click(browser, action.labels, action.frame_path)
-
-    def _finish(self, data, browser, success_marker):
-        evidence = (
-            browser.registration_evidence(success_marker)
-            if hasattr(browser, "registration_evidence")
-            else browser.registration_account_id(success_marker)
-        )
-        if not evidence:
-            return registration_handoff(
-                "HANDOFF_SUBMISSION_UNKNOWN",
-                data.portal_url,
-                last_external_action="SUBMISSION_UNKNOWN",
-            )
-        return RegistrationReceipt(
-            "REGISTERED",
-            {
-                "current_step": "COMPLETED",
-                "external_evidence_ref": evidence,
-                "last_external_action": "SUBMITTING",
-            },
-        )
+                    return self._run_post_submit(
+                        data,
+                        browser,
+                        checkpoint,
+                        CompletionState(
+                            submitted=True,
+                            email_verified=False,
+                            post_submit_continue_count=0,
+                        ),
+                    )
+                self._click(browser, action.labels, action.frame_path)
 
     def _handoff(self, data, reason, *, submitted=False):
         if submitted or reason == "SUBMISSION_UNKNOWN":
@@ -295,15 +317,6 @@ class AIRegistrationAdapter:
                 "current_step": _HANDOFF_STEPS[reason],
                 "manual_url": data.portal_url,
             },
-        )
-
-    def _intervene(self, data, browser, kind, *, submitted=False):
-        checkpoint = {"manual_url": data.portal_url}
-        if submitted:
-            checkpoint["last_external_action"] = "SUBMITTING"
-        return RegistrationReceipt(
-            "NEEDS_MANUAL_REVIEW",
-            browser.intervene(kind, checkpoint),
         )
 
     @staticmethod

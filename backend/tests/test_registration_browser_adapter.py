@@ -2,6 +2,8 @@ from uuid import uuid4
 
 from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.registration_adapters import LabelFormRegistrationAdapter
+from app.automation.registration_challenge import RegistrationChallengeWaiter
+from app.automation.registration_completion import RegistrationCompletionService
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
 
 
@@ -14,6 +16,7 @@ class FakeVisibleBrowser:
         self.stopped_at = None
         self.submit_calls = 0
         self.browser_handoff_id = None
+        self.stage = ""
 
     def open(self, url):
         self.actions.append(("open", url))
@@ -42,6 +45,32 @@ class FakeVisibleBrowser:
 
     def registration_account_id(self):
         return self.account_id
+
+    def registration_evidence(self, success_marker=None):
+        return self.registration_account_id()
+
+    def observe_structured(self, *, sensitive_values=()):
+        return type(
+            "Observation",
+            (),
+            {
+                "signals": type(
+                    "Signals",
+                    (),
+                    {
+                        "email_verification": False,
+                        "captcha": False,
+                        "mfa": False,
+                        "consent_required": False,
+                    },
+                )(),
+                "controls": (),
+                "buttons": (),
+            },
+        )()
+
+    def challenge_kind(self, *, prefer_email=True):
+        return None
 
     def wait(self, max_seconds):
         pass
@@ -81,8 +110,18 @@ def test_fills_database_values_and_returns_safe_receipt():
 
 def test_visible_steps_and_intervention_keep_handoff():
     browser = FakeVisibleBrowser(intervene_on="CAPTCHA")
+    adapter = LabelFormRegistrationAdapter(
+        completion=RegistrationCompletionService(
+            challenge_waiter=RegistrationChallengeWaiter(
+                poll_seconds=0,
+                timeout_seconds=0,
+                clock=lambda: 0,
+                sleeper=lambda seconds: None,
+            )
+        )
+    )
 
-    result = LabelFormRegistrationAdapter().execute(data(), browser, checkpoint=lambda value: None)
+    result = adapter.execute(data(), browser, checkpoint=lambda value: None)
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
     assert result.checkpoint["current_step"] == "HANDOFF_CAPTCHA"

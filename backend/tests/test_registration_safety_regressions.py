@@ -5,6 +5,8 @@ import pytest
 
 from app.automation.registration_adapters import LabelFormRegistrationAdapter
 from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.automation.registration_challenge import RegistrationChallengeWaiter
+from app.automation.registration_completion import RegistrationCompletionService
 from app.automation.registration_contracts import RegistrationAutomationError, RegistrationData
 from app.automation.registration_executor import RegistrationAutomationExecutor
 from app.core.errors import AppError
@@ -156,8 +158,18 @@ def test_post_submit_captcha_keeps_marked_handoff_without_replay():
             self.intervene_on = "CAPTCHA"
 
     browser = ChallengeAfterClickBrowser(account_id="account-after-captcha")
+    adapter = LabelFormRegistrationAdapter(
+        completion=RegistrationCompletionService(
+            challenge_waiter=RegistrationChallengeWaiter(
+                poll_seconds=0,
+                timeout_seconds=0,
+                clock=lambda: 0,
+                sleeper=lambda seconds: None,
+            )
+        )
+    )
 
-    result = LabelFormRegistrationAdapter().execute(
+    result = adapter.execute(
         registration_data(), browser, lambda value: None
     )
 

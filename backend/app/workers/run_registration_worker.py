@@ -5,6 +5,8 @@ from threading import Event
 
 from app.automation.registration_adapters import LabelFormRegistrationAdapter
 from app.automation.registration_ai import AIRegistrationAdapter
+from app.automation.registration_challenge import RegistrationChallengeWaiter
+from app.automation.registration_completion import RegistrationCompletionService
 from app.automation.registration_data import RegistrationDataProvider
 from app.automation.registration_email import (
     EmailVerificationService,
@@ -44,7 +46,6 @@ def main() -> None:
     signal.signal(signal.SIGTERM, request_stop)
     registry = RegistrationAdapterRegistry()
     url_checker = SafeHttpClient(proxy_url=settings.registration_proxy_url)
-    registry.register("LABEL_FORM", "1.0.0", LabelFormRegistrationAdapter())
     email_verifier = None
     if settings.registration_mailbox_enabled:
         email_verifier = EmailVerificationService(
@@ -52,7 +53,22 @@ def main() -> None:
                 timeout=settings.registration_imap_timeout_seconds
             ),
             credential_store=KeychainMailboxCredentialStore(),
+            poll_seconds=settings.registration_email_poll_seconds,
         )
+    challenge_waiter = RegistrationChallengeWaiter(
+        poll_seconds=settings.registration_challenge_poll_seconds,
+        timeout_seconds=settings.registration_challenge_timeout_seconds,
+    )
+    completion = RegistrationCompletionService(
+        email_verifier=email_verifier,
+        email_timeout_seconds=settings.registration_email_timeout_seconds,
+        challenge_waiter=challenge_waiter,
+    )
+    registry.register(
+        "LABEL_FORM",
+        "1.0.0",
+        LabelFormRegistrationAdapter(completion=completion),
+    )
     ai_adapter = None
     if (
         settings.ai_registration_enabled
@@ -64,6 +80,7 @@ def main() -> None:
             timeout_seconds=settings.ai_registration_timeout_seconds,
             email_verifier=email_verifier,
             email_timeout_seconds=settings.registration_email_timeout_seconds,
+            completion=completion,
         )
     automation_executor = RegistrationAutomationExecutor(
         preflight=RegistrationPreflight(

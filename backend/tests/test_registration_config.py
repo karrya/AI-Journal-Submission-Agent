@@ -24,6 +24,15 @@ def test_generic_registration_flags_default_safe(monkeypatch):
     assert settings.registration_proxy_url is None
 
 
+def test_challenge_waiter_defaults(monkeypatch):
+    monkeypatch.delenv("REGISTRATION_CHALLENGE_POLL_SECONDS", raising=False)
+    monkeypatch.delenv("REGISTRATION_CHALLENGE_TIMEOUT_SECONDS", raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.registration_challenge_poll_seconds == 2.0
+    assert settings.registration_challenge_timeout_seconds == 1800
+
+
 def test_worker_rejects_disabled_robots_policy():
     with pytest.raises(RuntimeError):
         ensure_registration_policy(

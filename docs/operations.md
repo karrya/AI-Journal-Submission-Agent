@@ -151,7 +151,7 @@ bash scripts/dev_services.sh status
 bash scripts/dev_services.sh stop
 ```
 
-`start` 会写入当前用户的 `~/Library/LaunchAgents` 并启用 `RunAtLoad` 与异常退出后的自动重启。日志位于 `storage/logs/` 下的 `backend`、`worker` 和 `registration-worker` 日志文件。`uninstall` 会停止服务并删除这三个专用 plist；不要删除其他服务配置，也不要使用 root 运行。注册 Worker 的阶段一默认执行器只复核授权和入口准入并请求人工复核，不进行真实注册、邮箱读取或外部提交。
+`start` 会写入当前用户的 `~/Library/LaunchAgents` 并启用 `RunAtLoad` 与异常退出后的自动重启。日志位于 `storage/logs/` 下的 `backend`、`worker` 和 `registration-worker` 日志文件。`uninstall` 会停止服务并删除这三个专用 plist；不要删除其他服务配置，也不要使用 root 运行。注册 Worker 的阶段一默认执行器只复核授权和入口准入并请求人工复核，不进行真实注册、邮箱读取或外部提交。启用自动化后，注册 Worker 遇到 CAPTCHA、登录或 MFA 时会把可见浏览器置前并轮询等待，默认每 2 秒检查一次、最多等待 1800 秒；等待期间不刷新、不点击、不调用模型，挑战消失后自动继续。可通过 `REGISTRATION_CHALLENGE_POLL_SECONDS` 和 `REGISTRATION_CHALLENGE_TIMEOUT_SECONDS` 调整。
 
 ## 6. 测试、覆盖率、OpenAPI 与 Postman/Newman
 

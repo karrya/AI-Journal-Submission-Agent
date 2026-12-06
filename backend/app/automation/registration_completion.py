@@ -52,14 +52,14 @@ def _observe(browser, data: RegistrationData):
     if callable(structured):
         return structured(sensitive_values=(data.login_name, data.secret))
     raw = browser.observe(sensitive_values=(data.login_name, data.secret))
-    signals = {
+    raw_signals = {
         "email_verification": False,
         "captcha": False,
         "mfa": False,
         "consent_required": False,
         **(raw.get("signals") or {}),
     }
-    signals = SimpleNamespace(**signals)
+    signals = SimpleNamespace(**raw_signals)
     return SimpleNamespace(
         signals=signals,
         controls=tuple(

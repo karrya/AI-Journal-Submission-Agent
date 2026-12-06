@@ -282,11 +282,13 @@ class EmailVerificationService:
         credential_store,
         clock=time.monotonic,
         sleeper=time.sleep,
+        poll_seconds: float = 5.0,
     ):
         self.imap_client = imap_client
         self.credential_store = credential_store
         self.clock = clock
         self.sleeper = sleeper
+        self.poll_seconds = poll_seconds
         self._consecutive_errors = 0
 
     def verify(
@@ -296,9 +298,10 @@ class EmailVerificationService:
         browser,
         checkpoint,
         timeout_seconds: int = 180,
-        poll_seconds: float = 5.0,
+        poll_seconds: float | None = None,
         lease_renew_seconds: float = 30.0,
     ) -> str:
+        poll_seconds = self.poll_seconds if poll_seconds is None else poll_seconds
         mailbox = data.mailbox
         if mailbox is None or data.task_started_at is None:
             return "EMAIL_NOT_AUTHORIZED"

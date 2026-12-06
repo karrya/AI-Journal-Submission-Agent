@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-CHECKPOINT_SCHEMA_VERSION = 1
+CHECKPOINT_SCHEMA_VERSION: Literal[1] = 1
 MAX_LIST_ITEMS = 20
 MAX_COUNTER = 2
 _LIST_FIELDS = ("processed_message_hashes", "used_code_hashes")

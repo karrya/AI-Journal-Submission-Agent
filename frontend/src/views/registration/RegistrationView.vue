@@ -862,7 +862,7 @@ onMounted(() => {
   void loadCatalogs()
   void loadTasks()
   handoffTimer = setInterval(() => {
-    void loadTasks(true).then(refreshHandoff)
+    void loadTasks(true).then(() => refreshHandoff())
   }, 2000)
 })
 

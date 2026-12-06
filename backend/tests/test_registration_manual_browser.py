@@ -128,6 +128,34 @@ def test_fills_email_then_personal_details_and_stops_before_register():
     assert "classified-secret" not in str(result.filled_fields)
 
 
+def test_rejects_optional_cookies_before_filling():
+    browser = FakeBrowser(
+        [
+            observation(
+                controls=[],
+                buttons=["Reject optional cookies", "Continue"],
+            ),
+            observation(
+                controls=[control("email_address", required=True)],
+                buttons=["Continue >>"],
+            ),
+            observation(
+                controls=[
+                    control("givenNames", required=True),
+                    control("familyName", required=True),
+                ],
+                buttons=["Register"],
+            ),
+        ]
+    )
+
+    result = fill_registration_page(browser, data())
+
+    assert browser.clicks[0] == "Reject optional cookies"
+    assert ("email_address", "synthetic-login") in browser.fills
+    assert result.stopped_reason == "FILLED"
+
+
 def test_stops_without_filling_when_challenge_is_present():
     browser = FakeBrowser(
         [observation(controls=[control("email_address")], buttons=["Continue"])],

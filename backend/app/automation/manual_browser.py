@@ -20,6 +20,16 @@ logger = logging.getLogger(__name__)
 _CONTINUE_LABELS = frozenset(
     {"continue", "next", "continue >>", "continue >", "proceed", "继续", "下一步"}
 )
+_COOKIE_REJECT_LABELS = frozenset(
+    {
+        "reject optional cookies",
+        "reject all",
+        "reject all cookies",
+        "only necessary cookies",
+        "only essential cookies",
+        "reject non-essential cookies",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -94,6 +104,15 @@ def _continue_button(observation):
     return matches[0] if len(matches) == 1 else None
 
 
+def _cookie_reject_button(observation):
+    matches = [
+        button
+        for button in observation.buttons
+        if button.enabled and _normalized(button.label) in _COOKIE_REJECT_LABELS
+    ]
+    return matches[0] if matches else None
+
+
 def _challenge(browser) -> str | None:
     challenge = getattr(browser, "challenge_kind", None)
     if callable(challenge):
@@ -124,6 +143,15 @@ def fill_registration_page(
         observation = browser.observe_structured(
             sensitive_values=(data.login_name, data.secret)
         )
+        cookie_button = _cookie_reject_button(observation)
+        if cookie_button is not None:
+            browser.click(
+                [cookie_button.label], frame_path=cookie_button.frame_path
+            )
+            browser.wait(1)
+            observation = browser.observe_structured(
+                sensitive_values=(data.login_name, data.secret)
+            )
         step_filled: list[str] = []
         required_unmapped = []
         for control in observation.controls:

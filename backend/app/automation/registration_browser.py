@@ -38,6 +38,9 @@ _OBSERVE_SCRIPT = """() => {
           ? Array.from(element.options).map((option) => normalize(option.innerText))
           : [],
         disabled: Boolean(element.disabled),
+        maxlength: element.getAttribute('maxlength') || '',
+        autocomplete: element.getAttribute('autocomplete') || '',
+        input_mode: element.getAttribute('inputmode') || '',
       };
     });
   const buttons = Array.from(
@@ -55,6 +58,25 @@ _OBSERVE_SCRIPT = """() => {
     .filter(Boolean)
     .slice(0, 3);
   return {controls, buttons, errors, heading: headings.join(' ')};
+}"""
+
+_CHALLENGE_SCRIPT = """() => {
+  const text = ((document.body && document.body.innerText) || '').toLowerCase();
+  const heading = Array.from(document.querySelectorAll('h1, h2'))
+    .map((element) => ((element.innerText || '').toLowerCase())).join(' ');
+  const title = (document.title || '').toLowerCase();
+  const url = (location.href || '').toLowerCase();
+  const widget = Boolean(document.querySelector(
+    'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], .g-recaptcha, .h-captcha, ' +
+    '#cf-turnstile, [data-sitekey]'
+  ));
+  const captcha = widget || /captcha|recaptcha|hcaptcha|turnstile|verify you are human|are you a robot|人机验证/.test(text);
+  const email = /check your email|verify your email|confirmation email|verification email|查收邮件|验证邮箱/.test(text);
+  const mfa = !email && /mfa|2fa|two-factor|multi-factor|authenticator|one-time code|verification code|多因素/.test(text);
+  const password = document.querySelectorAll('input[type=password]').length > 0;
+  const signIn = /sign in|log in|login|登录/.test(`${title} ${heading} ${url}`);
+  const register = /register|sign up|create account|注册/.test(`${title} ${heading}`);
+  return {captcha, mfa, email, login: password && signIn && !register};
 }"""
 
 
@@ -305,6 +327,13 @@ class VisibleRegistrationBrowser:
                     )[:50],
                     disabled=bool(item.get("disabled")),
                     frame_path=frame_path[:500],
+                    maxlength=(
+                        int(item["maxlength"])
+                        if str(item.get("maxlength", "")).isdigit()
+                        else None
+                    ),
+                    autocomplete=item.get("autocomplete") or None,
+                    input_mode=item.get("input_mode") or None,
                 )
                 for item in raw.get("controls", [])[:50]
             )
@@ -353,8 +382,27 @@ class VisibleRegistrationBrowser:
             "signals": observation.signals.model_dump(),
         }
 
-    def intervention_for(self, *, prefer_email=False):
+    def bring_to_front(self):
+        if self._page is not None:
+            self._page.bring_to_front()
+
+    def is_closed(self):
+        return self._page is not None and self._page.is_closed()
+
+    def challenge_kind(self, *, prefer_email=False):
         if self._page is None:
+            return None
+        try:
+            raw = self._page.evaluate(_CHALLENGE_SCRIPT)
+        except Exception:
+            raw = None
+        if isinstance(raw, dict):
+            if raw.get("captcha"):
+                return "CAPTCHA"
+            if raw.get("login"):
+                return "LOGIN"
+            if raw.get("mfa") and not (prefer_email and raw.get("email")):
+                return "MFA"
             return None
         text = self._page.locator("body").inner_text().lower()
         if "captcha" in text:
@@ -366,6 +414,9 @@ class VisibleRegistrationBrowser:
         if not prefer_email and any(marker in text for marker in email_otp):
             return "MFA"
         return None
+
+    def intervention_for(self, *, prefer_email=False):
+        return self.challenge_kind(prefer_email=prefer_email)
 
     @property
     def intervene_on(self):

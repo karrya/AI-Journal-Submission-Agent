@@ -12,6 +12,9 @@ class ObservedControl(BaseModel):
     options: tuple[str, ...] = ()
     disabled: bool = False
     frame_path: str = Field(default="", max_length=500)
+    maxlength: int | None = None
+    autocomplete: str | None = Field(default=None, max_length=64)
+    input_mode: str | None = Field(default=None, max_length=32)
 
 
 class ObservedButton(BaseModel):

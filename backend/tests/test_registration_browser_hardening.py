@@ -136,8 +136,47 @@ def test_email_otp_phrasing_is_not_mfa_when_prefer_email():
     )
     browser._page = Page()
 
-    assert browser.intervention_for(prefer_email=True) is None
-    assert browser.intervention_for(prefer_email=False) == "MFA"
+    assert browser.challenge_kind(prefer_email=True) is None
+    assert browser.challenge_kind(prefer_email=False) == "MFA"
+
+
+def test_captcha_widget_is_detected_without_body_text():
+    from playwright.sync_api import sync_playwright
+
+    manager = sync_playwright().start()
+    chrome = manager.chromium.launch(headless=True, channel="chrome")
+    page = chrome.new_page()
+    page.route(
+        "https://register.example/**",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html",
+            body=(
+                '<html><body><div class="g-recaptcha" '
+                'data-sitekey="synthetic"></div></body></html>'
+            ),
+        ),
+    )
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",), headless=True
+    )
+    browser._playwright = manager
+    browser._browser = chrome
+    browser._page = page
+    try:
+        page.goto("https://register.example/register")
+        assert browser.challenge_kind() == "CAPTCHA"
+        page.set_content(
+            "<html><body><h1>Sign in</h1><input type='password'></body></html>"
+        )
+        assert browser.challenge_kind() == "LOGIN"
+        page.set_content(
+            "<html><body><h1>Create account</h1><a>Sign in</a>"
+            "<input type='password'></body></html>"
+        )
+        assert browser.challenge_kind() is None
+    finally:
+        browser.close()
 
 
 def test_registration_evidence_falls_back_to_success_page_hash():

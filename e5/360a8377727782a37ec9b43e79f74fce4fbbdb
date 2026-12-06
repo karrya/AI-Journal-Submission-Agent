@@ -1,0 +1,19 @@
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_fbe2268fb7e8ab 77-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "e5360a8377727782a37ec9b43e79f74fce4fbbdb",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -253,6 +253,7 @@ _OPENAPI_FIELD_TITLES = {
     "owner_author_id": "所有者作者 ID",
     "page": "页码",
     "page_size": "每页数量",
+    "mode": "模式",
     "password": "密码",
     "set": "是否已保存",
     "password_confirmation": "确认密码",

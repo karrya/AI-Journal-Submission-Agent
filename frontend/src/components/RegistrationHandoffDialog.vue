@@ -38,7 +38,7 @@ function confirmManual(): void {
   <AppModal
     :model-value="true"
     title="需要人工接管"
-    description="点击下方按钮会打开可见浏览器，并自动填写已保存的姓名、邮箱和密码；验证码、条款或登录请在该窗口完成。"
+    description="点击后会打开浏览器并自动填写已保存资料；如遇 Cloudflare/人机验证，会先打开普通 Chrome，验证完成后 Playwright 自动接管。"
     :busy="busy"
     @cancel="emit('cancel')"
   >

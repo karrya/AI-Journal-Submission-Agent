@@ -226,8 +226,8 @@ def test_manual_browser_endpoint_starts_autofill(
 ):
     calls = []
 
-    def fake_start(task_id, engine):
-        calls.append(str(task_id))
+    def fake_start(task_id, engine, *, mode="playwright"):
+        calls.append((str(task_id), mode))
         return "STARTED"
 
     monkeypatch.setattr(
@@ -240,7 +240,30 @@ def test_manual_browser_endpoint_starts_autofill(
 
     assert response.status_code == 202, response.text
     assert response.json() == {"status": "STARTED"}
-    assert calls == [handoff_task.id]
+    assert calls == [(handoff_task.id, "playwright")]
+
+
+def test_manual_browser_endpoint_supports_cdp_takeover(
+    client, db_session, operator_context, handoff_task, monkeypatch
+):
+    calls = []
+
+    def fake_start(task_id, engine, *, mode="playwright"):
+        calls.append((str(task_id), mode))
+        return "CDP_STARTED"
+
+    monkeypatch.setattr(
+        "app.api.v1.registration.manual_browser_launcher.start", fake_start
+    )
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-browser",
+        params={"mode": "cdp"},
+    )
+
+    assert response.status_code == 202, response.text
+    assert response.json() == {"status": "CDP_STARTED"}
+    assert calls == [(handoff_task.id, "cdp")]
 
 
 def test_manual_browser_endpoint_requires_csrf(

@@ -634,9 +634,15 @@ async function openManualBrowser(taskId: string): Promise<void> {
   if (handoffBusy.value) return
   handoffBusy.value = true
   handoffError.value = ''
+  const step = handoff.value?.current_step ?? ''
+  const mode = ['HANDOFF_CAPTCHA', 'HANDOFF_ROBOTS'].includes(step)
+    ? 'cdp'
+    : 'playwright'
   try {
-    await openManualRegistrationBrowser(taskId)
-    actionMessage.value = '已打开可见浏览器并自动填写可识别字段；验证码、条款或邮箱验证请在该窗口完成。'
+    await openManualRegistrationBrowser(taskId, mode)
+    actionMessage.value = mode === 'cdp'
+      ? '已打开普通 Chrome；请先完成 Cloudflare/人机验证，完成后 Playwright 会自动接管填写。'
+      : '已打开可见浏览器并自动填写可识别字段；验证码、条款或邮箱验证请在该窗口完成。'
   } catch (error) {
     handoffError.value = safeError(error, '无法打开人工浏览器，请稍后重试。')
   } finally {

@@ -139,9 +139,12 @@ export async function resumeRegistrationTask(taskId: string): Promise<Registrati
 
 export async function openManualRegistrationBrowser(
   taskId: string,
-): Promise<{ status: 'STARTED' | 'FOCUSED' }> {
-  const response = await api.post<{ status: 'STARTED' | 'FOCUSED' }>(
+  mode: 'playwright' | 'cdp' = 'playwright',
+): Promise<{ status: 'STARTED' | 'FOCUSED' | 'CDP_STARTED' }> {
+  const response = await api.post<{ status: 'STARTED' | 'FOCUSED' | 'CDP_STARTED' }>(
     `/registration/tasks/${encodeURIComponent(taskId)}/manual-browser`,
+    undefined,
+    { params: { mode } },
   )
   return response.data
 }

@@ -5387,6 +5387,20 @@
             }
           },
           {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "playwright",
+                "cdp"
+              ],
+              "type": "string",
+              "default": "playwright",
+              "title": "模式"
+            }
+          },
+          {
             "name": "Origin",
             "in": "header",
             "required": false,
@@ -11100,7 +11114,8 @@
             "type": "string",
             "enum": [
               "STARTED",
-              "FOCUSED"
+              "FOCUSED",
+              "CDP_STARTED"
             ],
             "title": "状态"
           }

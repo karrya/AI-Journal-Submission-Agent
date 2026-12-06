@@ -715,12 +715,15 @@ def open_manual_registration_browser(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     principal: Annotated[Principal, Depends(require_csrf)],
+    mode: Literal["playwright", "cdp"] = "playwright",
 ) -> ManualBrowserResponse:
     service = registration_service(db, principal, request)
     task = service.get_task(str(task_id))
     if task.task_status not in {"NEEDS_MANUAL_REVIEW", "SUBMISSION_UNKNOWN"}:
         raise AppError(409, "INVALID_TASK_STATE", "当前任务无需人工浏览器")
-    status = manual_browser_launcher.start(task.id, db.get_bind())
+    status = manual_browser_launcher.start(
+        task.id, db.get_bind(), mode=mode
+    )
     return ManualBrowserResponse(status=status)
 
 

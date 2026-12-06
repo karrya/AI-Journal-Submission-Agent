@@ -1,9 +1,15 @@
 """Visible-browser manual recovery: fill known registration fields locally."""
 
+import json
 import logging
+import socket
+import subprocess
+import tempfile
 import threading
 import time
+import urllib.request
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
@@ -73,6 +79,23 @@ _REGISTRATION_SUCCESS_MARKERS = (
     "thank you for registering",
     "account created",
     "pre-registration complete",
+)
+_CHROME_CANDIDATES = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+)
+_CDP_CHALLENGE_MARKERS = (
+    "just a moment",
+    "performing security verification",
+    "checking your browser",
+    "verifying you are human",
+    "请稍候",
+    "正在验证",
+    "安全验证",
+    "验证您是否为真人",
+    "人机验证",
 )
 
 
@@ -462,6 +485,71 @@ def mark_task_registered(
         return True
 
 
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def _cdp_json(port: int, path: str):
+    with urllib.request.urlopen(
+        f"http://127.0.0.1:{port}{path}", timeout=2
+    ) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _cdp_challenge_title(title: str) -> bool:
+    normalized = (title or "").strip().lower()
+    return (
+        any(marker in normalized for marker in _CDP_CHALLENGE_MARKERS)
+        or normalized.startswith("loading http")
+    )
+
+
+def _chrome_binary() -> str | None:
+    for candidate in _CHROME_CANDIDATES:
+        if candidate.startswith("/") and not Path(candidate).exists():
+            continue
+        return candidate
+    return None
+
+
+def _launch_debug_chrome(url: str):
+    binary = _chrome_binary()
+    if binary is None:
+        raise RuntimeError("未找到 Google Chrome")
+    port = _free_port()
+    profile = tempfile.mkdtemp(prefix="wiley-cdp-")
+    process = subprocess.Popen(
+        [
+            binary,
+            f"--remote-debugging-port={port}",
+            f"--user-data-dir={profile}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            url,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        try:
+            _cdp_json(port, "/json/version")
+            return process, port, profile
+        except Exception:
+            time.sleep(0.5)
+    process.terminate()
+    raise RuntimeError("Chrome 调试端口未就绪")
+
+
+def _cdp_page(port: int) -> dict | None:
+    tabs = _cdp_json(port, "/json/list")
+    return next(
+        (item for item in tabs if item.get("type") == "page"), None
+    )
+
+
 class ManualRegistrationBrowserLauncher:
     def __init__(
         self,
@@ -474,9 +562,18 @@ class ManualRegistrationBrowserLauncher:
         self.provider = provider or RegistrationDataProvider()
         self.keepalive_seconds = keepalive_seconds
         self._sessions: dict[str, tuple[Any | None, threading.Thread]] = {}
+        self._cdp_sessions: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
-    def start(self, task_id: str, engine) -> Literal["STARTED", "FOCUSED"]:
+    def start(
+        self,
+        task_id: str,
+        engine,
+        *,
+        mode: Literal["playwright", "cdp"] = "playwright",
+    ) -> Literal["STARTED", "FOCUSED", "CDP_STARTED"]:
+        if mode == "cdp":
+            return self._start_cdp(task_id, engine)
         task_id = str(task_id)
         with self._lock:
             existing = self._sessions.get(task_id)
@@ -497,6 +594,185 @@ class ManualRegistrationBrowserLauncher:
             self._sessions[task_id] = (None, thread)
             thread.start()
             return "STARTED"
+
+    def _start_cdp(self, task_id: str, engine) -> Literal["CDP_STARTED"]:
+        task_id = str(task_id)
+        with self._lock:
+            existing = self._cdp_sessions.get(task_id)
+            if existing is not None and existing["thread"].is_alive():
+                return "CDP_STARTED"
+            thread = threading.Thread(
+                target=self._run_cdp,
+                args=(task_id, engine),
+                name=f"cdp-browser-{task_id}",
+                daemon=True,
+            )
+            self._cdp_sessions[task_id] = {"thread": thread}
+            thread.start()
+            return "CDP_STARTED"
+
+    def _run_cdp(self, task_id: str, engine) -> None:
+        browser = None
+        process = None
+        try:
+            with Session(bind=engine, expire_on_commit=False) as session:
+                task = session.get(RegistrationTask, task_id)
+                if task is None:
+                    return
+                portal = session.get(JournalSubmissionPortal, task.portal_id)
+                journal = (
+                    session.get(Journal, task.journal_id)
+                    if task.journal_id
+                    else None
+                )
+                if portal is None:
+                    return
+                data = self.provider.load(task, session)
+                url, host, trust = _manual_entry_url(portal, journal)
+                data = replace(
+                    data,
+                    portal_url=url,
+                    allowed_hosts=(host,),
+                    trust_domains=trust,
+                    email_trust_domains=trust,
+                )
+            process, port, profile = _launch_debug_chrome(url)
+            logger.info(
+                "cdp chrome opened task=%s port=%s profile=%s",
+                task_id,
+                port,
+                profile,
+            )
+            deadline = time.time() + 600
+            seen_challenge = False
+            last_title = None
+            while time.time() < deadline:
+                try:
+                    page = _cdp_page(port)
+                except Exception:
+                    page = None
+                title = page.get("title", "") if page else ""
+                page_url = page.get("url", "") if page else ""
+                if title != last_title:
+                    logger.info(
+                        "cdp verification task=%s title=%r url=%s",
+                        task_id,
+                        title,
+                        page_url.split("?")[0],
+                    )
+                    last_title = title
+                if _cdp_challenge_title(title):
+                    seen_challenge = True
+                if seen_challenge and page and not _cdp_challenge_title(title):
+                    break
+                if (
+                    not seen_challenge
+                    and page
+                    and time.time() > deadline - 570
+                    and not _cdp_challenge_title(title)
+                    and (
+                        "login" in page_url.lower()
+                        or "sign in" in title.lower()
+                    )
+                ):
+                    break
+                time.sleep(3)
+            else:
+                logger.warning("cdp verification timeout task=%s", task_id)
+                process.terminate()
+                return
+
+            logger.info("cdp verification cleared task=%s", task_id)
+            browser = self.browser_factory(
+                cdp_url=f"http://127.0.0.1:{port}",
+                allowed_hosts=(host,),
+                trust_domains=trust,
+                headless=False,
+            )
+            browser.attach()
+            self._drive_attached_browser(task_id, engine, browser, data, host)
+        except Exception as exc:
+            logger.warning(
+                "cdp browser failed task=%s error=%s",
+                task_id,
+                type(exc).__name__,
+            )
+        finally:
+            if browser is not None:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+            with self._lock:
+                self._cdp_sessions.pop(task_id, None)
+
+    def _drive_attached_browser(self, task_id, engine, browser, data, host):
+        last_url = None
+        monitor_registration = False
+        registered = False
+        deadline = time.time() + self.keepalive_seconds
+        while time.time() < deadline and not browser.is_closed():
+            try:
+                page = browser._page
+                current_url = page.url
+            except Exception:
+                break
+            if current_url != last_url:
+                last_url = current_url
+                result = login_first_then_prepare(browser, data)
+                logger.info(
+                    "cdp attach task=%s url=%s outcome=%s filled=%s",
+                    task_id,
+                    current_url.split("?")[0],
+                    result.outcome,
+                    result.filled_fields,
+                )
+                if (
+                    result.outcome == "LOGGED_IN"
+                    and result.evidence
+                    and not registered
+                ):
+                    mark_task_registered(
+                        engine,
+                        task_id,
+                        result.evidence,
+                        already_registered=True,
+                    )
+                    registered = True
+                elif result.outcome == "REGISTRATION_FORM_READY":
+                    monitor_registration = True
+                elif result.outcome == "NO_ACTION" and not registered:
+                    text = browser.body_text().lower()
+                    if any(
+                        marker in text
+                        for marker in (
+                            "dashboard",
+                            "sign out",
+                            "log out",
+                            "退出登录",
+                            "my submissions",
+                            "start submission",
+                        )
+                    ):
+                        mark_task_registered(
+                            engine,
+                            task_id,
+                            f"existing-account:{host}",
+                            already_registered=True,
+                        )
+                        registered = True
+                browser.bring_to_front()
+            if (
+                monitor_registration
+                and not registered
+                and _registration_success(browser)
+            ):
+                mark_task_registered(
+                    engine, task_id, f"registration:{host}"
+                )
+                monitor_registration = False
+                registered = True
+            time.sleep(3)
 
     def _run(self, task_id: str, engine) -> None:
         browser = None

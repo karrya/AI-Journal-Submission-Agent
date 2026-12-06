@@ -143,7 +143,7 @@ describe('Registration handoff flow', () => {
         config.method === 'post'
         && config.url === '/registration/tasks/task-1/manual-browser'
       ) {
-        return success(config, { status: 'STARTED' }, 202)
+        return success(config, { status: 'CDP_STARTED' }, 202)
       }
       if (config.url === '/author-authorizations/options') {
         return success(config, { authors: [], users: [] })
@@ -166,6 +166,7 @@ describe('Registration handoff flow', () => {
     expect(adapter.mock.calls.some(([config]) => (
       config.method === 'post'
       && config.url === '/registration/tasks/task-1/manual-browser'
+      && (config.params as { mode?: string } | undefined)?.mode === 'cdp'
     ))).toBe(true)
     expect(open).not.toHaveBeenCalled()
     wrapper.unmount()

@@ -62,7 +62,7 @@ class ManualRegistrationConfirmRequest(InputModel):
 
 
 class ManualBrowserResponse(OutputModel):
-    status: Literal["STARTED", "FOCUSED"]
+    status: Literal["STARTED", "FOCUSED", "CDP_STARTED"]
 
 
 class RegistrationHandoffResponse(OutputModel):

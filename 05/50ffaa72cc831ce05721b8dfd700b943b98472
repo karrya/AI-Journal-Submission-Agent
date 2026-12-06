@@ -1,0 +1,23 @@
+backend/app/workers/registration_worker.py
+  s_364809ddfd3c68::t_6046c4604de8d5 3,54-61,394-401
+backend/tests/test_registration_worker.py
+  s_364809ddfd3c68::t_dc46bc44915b39 8-12,817-839
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_f1e7ed2cd44baf 73,289-296,300-303,317,332-335,1174,1219,1308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "0550ffaa72cc831ce05721b8dfd700b943b98472",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

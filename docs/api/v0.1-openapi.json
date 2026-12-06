@@ -12730,7 +12730,14 @@
             "title": "人工处理页面 URL"
           },
           "browser_handoff_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "浏览器人工接管 ID"
           },
           "current_step": {

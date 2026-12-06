@@ -570,12 +570,20 @@ class RegistrationService:
         self._require_consent(task.author_id, task.authorization_id)
         return task
 
-    def get_handoff(self, task_id: str) -> tuple[RegistrationTask, JournalSubmissionPortal]:
+    def get_handoff(
+        self, task_id: str
+    ) -> tuple[RegistrationTask, JournalSubmissionPortal]:
         task = self.get_task(task_id)
-        if (
-            task.task_status != "NEEDS_MANUAL_REVIEW"
-            or not (task.current_step or "").startswith("HANDOFF_")
-        ):
+        step = task.current_step or ""
+        step_allowed = (
+            step.startswith("HANDOFF_")
+            or step in {"SUBMISSION_UNKNOWN", "RETRY_LIMIT_MANUAL_REVIEW"}
+        )
+        status_allowed = task.task_status in {
+            "NEEDS_MANUAL_REVIEW",
+            "SUBMISSION_UNKNOWN",
+        }
+        if not step_allowed or not status_allowed:
             raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
         portal = self.db.get(JournalSubmissionPortal, task.portal_id)
         if portal is None:

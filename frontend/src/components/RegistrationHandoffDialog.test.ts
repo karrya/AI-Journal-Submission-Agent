@@ -43,6 +43,24 @@ describe('RegistrationHandoffDialog', () => {
     ])
   })
 
+  it('hides resume when no browser handoff exists', async () => {
+    const wrapper = mount(RegistrationHandoffDialog, {
+      props: {
+        handoff: {
+          ...handoff,
+          browser_handoff_id: null,
+          current_step: 'SUBMISSION_UNKNOWN',
+          resumable: false,
+        },
+      },
+      global: { stubs: { teleport: true, transition: false } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="resume-registration"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="confirm-manual-registration"]').exists()).toBe(true)
+  })
+
   it('shows a manual confirmation error without closing', async () => {
     const wrapper = mount(RegistrationHandoffDialog, {
       props: { handoff, error: '人工确认失败，请重试。' },

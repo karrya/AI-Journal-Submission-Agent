@@ -106,7 +106,7 @@ export interface RegistrationHandoff {
   task_id: string
   reason: string
   manual_url: string
-  browser_handoff_id: string
+  browser_handoff_id: string | null
   current_step: string
   resumable: boolean
 }

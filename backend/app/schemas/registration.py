@@ -64,7 +64,7 @@ class RegistrationHandoffResponse(OutputModel):
     task_id: UUID
     reason: str
     manual_url: str
-    browser_handoff_id: str
+    browser_handoff_id: str | None
     current_step: str
     resumable: bool
 

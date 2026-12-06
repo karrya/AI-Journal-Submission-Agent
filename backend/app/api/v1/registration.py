@@ -217,6 +217,16 @@ _HANDOFF_REASONS = {
     "HANDOFF_SUBMISSION_UNKNOWN": "提交结果未知，请核查平台实际状态",
     "HANDOFF_SESSION_EXPIRED": "浏览器会话已失效，请使用官方人工页面",
     "HANDOFF_MANUAL_REVIEW": "当前目标需要人工处理",
+    "HANDOFF_LOGIN": "需要完成平台登录",
+    "HANDOFF_AI_TIMEOUT": "自动执行超时，请人工核查当前页面",
+    "HANDOFF_EMAIL_NOT_AUTHORIZED": "未授权读取验证邮箱，请人工完成邮箱验证",
+    "HANDOFF_EMAIL_TIMEOUT": "等待验证邮件超时，请人工核查邮箱",
+    "HANDOFF_EMAIL_AMBIGUOUS": "验证邮件或验证码存在歧义，请人工确认",
+    "HANDOFF_EMAIL_CONFIG_ERROR": "邮箱配置或网络异常，请检查后重试",
+    "HANDOFF_TERMS_NOT_AUTHORIZED": "条款确认未授权，请人工核对",
+    "HANDOFF_TRUST_EXPANSION_REQUIRED": "页面跳转到未受信域名，需要人工确认",
+    "SUBMISSION_UNKNOWN": "提交结果未知，请核查平台实际状态",
+    "RETRY_LIMIT_MANUAL_REVIEW": "自动重试已耗尽，请人工核查平台实际状态",
 }
 
 
@@ -665,14 +675,13 @@ def get_registration_handoff(
 ) -> RegistrationHandoffResponse:
     service = registration_service(db, principal, request)
     task, portal = service.get_handoff(str(task_id))
-    assert task.browser_handoff_id is not None
-    assert task.current_step is not None
+    step = task.current_step or "SUBMISSION_UNKNOWN"
     return RegistrationHandoffResponse(
         task_id=UUID(task.id),
-        reason=_HANDOFF_REASONS.get(task.current_step, "需要人工接管"),
+        reason=_HANDOFF_REASONS.get(step, "需要人工接管"),
         manual_url=_safe_manual_url(portal.final_url),
         browser_handoff_id=task.browser_handoff_id,
-        current_step=task.current_step,
+        current_step=step,
         resumable=service.can_resume_handoff(task),
     )
 

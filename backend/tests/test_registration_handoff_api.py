@@ -171,6 +171,41 @@ def test_manual_registration_confirmation_rejects_read_only_role(
     assert response.status_code == 403
 
 
+def test_submission_unknown_handoff_is_queryable_without_browser_handoff_id(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "SUBMISSION_UNKNOWN"
+    handoff_task.current_step = "SUBMISSION_UNKNOWN"
+    handoff_task.browser_handoff_id = None
+    db_session.commit()
+
+    response = client.get(f"/api/v1/registration/tasks/{handoff_task.id}/handoff")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["browser_handoff_id"] is None
+    assert body["current_step"] == "SUBMISSION_UNKNOWN"
+    assert body["resumable"] is False
+    assert body["reason"] == "提交结果未知，请核查平台实际状态"
+
+
+def test_retry_limit_handoff_is_queryable_for_manual_confirmation(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "NEEDS_MANUAL_REVIEW"
+    handoff_task.current_step = "RETRY_LIMIT_MANUAL_REVIEW"
+    handoff_task.browser_handoff_id = None
+    db_session.commit()
+
+    response = client.get(f"/api/v1/registration/tasks/{handoff_task.id}/handoff")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["current_step"] == "RETRY_LIMIT_MANUAL_REVIEW"
+    assert body["resumable"] is False
+    assert "重试" in body["reason"]
+
+
 def test_manual_registration_confirmation_rejects_terminal_task(
     client, db_session, operator_context, handoff_task
 ):

@@ -545,25 +545,44 @@ async function loadTasks(background = false): Promise<void> {
   }
 }
 
-async function refreshHandoff(): Promise<void> {
-  const task = selectedTask.value
-  if (
-    !task
-    || task.task_status !== 'NEEDS_MANUAL_REVIEW'
-    || !(task.current_step ?? '').startsWith('HANDOFF_')
-  ) {
+const NON_MODAL_HANDOFF_STEPS = new Set([
+  'HANDOFF_CAPTCHA',
+  'HANDOFF_LOGIN',
+  'HANDOFF_MFA',
+])
+
+function needsHandoff(task: RegistrationTask): boolean {
+  const step = task.current_step ?? ''
+  if (task.task_status === 'SUBMISSION_UNKNOWN') return true
+  if (task.task_status !== 'NEEDS_MANUAL_REVIEW') return false
+  return step.startsWith('HANDOFF_') || step === 'RETRY_LIMIT_MANUAL_REVIEW'
+}
+
+async function openHandoff(taskId: string): Promise<void> {
+  const task = tasks.value.find((item) => item.id === taskId)
+  if (!task || !needsHandoff(task)) return
+  await refreshHandoff(task, { manual: true })
+}
+
+async function refreshHandoff(
+  task = selectedTask.value,
+  options: { manual?: boolean } = {},
+): Promise<void> {
+  if (!task || !needsHandoff(task)) {
     handoff.value = null
     handoffError.value = ''
     return
   }
+  const step = task.current_step ?? ''
+  const autoOpen = step.startsWith('HANDOFF_') && !NON_MODAL_HANDOFF_STEPS.has(step)
+  if (!options.manual && !autoOpen) {
+    handoff.value = null
+    return
+  }
   try {
     const response = await getRegistrationHandoff(task.id)
-    const current = selectedTask.value
-    if (
-      current?.id === task.id
-      && current.task_status === 'NEEDS_MANUAL_REVIEW'
-      && (current.current_step ?? '').startsWith('HANDOFF_')
-    ) {
+    const current = tasks.value.find((item) => item.id === task.id)
+    if (current && needsHandoff(current)) {
       handoff.value = response
     }
   } catch {
@@ -1111,6 +1130,15 @@ onUnmounted(() => {
               <div><dt>创建时间</dt><dd>{{ formatDate(item.created_at) }}</dd></div>
             </dl>
             <div class="task-actions">
+              <button
+                v-if="needsHandoff(item)"
+                type="button"
+                class="text-button"
+                :data-test="`open-handoff-${item.id}`"
+                @click="openHandoff(item.id)"
+              >
+                打开恢复入口
+              </button>
               <button type="button" class="text-button" :data-test="`open-evidence-${item.id}`" @click="openEvidence(item.id)">查看证据</button>
               <button v-if="canDelete(item)" type="button" class="danger-text-button" :data-test="`delete-task-${item.id}`" :disabled="busyTaskId === item.id" @click="startDelete(item.id)">删除任务</button>
               <button v-if="canCancel(item)" type="button" class="danger-text-button" :data-test="`cancel-task-${item.id}`" @click="startCancel(item.id)">取消任务</button>

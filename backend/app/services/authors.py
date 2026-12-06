@@ -14,6 +14,10 @@ from app.automation.registration_data import (
     author_registration_password_reference,
 )
 from app.core.errors import AppError
+from app.security.author_passwords import (
+    decrypt_author_password,
+    encrypt_author_password,
+)
 from app.models import (
     Author,
     AuthorEmail,
@@ -38,6 +42,7 @@ from app.schemas.authors import (
     AuthorInstitutionLinkUpdate,
     AuthorInstitutionPage,
     AuthorPage,
+    AuthorRegistrationPasswordReveal,
     AuthorRegistrationPasswordSet,
     AuthorRegistrationPasswordStatus,
     AuthorResponse,
@@ -263,14 +268,30 @@ class AuthorService(DomainService):
                 "无法访问系统钥匙串，请检查钥匙串权限",
             ) from None
 
+    def _stored_registration_password(self, author: Author) -> str | None:
+        if author.registration_password_ciphertext:
+            return decrypt_author_password(
+                author.registration_password_ciphertext
+            )
+        return self._credential_call(
+            lambda: self.credential_store.get(
+                self._registration_password_reference(author.id)
+            )
+        )
+
+    def _delete_legacy_registration_password(self, author_id: str) -> None:
+        try:
+            self.credential_store.delete(
+                self._registration_password_reference(author_id)
+            )
+        except Exception:
+            pass
+
     def registration_password_status(
         self, author_id: str
     ) -> AuthorRegistrationPasswordStatus:
         author = self._require_author(author_id, Permission.AUTHOR_PROFILE_READ)
-        reference = self._registration_password_reference(author.id)
-        value = self._credential_call(
-            lambda: self.credential_store.get(reference)
-        )
+        value = self._stored_registration_password(author)
         return AuthorRegistrationPasswordStatus(set=value is not None)
 
     def set_registration_password(
@@ -281,15 +302,12 @@ class AuthorService(DomainService):
             Permission.AUTHOR_PROFILE_UPDATE,
             Permission.AUTHOR_PROFILE_READ,
         )
-        reference = self._registration_password_reference(author.id)
-        before = self._credential_call(
-            lambda: self.credential_store.get(reference)
+        before = self._stored_registration_password(author)
+        author.registration_password_ciphertext = encrypt_author_password(
+            payload.password
         )
-        self._credential_call(
-            lambda: self.credential_store.put(
-                login_name=reference, secret=payload.password
-            )
-        )
+        self._delete_legacy_registration_password(author.id)
+        self._flush()
         self._business_audit(
             action="author.registration_password.set",
             target_type="author",
@@ -301,6 +319,27 @@ class AuthorService(DomainService):
         self._commit()
         return AuthorRegistrationPasswordStatus(set=True)
 
+    def reveal_registration_password(
+        self, author_id: str
+    ) -> AuthorRegistrationPasswordReveal:
+        author = self._require_author(
+            author_id,
+            Permission.AUTHOR_PROFILE_UPDATE,
+            Permission.AUTHOR_PROFILE_READ,
+        )
+        value = self._stored_registration_password(author)
+        if value is None:
+            raise AppError(
+                404,
+                "REGISTRATION_PASSWORD_NOT_SET",
+                "尚未设置注册密码",
+            )
+        self._sensitive_audit(
+            author_id=author.id, category="registration_password"
+        )
+        self._commit()
+        return AuthorRegistrationPasswordReveal(password=value)
+
     def clear_registration_password(
         self, author_id: str
     ) -> AuthorRegistrationPasswordStatus:
@@ -309,13 +348,10 @@ class AuthorService(DomainService):
             Permission.AUTHOR_PROFILE_UPDATE,
             Permission.AUTHOR_PROFILE_READ,
         )
-        reference = self._registration_password_reference(author.id)
-        before = self._credential_call(
-            lambda: self.credential_store.get(reference)
-        )
-        self._credential_call(
-            lambda: self.credential_store.delete(reference)
-        )
+        before = self._stored_registration_password(author)
+        author.registration_password_ciphertext = None
+        self._delete_legacy_registration_password(author.id)
+        self._flush()
         self._business_audit(
             action="author.registration_password.clear",
             target_type="author",

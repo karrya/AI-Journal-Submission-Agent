@@ -41,9 +41,9 @@ def unique_column_sets(table):
     }
 
 
-def test_registration_schema_is_at_0015(db_engine):
+def test_registration_schema_is_at_0016(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
     table_names = set(inspect(db_engine).get_table_names())
     assert len(table_names - {"alembic_version"}) == 24
     assert {
@@ -65,6 +65,14 @@ def test_automation_checkpoint_column_exists(db_engine):
         for column in inspect(db_engine).get_columns("registration_tasks")
     }
     assert "automation_checkpoint" in columns
+
+
+def test_author_registration_password_column_exists(db_engine):
+    columns = {
+        column["name"]
+        for column in inspect(db_engine).get_columns("authors")
+    }
+    assert "registration_password_ciphertext" in columns
 
 
 def test_mailbox_authorization_columns_exist(db_engine):

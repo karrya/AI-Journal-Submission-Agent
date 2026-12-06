@@ -102,6 +102,11 @@ CONTRACTS: tuple[RouteContract, ...] = (
         "AuthorRegistrationPasswordStatus",
     ),
     RouteContract(
+        "POST",
+        "/authors/{author_id}/registration-password/reveal",
+        "AuthorRegistrationPasswordReveal",
+    ),
+    RouteContract(
         "DELETE",
         "/authors/{author_id}/registration-password",
         "AuthorRegistrationPasswordStatus",

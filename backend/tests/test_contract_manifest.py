@@ -66,6 +66,11 @@ EXPECTED_ROUTES = {
         "AuthorRegistrationPasswordStatus",
     ),
     (
+        "POST",
+        "/authors/{author_id}/registration-password/reveal",
+        "AuthorRegistrationPasswordReveal",
+    ),
+    (
         "DELETE",
         "/authors/{author_id}/registration-password",
         "AuthorRegistrationPasswordStatus",

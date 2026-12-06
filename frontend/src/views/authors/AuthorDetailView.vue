@@ -13,6 +13,7 @@ import {
   listAllInstitutions,
   listAuthorInstitutions,
   listEmails,
+  revealAuthorRegistrationPassword,
   rolePermissions,
   setAuthorRegistrationPassword,
   updateAuthor,
@@ -73,6 +74,8 @@ const registrationPassword = ref('')
 const registrationPasswordBusy = ref(false)
 const registrationPasswordMessage = ref('')
 const registrationPasswordError = ref('')
+const registrationPasswordRevealed = ref(false)
+const revealedRegistrationPassword = ref('')
 const editingLink = ref<AuthorInstitutionLinkResponse | null>(null)
 const deletingLinkId = ref<string | null>(null)
 const affiliationDeleteConfirmed = ref(false)
@@ -121,6 +124,8 @@ async function load(): Promise<void> {
   registrationPassword.value = ''
   registrationPasswordMessage.value = ''
   registrationPasswordError.value = ''
+  registrationPasswordRevealed.value = false
+  revealedRegistrationPassword.value = ''
   errorMessage.value = ''
   emailMessage.value = canReadEmails.value ? '' : '当前没有查看邮箱的权限。'
   institutionMessage.value = canReadInstitutions.value ? '' : '当前没有查看单位的权限。'
@@ -219,16 +224,19 @@ async function saveRegistrationPassword(): Promise<void> {
   registrationPasswordBusy.value = true
   registrationPasswordError.value = ''
   registrationPasswordMessage.value = ''
+  const submittedPassword = registrationPassword.value
   try {
     const status = await setAuthorRegistrationPassword(
       authorId,
-      registrationPassword.value,
+      submittedPassword,
     )
     if (!isCurrent(sequence, authorId)) return
     registrationPasswordSet.value = status.set
     registrationPasswordStatusLoaded.value = true
     registrationPassword.value = ''
-    registrationPasswordMessage.value = '注册密码已保存到系统钥匙串；创建注册任务时会优先使用它。'
+    revealedRegistrationPassword.value = submittedPassword
+    registrationPasswordRevealed.value = true
+    registrationPasswordMessage.value = '注册密码已加密保存到数据库；创建注册任务时会优先使用它。'
   } catch (error) {
     if (isCurrent(sequence, authorId)) {
       registrationPasswordError.value = safeError(
@@ -239,6 +247,34 @@ async function saveRegistrationPassword(): Promise<void> {
   } finally {
     if (isCurrent(sequence, authorId)) registrationPasswordBusy.value = false
   }
+}
+
+async function revealRegistrationPassword(): Promise<void> {
+  if (registrationPasswordBusy.value || !canManage.value) return
+  const sequence = loadSequence
+  const authorId = props.authorId
+  registrationPasswordBusy.value = true
+  registrationPasswordError.value = ''
+  try {
+    const result = await revealAuthorRegistrationPassword(authorId)
+    if (!isCurrent(sequence, authorId)) return
+    revealedRegistrationPassword.value = result.password
+    registrationPasswordRevealed.value = true
+  } catch (error) {
+    if (isCurrent(sequence, authorId)) {
+      registrationPasswordError.value = safeError(
+        error,
+        '无法查看注册密码。',
+      )
+    }
+  } finally {
+    if (isCurrent(sequence, authorId)) registrationPasswordBusy.value = false
+  }
+}
+
+function hideRevealedRegistrationPassword(): void {
+  registrationPasswordRevealed.value = false
+  revealedRegistrationPassword.value = ''
 }
 
 async function clearRegistrationPassword(): Promise<void> {
@@ -253,6 +289,8 @@ async function clearRegistrationPassword(): Promise<void> {
     if (!isCurrent(sequence, authorId)) return
     registrationPasswordSet.value = status.set
     registrationPasswordStatusLoaded.value = true
+    registrationPasswordRevealed.value = false
+    revealedRegistrationPassword.value = ''
     registrationPasswordMessage.value = '已清除保存的注册密码。'
   } catch (error) {
     if (isCurrent(sequence, authorId)) {
@@ -503,7 +541,7 @@ watch([() => props.authorId, effectivePermissions], () => void load(), { immedia
 
     <section v-if="canManage" aria-labelledby="registration-password-title">
       <h2 id="registration-password-title">期刊注册密码</h2>
-      <p>创建注册任务时优先使用这里保存的密码；密码只写入系统钥匙串，不会显示或写入数据库。</p>
+      <p>创建注册任务时优先使用这里保存的密码；密码加密后写入数据库，不会明文存储，可随时查看或清除。</p>
       <button
         v-if="!showRegistrationPassword"
         class="action-button action-button--edit"
@@ -517,7 +555,7 @@ watch([() => props.authorId, effectivePermissions], () => void load(), { immedia
         <p v-if="registrationPasswordMessage" role="status">{{ registrationPasswordMessage }}</p>
         <p v-if="registrationPasswordError" class="form-error" role="alert">{{ registrationPasswordError }}</p>
         <p v-if="registrationPasswordStatusLoaded">
-          当前状态：{{ registrationPasswordSet ? '已保存到系统钥匙串' : '尚未设置' }}
+          当前状态：{{ registrationPasswordSet ? '已加密保存到数据库' : '尚未设置' }}
         </p>
         <label>
           新密码
@@ -548,6 +586,29 @@ watch([() => props.authorId, effectivePermissions], () => void load(), { immedia
           @click="clearRegistrationPassword"
         >
           清除已保存密码
+        </button>
+        <div v-if="registrationPasswordRevealed" data-test="revealed-registration-password">
+          <p>
+            已保存密码：<code>{{ revealedRegistrationPassword }}</code>
+          </p>
+          <button
+            class="text-button"
+            type="button"
+            data-test="hide-author-registration-password"
+            @click="hideRevealedRegistrationPassword"
+          >
+            隐藏密码
+          </button>
+        </div>
+        <button
+          v-else-if="registrationPasswordSet"
+          class="text-button"
+          type="button"
+          data-test="reveal-author-registration-password"
+          :disabled="registrationPasswordBusy"
+          @click="revealRegistrationPassword"
+        >
+          查看已保存密码
         </button>
       </div>
     </section>

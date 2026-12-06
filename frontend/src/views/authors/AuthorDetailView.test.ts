@@ -611,6 +611,12 @@ describe('AuthorDetailView', () => {
           return success(config, { set: false })
         }
       }
+      if (
+        config.method === 'post'
+        && config.url === '/authors/a1/registration-password/reveal'
+      ) {
+        return success(config, { password })
+      }
       throw new Error(`Unexpected request: ${config.method} ${config.url}`)
     })
     const wrapper = mount(AuthorDetailView, {
@@ -631,11 +637,17 @@ describe('AuthorDetailView', () => {
     await wrapper.get('[data-test="save-author-registration-password"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('已保存到系统钥匙串')
+    expect(wrapper.text()).toContain('已加密保存到数据库')
     expect(
       (wrapper.get('[data-test="author-registration-password"]').element as HTMLInputElement).value,
     ).toBe('')
+    expect(wrapper.text()).toContain(password)
+
+    await wrapper.get('[data-test="hide-author-registration-password"]').trigger('click')
     expect(wrapper.text()).not.toContain(password)
+    await wrapper.get('[data-test="reveal-author-registration-password"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain(password)
 
     await wrapper.get('[data-test="clear-author-registration-password"]').trigger('click')
     await flushPromises()

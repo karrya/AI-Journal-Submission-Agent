@@ -381,6 +381,7 @@ _OPENAPI_COMPONENT_TITLES = {
     "AuthorResponse": "作者响应",
     "AuthorRegistrationPasswordSet": "作者注册密码设置请求",
     "AuthorRegistrationPasswordStatus": "作者注册密码状态",
+    "AuthorRegistrationPasswordReveal": "作者注册密码查看响应",
     "AuthorUpdate": "作者更新请求",
     "AuthorizationCreate": "授权创建请求",
     "AuthorizationAuthorOption": "授权作者选项",

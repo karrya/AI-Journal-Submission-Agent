@@ -124,6 +124,10 @@ class AuthorRegistrationPasswordStatus(OutputModel):
     set: bool
 
 
+class AuthorRegistrationPasswordReveal(OutputModel):
+    password: str
+
+
 AuthorPage = Page[AuthorResponse]
 
 

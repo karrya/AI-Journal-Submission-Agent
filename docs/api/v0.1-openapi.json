@@ -850,6 +850,81 @@
         }
       }
     },
+    "/api/v1/authors/{author_id}/registration-password/reveal": {
+      "post": {
+        "tags": [
+          "authors"
+        ],
+        "summary": "Reveal Author Registration Password",
+        "operationId": "reveal_author_registration_password_api_v1_authors__author_id__registration_password_reveal_post",
+        "parameters": [
+          {
+            "name": "author_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "作者 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorRegistrationPasswordReveal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/authors/{author_id}/emails": {
       "get": {
         "tags": [
@@ -7762,6 +7837,20 @@
         "additionalProperties": false,
         "type": "object",
         "title": "作者机构关联更新请求"
+      },
+      "AuthorRegistrationPasswordReveal": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "密码"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "作者注册密码查看响应"
       },
       "AuthorRegistrationPasswordSet": {
         "properties": {

@@ -19,6 +19,7 @@ from app.models import (
     RegistrationMailboxAuthorization,
     utc_now,
 )
+from app.security.author_passwords import decrypt_author_password
 from app.services.audit import AuditService
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
@@ -194,9 +195,15 @@ class RegistrationDataProvider:
             )
 
         credential_reference = f"registration:{task.id}"
-        secret = self.store.get(
-            author_registration_password_reference(author.id)
-        )
+        secret: str | None
+        if author.registration_password_ciphertext:
+            secret = decrypt_author_password(
+                author.registration_password_ciphertext
+            )
+        else:
+            secret = self.store.get(
+                author_registration_password_reference(author.id)
+            )
         if secret is None:
             secret = self.store.get(credential_reference)
         if secret is None:

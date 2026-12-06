@@ -346,6 +346,15 @@ export async function clearAuthorRegistrationPassword(
   return response.data
 }
 
+export async function revealAuthorRegistrationPassword(
+  authorId: string,
+): Promise<{ password: string }> {
+  const response = await api.post<{ password: string }>(
+    `/authors/${authorId}/registration-password/reveal`,
+  )
+  return response.data
+}
+
 export async function listEmails(authorId: string): Promise<Page<EmailResponse>> {
   return fetchAllPages((page, pageSize) => api.get<Page<EmailResponse>>(`/authors/${authorId}/emails`, {
     params: { page, page_size: pageSize, sort: 'created_at', order: 'asc' },

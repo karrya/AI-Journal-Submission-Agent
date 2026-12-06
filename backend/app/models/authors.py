@@ -42,6 +42,9 @@ class Author(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):
     phone_country_code: Mapped[str | None] = mapped_column(VARCHAR(16), nullable=True)
     phone_number: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
     status: Mapped[str] = mapped_column(VARCHAR(32), default="active", nullable=False)
+    registration_password_ciphertext: Mapped[str | None] = mapped_column(
+        TEXT, nullable=True
+    )
     notes: Mapped[str | None] = mapped_column(TEXT, nullable=True)
 
 

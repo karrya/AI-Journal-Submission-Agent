@@ -14,6 +14,7 @@ from app.schemas.authors import (
     AuthorInstitutionPage,
     AuthorInstitutionResponse,
     AuthorPage,
+    AuthorRegistrationPasswordReveal,
     AuthorRegistrationPasswordSet,
     AuthorRegistrationPasswordStatus,
     AuthorResponse,
@@ -156,6 +157,23 @@ def set_author_registration_password(
     return AuthorService(
         db, principal.user, request.state.request_id
     ).set_registration_password(str(author_id), payload)
+
+
+@router.post(
+    "/authors/{author_id}/registration-password/reveal",
+    response_model=AuthorRegistrationPasswordReveal,
+)
+def reveal_author_registration_password(
+    request: Request,
+    response: Response,
+    author_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> AuthorRegistrationPasswordReveal:
+    response.headers["Cache-Control"] = "no-store"
+    return AuthorService(
+        db, principal.user, request.state.request_id
+    ).reveal_registration_password(str(author_id))
 
 
 @router.delete(

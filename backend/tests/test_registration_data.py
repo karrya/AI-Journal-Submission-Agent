@@ -193,17 +193,16 @@ def test_adapter_portal_exposes_email_trust_without_browser_trust(db_session):
 
 
 def test_uses_author_registration_password_when_set(db_session):
-    from app.automation.registration_data import (
-        author_registration_password_reference,
-    )
     from app.models import Author
+    from app.security.author_passwords import encrypt_author_password
 
     task = build_task(db_session)
     author = db_session.get(Author, task.author_id)
-    store = FakeCredentialStore()
-    store.values[author_registration_password_reference(author.id)] = (
+    author.registration_password_ciphertext = encrypt_author_password(
         "author-chosen-password"
     )
+    db_session.commit()
+    store = FakeCredentialStore()
 
     data = RegistrationDataProvider(store=store).load(task, db_session)
 

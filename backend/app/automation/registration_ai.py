@@ -240,69 +240,109 @@ class AIRegistrationAdapter:
             if isinstance(action, HandoffAction):
                 return self._handoff(data, action.reason, submitted=False)
 
-            if isinstance(action, OpenAction):
-                browser.open(action.url)
-            elif isinstance(action, FillAction):
-                value = values.get(action.field_key, "")
-                if not value:
-                    if action.field_key in {
-                        "given_name",
-                        "family_name",
-                        "login_name",
-                        "secret",
-                        "confirm_secret",
-                    }:
+            try:
+                if isinstance(action, OpenAction):
+                    browser.open(action.url)
+                elif isinstance(action, FillAction):
+                    value = values.get(action.field_key, "")
+                    if not value:
+                        if action.field_key in {
+                            "given_name",
+                            "family_name",
+                            "login_name",
+                            "secret",
+                            "confirm_secret",
+                        }:
+                            return registration_handoff(
+                                "HANDOFF_DATA_INCOMPLETE", data.portal_url
+                            )
+                        continue
+                    self._fill(
+                        browser, action.labels, value, action.frame_path
+                    )
+                    filled.add(action.field_key)
+                elif isinstance(action, SelectAction):
+                    if not values.get(action.field_key, ""):
                         return registration_handoff(
                             "HANDOFF_DATA_INCOMPLETE", data.portal_url
                         )
-                    continue
-                self._fill(browser, action.labels, value, action.frame_path)
-                filled.add(action.field_key)
-            elif isinstance(action, SelectAction):
-                if not values.get(action.field_key, ""):
-                    return registration_handoff(
-                        "HANDOFF_DATA_INCOMPLETE", data.portal_url
+                    self._select(
+                        browser, action.labels, action.option, action.frame_path
                     )
-                self._select(
-                    browser, action.labels, action.option, action.frame_path
-                )
-                filled.add(action.field_key)
-            elif isinstance(action, CheckAction):
-                self._check(browser, action.labels, action.frame_path)
-            elif isinstance(action, WaitAction):
-                browser.wait(action.max_seconds)
-            elif isinstance(action, ClickAction):
-                external = self._is_registration_click(
-                    action.labels, action.intent
-                ) or bool(filled & {"login_name", "secret"})
-                if external:
-                    submitted_at = (
-                        data.checkpoint.get("submitted_at")
-                        or datetime.now(timezone.utc).isoformat()
-                    )
-                    submission_checkpoint = {
-                        "current_step": "SUBMITTING_REGISTRATION",
-                        "last_external_action": "SUBMITTING",
-                        "phase": "SUBMITTED",
-                        "submitted_at": submitted_at,
-                        "email_verified": False,
-                    }
-                    checkpoint(submission_checkpoint)
-                    data.checkpoint.update(submission_checkpoint)
-                    browser.stage = "SUBMITTING_REGISTRATION"
+                    filled.add(action.field_key)
+                elif isinstance(action, CheckAction):
+                    self._check(browser, action.labels, action.frame_path)
+                elif isinstance(action, WaitAction):
+                    browser.wait(action.max_seconds)
+                elif isinstance(action, ClickAction):
+                    external = self._is_registration_click(
+                        action.labels, action.intent
+                    ) or bool(filled & {"login_name", "secret"})
+                    if external:
+                        submitted_at = (
+                            data.checkpoint.get("submitted_at")
+                            or datetime.now(timezone.utc).isoformat()
+                        )
+                        submission_checkpoint = {
+                            "current_step": "SUBMITTING_REGISTRATION",
+                            "last_external_action": "SUBMITTING",
+                            "phase": "SUBMITTED",
+                            "submitted_at": submitted_at,
+                            "email_verified": False,
+                        }
+                        checkpoint(submission_checkpoint)
+                        data.checkpoint.update(submission_checkpoint)
+                        browser.stage = "SUBMITTING_REGISTRATION"
+                        self._click(
+                            browser, action.labels, action.frame_path
+                        )
+                        browser.stage = "SUBMITTED_PENDING_RESULT"
+                        return self._run_post_submit(
+                            data,
+                            browser,
+                            checkpoint,
+                            CompletionState(
+                                submitted=True,
+                                email_verified=False,
+                                post_submit_continue_count=0,
+                            ),
+                        )
                     self._click(browser, action.labels, action.frame_path)
-                    browser.stage = "SUBMITTED_PENDING_RESULT"
-                    return self._run_post_submit(
-                        data,
-                        browser,
-                        checkpoint,
-                        CompletionState(
-                            submitted=True,
-                            email_verified=False,
-                            post_submit_continue_count=0,
-                        ),
+            except RegistrationAutomationError as exc:
+                if exc.retryable:
+                    raise
+                if getattr(browser, "stage", "") in {
+                    "SUBMITTING_REGISTRATION",
+                    "SUBMITTED_PENDING_RESULT",
+                }:
+                    return registration_handoff(
+                        "HANDOFF_SUBMISSION_UNKNOWN",
+                        data.portal_url,
+                        last_external_action="SUBMISSION_UNKNOWN",
                     )
-                self._click(browser, action.labels, action.frame_path)
+                recovery = (
+                    int(
+                        data.checkpoint.get(
+                            "pre_submit_recovery_count", 0
+                        )
+                        or 0
+                    )
+                    + 1
+                )
+                if recovery > 2:
+                    return registration_handoff(
+                        "HANDOFF_FORM_CHANGED", data.portal_url
+                    )
+                checkpoint(
+                    {
+                        "current_step": "PRE_SUBMIT_RECOVERY",
+                        "pre_submit_recovery_count": recovery,
+                    }
+                )
+                data.checkpoint["pre_submit_recovery_count"] = recovery
+                recent = ()
+                browser.wait(1)
+                continue
 
     def _handoff(self, data, reason, *, submitted=False):
         if submitted or reason == "SUBMISSION_UNKNOWN":

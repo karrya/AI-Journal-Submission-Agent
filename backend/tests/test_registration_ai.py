@@ -950,3 +950,64 @@ def test_ai_cannot_check_terms_without_authorization():
     assert result.status == "NEEDS_MANUAL_REVIEW"
     assert result.checkpoint["current_step"] == "HANDOFF_AI_ACTION_REJECTED"
     assert not any(event.startswith("check") for event in browser.events)
+
+
+class FlakyFillBrowser(SafetyBrowser):
+    def __init__(self, *, failures=2):
+        super().__init__(
+            account_id="account-recovered",
+            success_markers={"Account created"},
+        )
+        self.failures = failures
+        self.fill_calls = 0
+
+    def fill(self, labels, value, frame_path=""):
+        self.fill_calls += 1
+        if self.fill_calls <= self.failures:
+            raise RegistrationAutomationError(
+                "FORM_FIELD_NOT_FOUND", labels[0]
+            )
+        super().fill(labels, value, frame_path)
+
+
+def test_ai_recovers_pre_submit_field_failure_twice():
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = FlakyFillBrowser(failures=2)
+    checkpoints = []
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.fill_calls == 3
+    assert any(
+        item.get("pre_submit_recovery_count") == 2
+        for item in checkpoints
+    )
+
+
+def test_ai_stops_after_two_pre_submit_recoveries():
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+        ]
+    )
+    browser = FlakyFillBrowser(failures=3)
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.checkpoint["current_step"] == "HANDOFF_FORM_CHANGED"
+    assert browser.submit_calls == 0

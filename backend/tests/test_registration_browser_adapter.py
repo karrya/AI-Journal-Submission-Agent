@@ -198,3 +198,34 @@ def test_browser_uses_configured_chrome_channel(monkeypatch):
     assert launches[0]["channel"] == "chrome"
     assert launches[0]["headless"] is False
     assert "--disable-blink-features=AutomationControlled" in launches[0]["args"]
+
+
+class FlakyFillBrowser(FakeVisibleBrowser):
+    def __init__(self, *, failures=1):
+        super().__init__()
+        self.failures = failures
+        self.fill_calls = 0
+
+    def fill(self, labels, value):
+        self.fill_calls += 1
+        if self.fill_calls <= self.failures:
+            raise RegistrationAutomationError(
+                "FORM_FIELD_NOT_FOUND", labels[0]
+            )
+        super().fill(labels, value)
+
+
+def test_adapter_recovers_a_transient_form_failure_once():
+    browser = FlakyFillBrowser(failures=1)
+    checkpoints = []
+
+    result = LabelFormRegistrationAdapter().execute(
+        data(), browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert any(
+        item.get("pre_submit_recovery_count") == 1
+        for item in checkpoints
+    )
+    assert browser.submit_calls == 1

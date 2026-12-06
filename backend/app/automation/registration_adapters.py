@@ -98,7 +98,23 @@ class LabelFormRegistrationAdapter:
                 "SUBMITTED_PENDING_RESULT",
             }:
                 return self._unknown(data)
-            return self._intervene(data, browser, "FORM_CHANGED")
+            recovery = (
+                int(data.checkpoint.get("pre_submit_recovery_count", 0) or 0)
+                + 1
+            )
+            if recovery > 2:
+                return self._intervene(data, browser, "FORM_CHANGED")
+            checkpoint(
+                {
+                    "current_step": "PRE_SUBMIT_RECOVERY",
+                    "pre_submit_recovery_count": recovery,
+                }
+            )
+            data.checkpoint["pre_submit_recovery_count"] = recovery
+            wait = getattr(browser, "wait", None)
+            if callable(wait):
+                wait(1)
+            return self._continue(data, browser, checkpoint)
 
         state = CompletionState(
             submitted=True,

@@ -1,0 +1,25 @@
+backend/app/automation/manual_browser.py
+  s_364809ddfd3c68::t_eec477dd0987f2 17,365-372,508-512
+backend/tests/test_registration_manual_browser.py
+  s_364809ddfd3c68::t_587c77cc18d066 7,15,95-107
+frontend/src/views/registration/RegistrationHandoffFlow.test.ts
+  s_364809ddfd3c68::t_8227e96ac164c7 120-173
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_ebbb3266d1c61a 611-616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "cd2f1b922aa49bf76f7b4c4e588eef8c9ff87ec1",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

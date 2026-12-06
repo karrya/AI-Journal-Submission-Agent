@@ -1,5 +1,6 @@
 import email
 import hashlib
+import hmac
 import imaplib
 import re
 import time
@@ -9,6 +10,10 @@ from email.header import decode_header
 from email.utils import getaddresses, parsedate_to_datetime
 from urllib.parse import urlsplit
 
+from app.automation.registration_checkpoint import (
+    checkpoint_submitted_at,
+    load_automation_checkpoint,
+)
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationData,
@@ -21,6 +26,15 @@ _VERIFICATION_KEYWORDS = (
 )
 _VERIFICATION_URL_TOKENS = ("verify", "confirm", "activate", "registration", "validate")
 _URL_PATTERN = re.compile(r"https?://[^\s\"'<>]+")
+_HTML_HREF_PATTERN = re.compile(r'href=["\']([^"\']+)["\']', re.IGNORECASE)
+_EXCLUDED_URL_TOKENS = (
+    "unsubscribe",
+    "preference",
+    "privacy",
+    "terms",
+    "logo",
+    "tracking",
+)
 _CODE_PATTERN = re.compile(r"\b\d{4,8}\b")
 
 
@@ -137,6 +151,12 @@ def parse_message_safely(raw: bytes) -> MailboxMessage | None:
         return None
 
 
+def code_fingerprint(secret: str, code: str) -> str:
+    return hmac.new(
+        secret.encode("utf-8"), code.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+
+
 def match_message(
     message: MailboxMessage,
     *,
@@ -145,7 +165,10 @@ def match_message(
     since: datetime,
 ) -> bool:
     normalized_login = login_name.strip().casefold()
-    if not any(normalized_login in address for address in message.to_addresses):
+    recipients = {
+        address.strip().casefold() for address in message.to_addresses
+    }
+    if normalized_login not in recipients:
         return False
     sender_domain = message.from_address.rpartition("@")[2]
     if not sender_domain or not host_allowed(sender_domain, sender_domains):
@@ -160,8 +183,10 @@ def extract_verification(
     message: MailboxMessage, *, trust_domains: tuple[str, ...]
 ) -> VerificationArtifact | None:
     text = f"{message.body_text}\n{message.body_html}"
+    raw_links = _URL_PATTERN.findall(text)
+    raw_links.extend(_HTML_HREF_PATTERN.findall(message.body_html))
     candidates = []
-    for raw_url in _URL_PATTERN.findall(text):
+    for raw_url in raw_links:
         url = raw_url.rstrip(".,);]")
         parsed = urlsplit(url)
         if (
@@ -172,6 +197,9 @@ def extract_verification(
             continue
         host = (parsed.hostname or "").casefold().rstrip(".")
         if not host_allowed(host, trust_domains):
+            continue
+        lowered = url.casefold()
+        if any(token in lowered for token in _EXCLUDED_URL_TOKENS):
             continue
         candidates.append(url)
     preferred = [
@@ -259,6 +287,7 @@ class EmailVerificationService:
         self.credential_store = credential_store
         self.clock = clock
         self.sleeper = sleeper
+        self._consecutive_errors = 0
 
     def verify(
         self,
@@ -276,7 +305,14 @@ class EmailVerificationService:
         password = self.credential_store.get(mailbox.credential_ref)
         if password is None:
             return "EMAIL_NOT_AUTHORIZED"
-        since = data.task_started_at - timedelta(minutes=5)
+        since = (
+            checkpoint_submitted_at(data.checkpoint)
+            or data.task_started_at
+        ) - timedelta(minutes=5)
+        stored = load_automation_checkpoint(data.checkpoint)
+        processed_hashes = set(stored.processed_message_hashes)
+        used_code_hashes = set(stored.used_code_hashes)
+        self._consecutive_errors = 0
         started = self.clock()
         last_renew = started
         while self.clock() - started < timeout_seconds:
@@ -295,9 +331,35 @@ class EmailVerificationService:
                 messages = self.imap_client.fetch_messages(
                     mailbox, password, since=since
                 )
-            except (imaplib.IMAP4.error, OSError):
-                return "EMAIL_CONFIG_ERROR"
-            for message in messages:
+                self._consecutive_errors = 0
+            except imaplib.IMAP4.error as exc:
+                lowered = str(exc).lower()
+                if any(
+                    token in lowered
+                    for token in ("auth", "login", "credential")
+                ):
+                    return "EMAIL_CONFIG_ERROR"
+                self._consecutive_errors += 1
+                if self._consecutive_errors >= 3:
+                    return "EMAIL_CONFIG_ERROR"
+                self.sleeper(
+                    min(poll_seconds * (2**self._consecutive_errors), 30)
+                )
+                continue
+            except OSError:
+                self._consecutive_errors += 1
+                if self._consecutive_errors >= 3:
+                    return "EMAIL_CONFIG_ERROR"
+                self.sleeper(
+                    min(poll_seconds * (2**self._consecutive_errors), 30)
+                )
+                continue
+            matched_without_artifact = False
+            for message in sorted(
+                messages, key=lambda item: item.received_at, reverse=True
+            ):
+                if message.message_id_hash in processed_hashes:
+                    continue
                 if message.message_id_hash == data.email_message_hash:
                     continue
                 if not match_message(
@@ -310,49 +372,119 @@ class EmailVerificationService:
                 artifact = extract_verification(
                     message, trust_domains=tuple(data.trust_domains)
                 )
+                if artifact is None:
+                    matched_without_artifact = True
+                    continue
+                code_hash = (
+                    code_fingerprint(data.secret, artifact.value)
+                    if artifact.kind == "CODE"
+                    else None
+                )
+                if code_hash is not None and code_hash in used_code_hashes:
+                    continue
                 if data.mailbox_on_read is not None:
                     data.mailbox_on_read(
                         message.message_id_hash,
                         message.from_address.rpartition("@")[2],
-                        artifact.kind if artifact is not None else "AMBIGUOUS",
+                        artifact.kind,
                     )
-                if artifact is None:
-                    return "EMAIL_AMBIGUOUS"
-                try:
-                    checkpoint(
-                        {
-                            "current_step": "VERIFYING_EMAIL",
-                            "email_message_hash": message.message_id_hash,
-                        }
-                    )
-                except AppError:
-                    return "EMAIL_NOT_AUTHORIZED"
                 if artifact.kind == "LINK":
                     try:
                         browser.open(artifact.value)
                     except RegistrationAutomationError as exc:
                         if exc.code == "TRUST_EXPANSION_REQUIRED":
                             return "TRUST_EXPANSION_REQUIRED"
-                        return "EMAIL_AMBIGUOUS"
+                        continue
+                    outcome = "VERIFIED"
                 else:
-                    return self._fill_code(browser, artifact.value)
-                return "VERIFIED"
+                    outcome = self._fill_code(browser, artifact.value)
+                    if outcome != "VERIFIED":
+                        continue
+                try:
+                    checkpoint(
+                        {
+                            "current_step": "VERIFYING_EMAIL",
+                            "email_message_hash": message.message_id_hash,
+                            "processed_message_hashes": [
+                                *stored.processed_message_hashes,
+                                message.message_id_hash,
+                            ],
+                            "used_code_hashes": [
+                                *stored.used_code_hashes,
+                                *([code_hash] if code_hash else []),
+                            ],
+                            "email_verified": True,
+                            "phase": "EMAIL_VERIFIED",
+                        }
+                    )
+                except AppError:
+                    return "EMAIL_NOT_AUTHORIZED"
+                return outcome
+            if matched_without_artifact:
+                return "EMAIL_AMBIGUOUS"
             self.sleeper(poll_seconds)
         return "EMAIL_TIMEOUT"
 
     @staticmethod
     def _fill_code(browser, code: str) -> str:
         observation = browser.observe_structured()
+        controls = list(getattr(observation, "controls", ()))
         candidates = [
             control
-            for control in observation.controls
-            if any(
-                token in control.label.casefold()
-                for token in ("verification code", "code", "otp", "验证码")
+            for control in controls
+            if (
+                any(
+                    token in control.label.casefold()
+                    for token in ("verification code", "code", "otp", "验证码")
+                )
+                or (
+                    getattr(control, "autocomplete", None) or ""
+                ).casefold() == "one-time-code"
             )
-            and (control.input_type or "").lower() in {"", "text", "tel", "number"}
+            and (getattr(control, "input_type", None) or "").lower()
+            in {"", "text", "tel", "number"}
         ]
-        if len(candidates) != 1:
+        if not candidates:
             return "EMAIL_AMBIGUOUS"
-        browser.fill([candidates[0].label], code)
+        if len(candidates) == 1:
+            browser.fill([candidates[0].label], code)
+        else:
+            labels = {control.label for control in candidates}
+            frames = {
+                getattr(control, "frame_path", "") for control in candidates
+            }
+            total_length = sum(
+                getattr(control, "maxlength", None) or 1
+                for control in candidates
+            )
+            fill_otp = getattr(browser, "fill_otp", None)
+            if (
+                len(labels) != 1
+                or len(frames) != 1
+                or total_length != len(code)
+                or not callable(fill_otp)
+            ):
+                return "EMAIL_AMBIGUOUS"
+            fill_otp(
+                [candidates[0].label],
+                code,
+                frame_path=candidates[0].frame_path,
+            )
+        wait = getattr(browser, "wait", None)
+        if callable(wait):
+            wait(2)
+            observation = browser.observe_structured()
+        buttons = [
+            button
+            for button in getattr(observation, "buttons", ())
+            if button.enabled
+            and " ".join(button.label.split()).casefold()
+            in {"verify", "confirm", "continue", "验证", "确认", "继续"}
+        ]
+        if len(buttons) == 1:
+            browser.click(
+                [buttons[0].label], frame_path=buttons[0].frame_path
+            )
+        elif len(buttons) > 1:
+            return "EMAIL_AMBIGUOUS"
         return "VERIFIED"

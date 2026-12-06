@@ -263,6 +263,20 @@ class VisibleRegistrationBrowser:
         self._assert_allowed(self._page.url)
         self._page.wait_for_timeout(min(int(max_seconds), 30) * 1000)
 
+    def fill_otp(self, labels, code, frame_path=""):
+        self._pause()
+        self._assert_allowed(self._page.url)
+        target = self._frame(frame_path)
+        for label in labels:
+            fields = target.get_by_label(label, exact=False)
+            if fields.count() == len(code):
+                for index, digit in enumerate(code):
+                    fields.nth(index).fill(digit)
+                return
+        raise RegistrationAutomationError(
+            "EMAIL_AMBIGUOUS", "验证码输入框不唯一"
+        )
+
     def click(self, labels, frame_path=""):
         self._pause()
         target = self._frame(frame_path)

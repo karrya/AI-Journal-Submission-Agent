@@ -43,6 +43,12 @@ class FakeVisibleBrowser:
     def registration_account_id(self):
         return self.account_id
 
+    def wait(self, max_seconds):
+        pass
+
+    def fill_otp(self, labels, code, frame_path=""):
+        self.actions.append(("fill_otp", labels, code))
+
 
 def data():
     return RegistrationData(

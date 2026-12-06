@@ -1,3 +1,4 @@
+import hashlib
 import imaplib
 from dataclasses import replace
 from datetime import datetime
@@ -8,6 +9,10 @@ from app.automation.registration_email import (
     EmailVerificationService,
     MailboxAuthorizationConfig,
     MailboxMessage,
+    VerificationArtifact,
+    code_fingerprint,
+    extract_verification,
+    match_message,
 )
 
 
@@ -267,3 +272,185 @@ def test_verifier_times_out_without_messages():
         poll_seconds=5,
         lease_renew_seconds=30,
     ) == "EMAIL_TIMEOUT"
+
+
+def test_match_requires_exact_recipient_not_substring():
+    candidate = replace(
+        message(),
+        to_addresses=("someone+synthetic-registration@example.com",),
+    )
+
+    assert not match_message(
+        candidate,
+        login_name="synthetic-registration",
+        sender_domains=("editorialmanager",),
+        since=datetime(2026, 12, 1, 15, 0),
+    )
+
+
+def test_extract_prefers_verification_link_and_rejects_unsubscribe():
+    candidate = replace(
+        message(),
+        body_text=(
+            "Unsubscribe https://www.editorialmanager.com/unsubscribe?x=1\n"
+            "Verify https://www.editorialmanager.com/verify?code=1"
+        ),
+    )
+
+    artifact = extract_verification(
+        candidate,
+        trust_domains=("editorialmanager.com",),
+    )
+
+    assert artifact == VerificationArtifact(
+        "LINK", "https://www.editorialmanager.com/verify?code=1"
+    )
+
+
+def test_extract_reads_html_href_links():
+    candidate = replace(
+        message(),
+        body_text="Activate your account",
+        body_html=(
+            '<a href="https://www.editorialmanager.com/activate?token=1">'
+            "Activate</a>"
+        ),
+    )
+
+    artifact = extract_verification(
+        candidate,
+        trust_domains=("editorialmanager.com",),
+    )
+
+    assert artifact == VerificationArtifact(
+        "LINK", "https://www.editorialmanager.com/activate?token=1"
+    )
+
+
+def test_code_fingerprint_uses_task_secret_and_is_not_plain_sha256():
+    first = code_fingerprint("classified-secret", "123456")
+    second = code_fingerprint("other-secret", "123456")
+
+    assert len(first) == 64
+    assert first != second
+    assert first != hashlib.sha256(b"123456").hexdigest()
+
+
+class SegmentedBrowser(FakeBrowser):
+    def __init__(self):
+        super().__init__()
+        self.otp_digits = []
+
+    def observe_structured(self):
+        return type(
+            "Observation",
+            (),
+            {
+                "controls": [
+                    type(
+                        "Control",
+                        (),
+                        {
+                            "label": "Verification code",
+                            "input_type": "text",
+                            "maxlength": 1,
+                            "autocomplete": "",
+                            "frame_path": "",
+                        },
+                    )()
+                    for _ in range(6)
+                ]
+            },
+        )()
+
+    def fill_otp(self, labels, code, frame_path=""):
+        self.otp_digits = list(code)
+
+
+def test_verifier_skips_processed_messages():
+    clock = FakeClock()
+    imap = FakeImap([message()])
+    browser = FakeBrowser()
+    service = EmailVerificationService(
+        imap_client=imap,
+        credential_store=FakeStore(),
+        clock=clock,
+        sleeper=FakeSleeper(clock),
+    )
+    data_with_checkpoint = replace(
+        data(),
+        checkpoint={
+            "schema_version": 1,
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-01T15:58:00+00:00",
+            "processed_message_hashes": ["hash-1"],
+        },
+    )
+
+    outcome = service.verify(
+        data=data_with_checkpoint,
+        browser=browser,
+        checkpoint=lambda value: None,
+        timeout_seconds=2,
+    )
+
+    assert outcome == "EMAIL_TIMEOUT"
+    assert browser.filled is None
+
+
+def test_verifier_skips_used_code_fingerprints():
+    clock = FakeClock()
+    imap = FakeImap([message(body="Your verification code is 123456")])
+    browser = FakeBrowser()
+    service = EmailVerificationService(
+        imap_client=imap,
+        credential_store=FakeStore(),
+        clock=clock,
+        sleeper=FakeSleeper(clock),
+    )
+    data_with_checkpoint = replace(
+        data(),
+        checkpoint={
+            "schema_version": 1,
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-01T15:58:00+00:00",
+            "used_code_hashes": [
+                code_fingerprint("classified-secret", "123456")
+            ],
+        },
+    )
+
+    outcome = service.verify(
+        data=data_with_checkpoint,
+        browser=browser,
+        checkpoint=lambda value: None,
+        timeout_seconds=2,
+    )
+
+    assert outcome == "EMAIL_TIMEOUT"
+    assert browser.filled is None
+
+
+def test_verifier_fills_segmented_code_in_order():
+    clock = FakeClock()
+    imap = FakeImap([message(body="Your verification code is 123456")])
+    browser = SegmentedBrowser()
+    checkpoints = []
+    service = EmailVerificationService(
+        imap_client=imap,
+        credential_store=FakeStore(),
+        clock=clock,
+        sleeper=FakeSleeper(clock),
+    )
+
+    outcome = service.verify(
+        data=data(),
+        browser=browser,
+        checkpoint=checkpoints.append,
+        timeout_seconds=10,
+    )
+
+    assert outcome == "VERIFIED"
+    assert browser.otp_digits == ["1", "2", "3", "4", "5", "6"]
+    assert checkpoints[-1]["used_code_hashes"]
+    assert "123456" not in str(checkpoints)

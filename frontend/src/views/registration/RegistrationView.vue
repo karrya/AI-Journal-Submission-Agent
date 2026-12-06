@@ -623,12 +623,6 @@ async function refreshHandoff(
 
 async function openManualBrowser(taskId: string): Promise<void> {
   if (handoffBusy.value) return
-  const current = handoff.value
-  if (current?.current_step === 'HANDOFF_ROBOTS') {
-    window.open(current.manual_url, '_blank', 'noopener,noreferrer')
-    actionMessage.value = '该站点 robots 规则禁止自动访问，已在浏览器打开官方页面，请手动填写。'
-    return
-  }
   handoffBusy.value = true
   handoffError.value = ''
   try {

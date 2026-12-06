@@ -117,7 +117,7 @@ describe('Registration handoff flow', () => {
     vi.useRealTimers()
   })
 
-  it('opens robots-blocked sites in the browser without autofill', async () => {
+  it('asks the backend to autofill a robots-blocked site in its own Chrome', async () => {
     vi.useFakeTimers()
     setActivePinia(createPinia())
     useAuthStore().setSession(operator, 'csrf')
@@ -139,6 +139,12 @@ describe('Registration handoff flow', () => {
       if (config.url === '/registration/tasks/task-1/handoff') {
         return success(config, robotsHandoff)
       }
+      if (
+        config.method === 'post'
+        && config.url === '/registration/tasks/task-1/manual-browser'
+      ) {
+        return success(config, { status: 'STARTED' }, 202)
+      }
       if (config.url === '/author-authorizations/options') {
         return success(config, { authors: [], users: [] })
       }
@@ -157,15 +163,11 @@ describe('Registration handoff flow', () => {
     await wrapper.get('[data-test="open-manual-page"]').trigger('click')
     await flushPromises()
 
-    expect(open).toHaveBeenCalledWith(
-      robotsHandoff.manual_url,
-      '_blank',
-      'noopener,noreferrer',
-    )
     expect(adapter.mock.calls.some(([config]) => (
       config.method === 'post'
       && config.url === '/registration/tasks/task-1/manual-browser'
-    ))).toBe(false)
+    ))).toBe(true)
+    expect(open).not.toHaveBeenCalled()
     wrapper.unmount()
     vi.unstubAllGlobals()
     vi.useRealTimers()

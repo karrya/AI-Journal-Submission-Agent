@@ -27,7 +27,13 @@ def resolve_entry_url(portal, journal) -> tuple[str, str, tuple[str, ...]]:
         url = stable
     parsed = urlsplit(url)
     host = (parsed.hostname or "").lower().rstrip(".")
-    trust = derive_trust_domains(
-        url, journal.submission_url if journal is not None else ""
+    trust = set(
+        derive_trust_domains(
+            url, journal.submission_url if journal is not None else ""
+        )
     )
-    return url, host, tuple(trust)
+    trust.update(
+        str(domain).lower().rstrip(".")
+        for domain in (getattr(portal, "trust_domain_set", None) or ())
+    )
+    return url, host, tuple(sorted(trust))

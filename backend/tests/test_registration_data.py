@@ -192,6 +192,25 @@ def test_adapter_portal_exposes_email_trust_without_browser_trust(db_session):
     assert data.email_trust_domains == ("register.example",)
 
 
+def test_uses_author_registration_password_when_set(db_session):
+    from app.automation.registration_data import (
+        author_registration_password_reference,
+    )
+    from app.models import Author
+
+    task = build_task(db_session)
+    author = db_session.get(Author, task.author_id)
+    store = FakeCredentialStore()
+    store.values[author_registration_password_reference(author.id)] = (
+        "author-chosen-password"
+    )
+
+    data = RegistrationDataProvider(store=store).load(task, db_session)
+
+    assert data.secret == "author-chosen-password"
+    assert f"registration:{task.id}" not in store.values
+
+
 def test_loads_automation_checkpoint_with_projections(db_session):
     task = build_task(db_session)
     task.automation_checkpoint = {

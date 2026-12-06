@@ -9,6 +9,10 @@ from sqlalchemy import UniqueConstraint, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.automation.registration_data import (
+    KeychainRegistrationCredentialStore,
+    author_registration_password_reference,
+)
 from app.core.errors import AppError
 from app.models import (
     Author,
@@ -34,6 +38,8 @@ from app.schemas.authors import (
     AuthorInstitutionLinkUpdate,
     AuthorInstitutionPage,
     AuthorPage,
+    AuthorRegistrationPasswordSet,
+    AuthorRegistrationPasswordStatus,
     AuthorResponse,
     AuthorUpdate,
     EmailCreate,
@@ -230,9 +236,96 @@ class AuthorService(DomainService):
         }
     )
 
-    def __init__(self, db: Session, user: User, request_id: str):
+    def __init__(
+        self,
+        db: Session,
+        user: User,
+        request_id: str,
+        *,
+        credential_store=None,
+    ):
         super().__init__(db, user, request_id)
         self.repository = AuthorRepository(db)
+        self.credential_store = (
+            credential_store or KeychainRegistrationCredentialStore()
+        )
+
+    def _registration_password_reference(self, author_id: str) -> str:
+        return author_registration_password_reference(author_id)
+
+    def _credential_call(self, operation):
+        try:
+            return operation()
+        except Exception:
+            raise AppError(
+                503,
+                "CREDENTIAL_STORE_UNAVAILABLE",
+                "无法访问系统钥匙串，请检查钥匙串权限",
+            ) from None
+
+    def registration_password_status(
+        self, author_id: str
+    ) -> AuthorRegistrationPasswordStatus:
+        author = self._require_author(author_id, Permission.AUTHOR_PROFILE_READ)
+        reference = self._registration_password_reference(author.id)
+        value = self._credential_call(
+            lambda: self.credential_store.get(reference)
+        )
+        return AuthorRegistrationPasswordStatus(set=value is not None)
+
+    def set_registration_password(
+        self, author_id: str, payload: AuthorRegistrationPasswordSet
+    ) -> AuthorRegistrationPasswordStatus:
+        author = self._require_author(
+            author_id,
+            Permission.AUTHOR_PROFILE_UPDATE,
+            Permission.AUTHOR_PROFILE_READ,
+        )
+        reference = self._registration_password_reference(author.id)
+        before = self._credential_call(
+            lambda: self.credential_store.get(reference)
+        )
+        self._credential_call(
+            lambda: self.credential_store.put(
+                login_name=reference, secret=payload.password
+            )
+        )
+        self._business_audit(
+            action="author.registration_password.set",
+            target_type="author",
+            target_id=author.id,
+            author_id=author.id,
+            before={"set": before is not None},
+            after={"set": True},
+        )
+        self._commit()
+        return AuthorRegistrationPasswordStatus(set=True)
+
+    def clear_registration_password(
+        self, author_id: str
+    ) -> AuthorRegistrationPasswordStatus:
+        author = self._require_author(
+            author_id,
+            Permission.AUTHOR_PROFILE_UPDATE,
+            Permission.AUTHOR_PROFILE_READ,
+        )
+        reference = self._registration_password_reference(author.id)
+        before = self._credential_call(
+            lambda: self.credential_store.get(reference)
+        )
+        self._credential_call(
+            lambda: self.credential_store.delete(reference)
+        )
+        self._business_audit(
+            action="author.registration_password.clear",
+            target_type="author",
+            target_id=author.id,
+            author_id=author.id,
+            before={"set": before is not None},
+            after={"set": False},
+        )
+        self._commit()
+        return AuthorRegistrationPasswordStatus(set=False)
 
     def require_readable_author(self, author_id: str) -> Author:
         return self._require_author(author_id, Permission.AUTHOR_PROFILE_READ)

@@ -55,6 +55,21 @@ EXPECTED_ROUTES = {
     ("GET", "/registration/tasks", "RegistrationTaskPage"),
     ("GET", "/registration/tasks/{task_id}", "RegistrationTaskResponse"),
     ("DELETE", "/registration/tasks/{task_id}", "None"),
+    (
+        "GET",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
+    (
+        "PUT",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
+    (
+        "DELETE",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
     ("GET", "/registration/tasks/{task_id}/handoff", "RegistrationHandoffResponse"),
     ("POST", "/registration/tasks/{task_id}/resume", "RegistrationTaskResponse"),
     (

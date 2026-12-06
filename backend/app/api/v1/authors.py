@@ -14,6 +14,8 @@ from app.schemas.authors import (
     AuthorInstitutionPage,
     AuthorInstitutionResponse,
     AuthorPage,
+    AuthorRegistrationPasswordSet,
+    AuthorRegistrationPasswordStatus,
     AuthorResponse,
     AuthorUpdate,
     EmailCreate,
@@ -123,6 +125,52 @@ def delete_author(
 ) -> Response:
     AuthorService(db, principal.user, request.state.request_id).delete(str(author_id))
     return Response(status_code=204)
+
+
+@router.get(
+    "/authors/{author_id}/registration-password",
+    response_model=AuthorRegistrationPasswordStatus,
+)
+def get_author_registration_password(
+    request: Request,
+    author_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> AuthorRegistrationPasswordStatus:
+    return AuthorService(
+        db, principal.user, request.state.request_id
+    ).registration_password_status(str(author_id))
+
+
+@router.put(
+    "/authors/{author_id}/registration-password",
+    response_model=AuthorRegistrationPasswordStatus,
+)
+def set_author_registration_password(
+    request: Request,
+    author_id: UUID,
+    payload: AuthorRegistrationPasswordSet,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> AuthorRegistrationPasswordStatus:
+    return AuthorService(
+        db, principal.user, request.state.request_id
+    ).set_registration_password(str(author_id), payload)
+
+
+@router.delete(
+    "/authors/{author_id}/registration-password",
+    response_model=AuthorRegistrationPasswordStatus,
+)
+def clear_author_registration_password(
+    request: Request,
+    author_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> AuthorRegistrationPasswordStatus:
+    return AuthorService(
+        db, principal.user, request.state.request_id
+    ).clear_registration_password(str(author_id))
 
 
 @router.get(

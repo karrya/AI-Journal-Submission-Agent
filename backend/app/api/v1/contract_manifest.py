@@ -91,6 +91,21 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("GET", "/authors/{author_id}", "AuthorResponse"),
     RouteContract("PATCH", "/authors/{author_id}", "AuthorResponse"),
     RouteContract("DELETE", "/authors/{author_id}", "None"),
+    RouteContract(
+        "GET",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
+    RouteContract(
+        "PUT",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
+    RouteContract(
+        "DELETE",
+        "/authors/{author_id}/registration-password",
+        "AuthorRegistrationPasswordStatus",
+    ),
     RouteContract("GET", "/authors/{author_id}/emails", "EmailPage"),
     RouteContract("POST", "/authors/{author_id}/emails", "EmailResponse"),
     RouteContract("PATCH", "/authors/{author_id}/emails/{email_id}", "EmailResponse"),

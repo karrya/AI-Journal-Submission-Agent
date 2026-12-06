@@ -94,6 +94,10 @@ export interface AuthorResponse {
   updated_at: string
 }
 
+export interface AuthorRegistrationPasswordStatus {
+  set: boolean
+}
+
 export interface EmailCreate {
   email: string
   purpose?: 'communication' | 'registration' | 'backup' | 'institutional'
@@ -310,6 +314,35 @@ export async function updateAuthor(
 
 export async function getAuthor(authorId: string): Promise<AuthorResponse> {
   const response = await api.get<AuthorResponse>(`/authors/${authorId}`)
+  return response.data
+}
+
+export async function getAuthorRegistrationPasswordStatus(
+  authorId: string,
+): Promise<AuthorRegistrationPasswordStatus> {
+  const response = await api.get<AuthorRegistrationPasswordStatus>(
+    `/authors/${authorId}/registration-password`,
+  )
+  return response.data
+}
+
+export async function setAuthorRegistrationPassword(
+  authorId: string,
+  password: string,
+): Promise<AuthorRegistrationPasswordStatus> {
+  const response = await api.put<AuthorRegistrationPasswordStatus>(
+    `/authors/${authorId}/registration-password`,
+    { password },
+  )
+  return response.data
+}
+
+export async function clearAuthorRegistrationPassword(
+  authorId: string,
+): Promise<AuthorRegistrationPasswordStatus> {
+  const response = await api.delete<AuthorRegistrationPasswordStatus>(
+    `/authors/${authorId}/registration-password`,
+  )
   return response.data
 }
 

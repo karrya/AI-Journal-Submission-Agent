@@ -5,13 +5,16 @@ import { RouterLink } from 'vue-router'
 import {
   createAuthorInstitution,
   createEmail,
+  clearAuthorRegistrationPassword,
   deleteAuthorInstitution,
   deleteEmail,
   getAuthor,
+  getAuthorRegistrationPasswordStatus,
   listAllInstitutions,
   listAuthorInstitutions,
   listEmails,
   rolePermissions,
+  setAuthorRegistrationPassword,
   updateAuthor,
   updateAuthorInstitution,
   updateEmail,
@@ -63,6 +66,13 @@ const authorModal = ref<InstanceType<typeof AppModal> | null>(null)
 const authorDirty = ref(false)
 const authorBusy = ref(false)
 const authorMutationError = ref('')
+const showRegistrationPassword = ref(false)
+const registrationPasswordStatusLoaded = ref(false)
+const registrationPasswordSet = ref(false)
+const registrationPassword = ref('')
+const registrationPasswordBusy = ref(false)
+const registrationPasswordMessage = ref('')
+const registrationPasswordError = ref('')
 const editingLink = ref<AuthorInstitutionLinkResponse | null>(null)
 const deletingLinkId = ref<string | null>(null)
 const affiliationDeleteConfirmed = ref(false)
@@ -105,6 +115,12 @@ async function load(): Promise<void> {
   showAffiliationForm.value = false
   editingLink.value = null
   deletingLinkId.value = null
+  showRegistrationPassword.value = false
+  registrationPasswordStatusLoaded.value = false
+  registrationPasswordSet.value = false
+  registrationPassword.value = ''
+  registrationPasswordMessage.value = ''
+  registrationPasswordError.value = ''
   errorMessage.value = ''
   emailMessage.value = canReadEmails.value ? '' : '当前没有查看邮箱的权限。'
   institutionMessage.value = canReadInstitutions.value ? '' : '当前没有查看单位的权限。'
@@ -165,6 +181,88 @@ async function saveAuthor(payload: AuthorCreate | AuthorUpdate): Promise<void> {
     }
   } finally {
     if (isCurrent(sequence, authorId)) authorBusy.value = false
+  }
+}
+
+async function openRegistrationPassword(): Promise<void> {
+  showRegistrationPassword.value = true
+  if (registrationPasswordStatusLoaded.value) return
+  const sequence = loadSequence
+  const authorId = props.authorId
+  registrationPasswordBusy.value = true
+  registrationPasswordError.value = ''
+  try {
+    const status = await getAuthorRegistrationPasswordStatus(authorId)
+    if (!isCurrent(sequence, authorId)) return
+    registrationPasswordSet.value = status.set
+    registrationPasswordStatusLoaded.value = true
+  } catch (error) {
+    if (isCurrent(sequence, authorId)) {
+      registrationPasswordError.value = safeError(
+        error,
+        '无法读取注册密码状态。',
+      )
+    }
+  } finally {
+    if (isCurrent(sequence, authorId)) registrationPasswordBusy.value = false
+  }
+}
+
+async function saveRegistrationPassword(): Promise<void> {
+  if (
+    registrationPasswordBusy.value
+    || !canManage.value
+    || registrationPassword.value.length < 8
+  ) return
+  const sequence = loadSequence
+  const authorId = props.authorId
+  registrationPasswordBusy.value = true
+  registrationPasswordError.value = ''
+  registrationPasswordMessage.value = ''
+  try {
+    const status = await setAuthorRegistrationPassword(
+      authorId,
+      registrationPassword.value,
+    )
+    if (!isCurrent(sequence, authorId)) return
+    registrationPasswordSet.value = status.set
+    registrationPasswordStatusLoaded.value = true
+    registrationPassword.value = ''
+    registrationPasswordMessage.value = '注册密码已保存到系统钥匙串；创建注册任务时会优先使用它。'
+  } catch (error) {
+    if (isCurrent(sequence, authorId)) {
+      registrationPasswordError.value = safeError(
+        error,
+        '无法保存注册密码。',
+      )
+    }
+  } finally {
+    if (isCurrent(sequence, authorId)) registrationPasswordBusy.value = false
+  }
+}
+
+async function clearRegistrationPassword(): Promise<void> {
+  if (registrationPasswordBusy.value || !canManage.value) return
+  const sequence = loadSequence
+  const authorId = props.authorId
+  registrationPasswordBusy.value = true
+  registrationPasswordError.value = ''
+  registrationPasswordMessage.value = ''
+  try {
+    const status = await clearAuthorRegistrationPassword(authorId)
+    if (!isCurrent(sequence, authorId)) return
+    registrationPasswordSet.value = status.set
+    registrationPasswordStatusLoaded.value = true
+    registrationPasswordMessage.value = '已清除保存的注册密码。'
+  } catch (error) {
+    if (isCurrent(sequence, authorId)) {
+      registrationPasswordError.value = safeError(
+        error,
+        '无法清除注册密码。',
+      )
+    }
+  } finally {
+    if (isCurrent(sequence, authorId)) registrationPasswordBusy.value = false
   }
 }
 
@@ -402,6 +500,57 @@ watch([() => props.authorId, effectivePermissions], () => void load(), { immedia
         />
       </AppModal>
     </template>
+
+    <section v-if="canManage" aria-labelledby="registration-password-title">
+      <h2 id="registration-password-title">期刊注册密码</h2>
+      <p>创建注册任务时优先使用这里保存的密码；密码只写入系统钥匙串，不会显示或写入数据库。</p>
+      <button
+        v-if="!showRegistrationPassword"
+        class="action-button action-button--edit"
+        type="button"
+        data-test="open-registration-password"
+        @click="openRegistrationPassword"
+      >
+        设置注册密码
+      </button>
+      <div v-else class="stacked-form">
+        <p v-if="registrationPasswordMessage" role="status">{{ registrationPasswordMessage }}</p>
+        <p v-if="registrationPasswordError" class="form-error" role="alert">{{ registrationPasswordError }}</p>
+        <p v-if="registrationPasswordStatusLoaded">
+          当前状态：{{ registrationPasswordSet ? '已保存到系统钥匙串' : '尚未设置' }}
+        </p>
+        <label>
+          新密码
+          <input
+            v-model="registrationPassword"
+            data-test="author-registration-password"
+            type="password"
+            autocomplete="new-password"
+            minlength="8"
+            maxlength="128"
+          >
+        </label>
+        <button
+          class="action-button action-button--edit"
+          type="button"
+          data-test="save-author-registration-password"
+          :disabled="registrationPasswordBusy || registrationPassword.length < 8"
+          @click="saveRegistrationPassword"
+        >
+          保存密码
+        </button>
+        <button
+          v-if="registrationPasswordSet"
+          class="action-button action-button--danger"
+          type="button"
+          data-test="clear-author-registration-password"
+          :disabled="registrationPasswordBusy"
+          @click="clearRegistrationPassword"
+        >
+          清除已保存密码
+        </button>
+      </div>
+    </section>
 
     <section aria-labelledby="email-title">
       <h2 id="email-title">邮箱</h2>

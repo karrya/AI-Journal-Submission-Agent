@@ -592,4 +592,53 @@ describe('AuthorDetailView', () => {
     expect(adapter.mock.calls.filter(([config]) => config.url === '/authors/a1/emails')).toHaveLength(2)
     expect(wrapper.text()).toContain(address('author'))
   })
+
+  it('stores an author registration password without echoing it', async () => {
+    let stored = false
+    const password = 'classified-password-123'
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/authors/a1') return success(config, author('a1', 'Password Author'))
+      if (config.url === '/authors/a1/institutions') return success(config, emptyPage)
+      if (config.url === '/authors/a1/registration-password') {
+        if (config.method === 'get') return success(config, { set: stored })
+        if (config.method === 'put') {
+          expect(JSON.parse(String(config.data))).toEqual({ password })
+          stored = true
+          return success(config, { set: true })
+        }
+        if (config.method === 'delete') {
+          stored = false
+          return success(config, { set: false })
+        }
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(AuthorDetailView, {
+      global: { stubs },
+      props: {
+        authorId: 'a1',
+        permissions: ['author:profile:read', 'author:profile:update'],
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="author-registration-password"]').exists()).toBe(false)
+    await wrapper.get('[data-test="open-registration-password"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('尚未设置')
+
+    await wrapper.get('[data-test="author-registration-password"]').setValue(password)
+    await wrapper.get('[data-test="save-author-registration-password"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('已保存到系统钥匙串')
+    expect(
+      (wrapper.get('[data-test="author-registration-password"]').element as HTMLInputElement).value,
+    ).toBe('')
+    expect(wrapper.text()).not.toContain(password)
+
+    await wrapper.get('[data-test="clear-author-registration-password"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已清除保存的注册密码')
+  })
 })

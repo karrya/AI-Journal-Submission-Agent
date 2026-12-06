@@ -116,6 +116,14 @@ class AuthorResponse(OutputModel):
     updated_at: datetime
 
 
+class AuthorRegistrationPasswordSet(InputModel):
+    password: str = Field(min_length=8, max_length=128)
+
+
+class AuthorRegistrationPasswordStatus(OutputModel):
+    set: bool
+
+
 AuthorPage = Page[AuthorResponse]
 
 

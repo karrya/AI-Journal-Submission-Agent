@@ -22,6 +22,11 @@ from app.models import (
 from app.services.audit import AuditService
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
+AUTHOR_REGISTRATION_PASSWORD_PREFIX = "author-registration:"
+
+
+def author_registration_password_reference(author_id: str) -> str:
+    return f"{AUTHOR_REGISTRATION_PASSWORD_PREFIX}{author_id}"
 
 
 class RegistrationCredentialStore(Protocol):
@@ -189,7 +194,11 @@ class RegistrationDataProvider:
             )
 
         credential_reference = f"registration:{task.id}"
-        secret = self.store.get(credential_reference)
+        secret = self.store.get(
+            author_registration_password_reference(author.id)
+        )
+        if secret is None:
+            secret = self.store.get(credential_reference)
         if secret is None:
             secret = secrets.token_urlsafe(24)
             self.store.put(login_name=credential_reference, secret=secret)

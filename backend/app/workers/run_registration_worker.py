@@ -100,6 +100,7 @@ def main() -> None:
         browser_timezone=settings.registration_browser_timezone,
         proxy_url=settings.registration_proxy_url,
         generic_ai_enabled=settings.registration_generic_ai_enabled,
+        manual_cdp_fallback=True,
     )
     worker = RegistrationWorker(
         engine,

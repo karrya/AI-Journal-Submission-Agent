@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.automation.manual_browser import manual_browser_launcher
 from app.automation.registration_checkpoint import load_automation_checkpoint
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
@@ -31,6 +32,7 @@ class RegistrationAutomationExecutor:
         browser_timezone=None,
         proxy_url=None,
         generic_ai_enabled=False,
+        manual_cdp_fallback=False,
     ):
         self.preflight = preflight
         self.provider = provider
@@ -42,12 +44,35 @@ class RegistrationAutomationExecutor:
         self.browser_timezone = browser_timezone
         self.proxy_url = proxy_url
         self.generic_ai_enabled = generic_ai_enabled
+        self.manual_cdp_fallback = manual_cdp_fallback
         self._handoffs = {}
 
     def execute(self, task, session, checkpoint_callback):
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         try:
             data = self.provider.load(task, session)
+            if (
+                portal is not None
+                and getattr(portal, "automation_mode", None) == "MANUAL_ONLY"
+                and self.manual_cdp_fallback
+                and getattr(task, "last_external_action", None)
+                not in {"SUBMITTING", "SUBMISSION_UNKNOWN"}
+            ):
+                get_bind = getattr(session, "get_bind", None)
+                if callable(get_bind):
+                    try:
+                        manual_browser_launcher.start(
+                            task.id, get_bind(), mode="cdp"
+                        )
+                    except Exception:
+                        pass
+                    else:
+                        receipt = registration_handoff(
+                            "HANDOFF_CAPTCHA", data.portal_url
+                        )
+                        return RegistrationExecutionResult(
+                            receipt.status, receipt.checkpoint
+                        )
             if (
                 portal is not None
                 and getattr(portal, "automation_mode", None) == "MANUAL_ONLY"

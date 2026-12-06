@@ -117,6 +117,62 @@ def login_observation(url, *, controls=(), buttons=(), title="", errors=()):
     )
 
 
+def test_executor_starts_cdp_for_manual_only_retry(monkeypatch):
+    calls = []
+
+    def fake_start(task_id, engine, *, mode="playwright"):
+        calls.append((str(task_id), mode))
+        return "CDP_STARTED"
+
+    monkeypatch.setattr(
+        "app.automation.registration_executor.manual_browser_launcher.start",
+        fake_start,
+    )
+    portal = SimpleNamespace(
+        final_url="https://authors.wiley.com/dashboard/journal",
+        normalized_host="authors.wiley.com",
+        adapter_allowed_domains=["authors.wiley.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["authors.wiley.com"],
+    )
+    task = SimpleNamespace(
+        id="task-manual-retry",
+        portal_id="portal-1",
+        journal_id="journal-1",
+        browser_handoff_id=None,
+        last_external_action=None,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: portal,
+        get_bind=lambda: "engine",
+    )
+    executor = RegistrationAutomationExecutor(
+        preflight=SimpleNamespace(
+            evaluate=lambda *args, **kwargs: pytest.fail(
+                "CDP path must return before preflight"
+            )
+        ),
+        provider=SimpleNamespace(
+            load=lambda claimed, session: registration_data()
+        ),
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: pytest.fail(
+            "CDP path must not launch a Playwright browser"
+        ),
+        manual_cdp_fallback=True,
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert calls == [("task-manual-retry", "cdp")]
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_CAPTCHA"
+
+
 def test_executor_routes_manual_only_task_to_journal_submission_url():
     captured = {}
 

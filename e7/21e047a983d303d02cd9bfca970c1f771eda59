@@ -1,0 +1,33 @@
+backend/app/api/v1/registration.py
+  s_364809ddfd3c68::t_39affedc1f69d4 223
+backend/app/automation/manual_browser.py
+  s_364809ddfd3c68::t_6df1c14471d6d6 16-24,41-79,163-274,360-434,506,508,510,514-523,528-538
+backend/app/automation/registration_ai.py
+  s_364809ddfd3c68::t_ddae16cd3dc1e6 21,89-107
+backend/app/automation/registration_browser.py
+  s_364809ddfd3c68::t_77b4ff2b732eda 425-432
+backend/tests/test_registration_ai.py
+  s_364809ddfd3c68::t_bc982d832a3394 64-186
+backend/tests/test_registration_manual_browser.py
+  s_364809ddfd3c68::t_e86bf2b63da3ce 6,34,36,46-50,65-73,75-77,80,148-265
+backend/tests/test_registration_worker.py
+  s_364809ddfd3c68::t_994a560e475562 813-851
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_37749aa73fa717 62,70-73,334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "e721e047a983d303d02cd9bfca970c1f771eda59",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

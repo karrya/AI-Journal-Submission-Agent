@@ -547,12 +547,6 @@ async function loadTasks(background = false): Promise<void> {
   }
 }
 
-const NON_MODAL_HANDOFF_STEPS = new Set([
-  'HANDOFF_CAPTCHA',
-  'HANDOFF_LOGIN',
-  'HANDOFF_MFA',
-])
-
 function needsHandoff(task: RegistrationTask): boolean {
   const step = task.current_step ?? ''
   if (task.task_status === 'SUBMISSION_UNKNOWN') return true
@@ -589,9 +583,7 @@ async function refreshHandoff(
   ) {
     return
   }
-  const step = task.current_step ?? ''
-  const autoOpen = step.startsWith('HANDOFF_') && !NON_MODAL_HANDOFF_STEPS.has(step)
-  if (!options.manual && !autoOpen) {
+  if (!options.manual) {
     if (handoffManual.value && handoffTaskId.value === task.id) return
     if (handoffTaskId.value === task.id) closeHandoff()
     return

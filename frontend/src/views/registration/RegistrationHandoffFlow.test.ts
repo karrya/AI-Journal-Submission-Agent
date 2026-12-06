@@ -74,7 +74,7 @@ describe('Registration handoff flow', () => {
     vi.useRealTimers()
   })
 
-  it('auto-opens a form-change handoff and resumes the same task', async () => {
+  it('opens a form-change handoff only from the task row and resumes it', async () => {
     vi.useFakeTimers()
     setActivePinia(createPinia())
     useAuthStore().setSession(operator, 'csrf')
@@ -106,6 +106,9 @@ describe('Registration handoff flow', () => {
     await vi.advanceTimersByTimeAsync(2000)
     await flushPromises()
 
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(false)
+    await wrapper.get('[data-test="open-handoff-task-1"]').trigger('click')
+    await flushPromises()
     expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
     await wrapper.get('[data-test="resume-registration"]').trigger('click')
     await flushPromises()

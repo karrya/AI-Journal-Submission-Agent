@@ -1,0 +1,31 @@
+backend/app/services/archive_ingestion.py
+  s_a9a65ea080eb83::t_7c26c850139a7c 1-149
+backend/mypy.ini
+  s_a9a65ea080eb83::t_b80e3f76dc7ea4 4-6
+backend/requirements.txt
+  s_a9a65ea080eb83::t_272f5148f21fe8 19
+backend/tests/fixtures/archives/README.md
+  s_a9a65ea080eb83::t_5efe396989c81f 1-11
+backend/tests/fixtures/archives/generate_fixtures.py
+  s_a9a65ea080eb83::t_1b7ce7141b4c83 1-62
+backend/tests/manuscript_pipeline_fixtures.py
+  s_a9a65ea080eb83::t_793a27033c317d 1-27
+backend/tests/test_archive_ingestion.py
+  s_a9a65ea080eb83::t_ec99cd6b370dd6 1-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "1095ee7b3d911b88668e32c07e1f5961ce6e6f10",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

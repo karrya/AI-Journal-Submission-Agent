@@ -140,6 +140,29 @@ def test_email_otp_phrasing_is_not_mfa_when_prefer_email():
     assert browser.challenge_kind(prefer_email=False) == "MFA"
 
 
+def test_otp_email_wording_is_not_mfa_on_real_page():
+    from playwright.sync_api import sync_playwright
+
+    manager = sync_playwright().start()
+    chrome = manager.chromium.launch(headless=True, channel="chrome")
+    page = chrome.new_page()
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",), headless=True
+    )
+    browser._playwright = manager
+    browser._browser = chrome
+    browser._page = page
+    try:
+        page.set_content(
+            "<html><body><p>We sent a verification code to your "
+            "email address.</p></body></html>"
+        )
+        assert browser.challenge_kind(prefer_email=True) is None
+        assert browser.challenge_kind(prefer_email=False) is None
+    finally:
+        browser.close()
+
+
 def test_captcha_widget_is_detected_without_body_text():
     from playwright.sync_api import sync_playwright
 

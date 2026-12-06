@@ -236,6 +236,7 @@ class RegistrationDataProvider:
                 if portal.automation_mode == "GENERIC_AI"
                 else ()
             ),
+            email_trust_domains=tuple(portal.trust_domain_set or []),
             adapter_code=portal.adapter_code or "",
             adapter_version=portal.adapter_version or "",
             checkpoint=checkpoint,

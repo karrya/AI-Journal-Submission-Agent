@@ -315,6 +315,9 @@ class EmailVerificationService:
         stored = load_automation_checkpoint(data.checkpoint)
         processed_hashes = set(stored.processed_message_hashes)
         used_code_hashes = set(stored.used_code_hashes)
+        email_trust_domains = tuple(
+            data.email_trust_domains or data.trust_domains
+        )
         self._consecutive_errors = 0
         started = self.clock()
         last_renew = started
@@ -358,6 +361,7 @@ class EmailVerificationService:
                 )
                 continue
             matched_without_artifact = False
+            ambiguous_fill = False
             for message in sorted(
                 messages, key=lambda item: item.received_at, reverse=True
             ):
@@ -368,12 +372,12 @@ class EmailVerificationService:
                 if not match_message(
                     message,
                     login_name=data.login_name,
-                    sender_domains=tuple(data.trust_domains),
+                    sender_domains=email_trust_domains,
                     since=since,
                 ):
                     continue
                 artifact = extract_verification(
-                    message, trust_domains=tuple(data.trust_domains)
+                    message, trust_domains=email_trust_domains
                 )
                 if artifact is None:
                     matched_without_artifact = True
@@ -402,6 +406,7 @@ class EmailVerificationService:
                 else:
                     outcome = self._fill_code(browser, artifact.value)
                     if outcome != "VERIFIED":
+                        ambiguous_fill = True
                         continue
                 try:
                     checkpoint(
@@ -423,7 +428,7 @@ class EmailVerificationService:
                 except AppError:
                     return "EMAIL_NOT_AUTHORIZED"
                 return outcome
-            if matched_without_artifact:
+            if matched_without_artifact or ambiguous_fill:
                 return "EMAIL_AMBIGUOUS"
             self.sleeper(poll_seconds)
         return "EMAIL_TIMEOUT"

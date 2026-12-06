@@ -64,8 +64,12 @@ describe('Registration handoff flow', () => {
 
     await wrapper.get('[data-test="open-handoff-task-1"]').trigger('click')
     await flushPromises()
-
     expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
+
     wrapper.unmount()
     vi.useRealTimers()
   })
@@ -154,6 +158,14 @@ describe('Registration handoff flow', () => {
     expect(
       wrapper.get('[data-test="confirm-manual-registration"]').attributes('disabled'),
     ).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
+    expect(
+      (wrapper.get('[data-test="manual-evidence"]').element as HTMLInputElement).value,
+    ).toBe('account-unknown-1')
+
     wrapper.unmount()
     vi.useRealTimers()
   })

@@ -23,7 +23,24 @@ from app.automation.registration_contracts import (
     RegistrationReceipt,
     registration_handoff,
 )
-from app.automation.registration_policy import ActionContext, RegistrationActionPolicy
+from app.automation.registration_policy import (
+    ActionContext,
+    RegistrationActionPolicy,
+    is_dangerous_label,
+)
+
+_POST_SUBMIT_CLICK_LABELS = frozenset(
+    {
+        "verify",
+        "confirm",
+        "continue",
+        "verify email",
+        "confirm email",
+        "验证",
+        "确认",
+        "继续",
+    }
+)
 
 _HANDOFF_STEPS = {
     "DATA_INCOMPLETE": "HANDOFF_DATA_INCOMPLETE",
@@ -77,7 +94,8 @@ class AIRegistrationAdapter:
         return self._run(data, browser, checkpoint)
 
     def _run_post_submit(self, data, browser, checkpoint, state):
-        started = getattr(self, "_post_submit_started", self.clock())
+        started = self.clock()
+        self._post_submit_started = started
         while True:
             if self.clock() - started >= self.timeout_seconds:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
@@ -125,7 +143,7 @@ class AIRegistrationAdapter:
                 )
             if (
                 isinstance(action, ClickAction)
-                and action.intent in {"verify", "continue"}
+                and self._is_allowed_post_submit_click(action, observation)
                 and state.post_submit_continue_count < 2
             ):
                 next_count = state.post_submit_continue_count + 1
@@ -386,6 +404,33 @@ class AIRegistrationAdapter:
             browser.click(labels, frame_path=frame_path)
         else:
             browser.click(labels)
+
+    @staticmethod
+    def _is_allowed_post_submit_click(action, observation):
+        if action.intent not in {"verify", "continue"}:
+            return False
+        labels = [
+            " ".join(str(label).split()).casefold() for label in action.labels
+        ]
+        if not labels or any(
+            label not in _POST_SUBMIT_CLICK_LABELS for label in labels
+        ):
+            return False
+        if any(is_dangerous_label(label) for label in action.labels):
+            return False
+        buttons = [
+            " ".join(str(button).split()).casefold()
+            for button in observation.get("buttons") or ()
+        ]
+        if buttons:
+            matching = [
+                button
+                for button in buttons
+                if button in _POST_SUBMIT_CLICK_LABELS
+            ]
+            if len(matching) != 1 or matching[0] not in labels:
+                return False
+        return True
 
     def _is_registration_click(self, labels, intent=None):
         if intent in {"register", "create_account", "sign_up"}:

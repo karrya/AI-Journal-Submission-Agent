@@ -179,6 +179,19 @@ def test_legacy_task_still_requires_verified_authorized_email(db_session):
     assert store.values == {}
 
 
+def test_adapter_portal_exposes_email_trust_without_browser_trust(db_session):
+    task = build_task(db_session)
+    portal = db_session.get(JournalSubmissionPortal, task.portal_id)
+    portal.automation_mode = "ADAPTER"
+    portal.trust_domain_set = ["register.example"]
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(task, db_session)
+
+    assert data.trust_domains == ()
+    assert data.email_trust_domains == ("register.example",)
+
+
 def test_loads_automation_checkpoint_with_projections(db_session):
     task = build_task(db_session)
     task.automation_checkpoint = {

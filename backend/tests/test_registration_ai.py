@@ -413,6 +413,11 @@ def test_ai_allows_post_submit_verify_click():
         ]
     )
     class MarkerOnlyBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["buttons"] = ["Verify email"]
+            return payload
+
         def registration_account_id(self, success_marker=None):
             if success_marker in self.success_markers:
                 return "account-after-verify"
@@ -993,6 +998,49 @@ def test_ai_recovers_pre_submit_field_failure_twice():
         item.get("pre_submit_recovery_count") == 2
         for item in checkpoints
     )
+
+
+def test_ai_post_submit_verify_intent_cannot_click_register_again():
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "click", "intent": "verify", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = SafetyBrowser(account_id=None)
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert browser.submit_calls == 1
+    assert result.checkpoint["current_step"] == "HANDOFF_SUBMISSION_UNKNOWN"
+
+
+def test_resumed_post_submit_does_not_use_stale_start_time():
+    class Clock:
+        def __call__(self):
+            return 1000.0
+
+    browser = SafetyBrowser(account_id="account-resumed")
+    adapter = AIRegistrationAdapter(
+        model=RecordingModel(actions=[]),
+        clock=Clock(),
+        timeout_seconds=120,
+    )
+    adapter._post_submit_started = 0.0
+    data = replace(
+        registration_data(),
+        checkpoint={
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-06T03:00:00+00:00",
+        },
+    )
+
+    result = adapter.resume(data, browser, lambda value: None)
+
+    assert result.status == "REGISTERED"
 
 
 def test_ai_stops_after_two_pre_submit_recoveries():

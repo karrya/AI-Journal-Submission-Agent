@@ -35,6 +35,7 @@ class RegistrationData:
     checkpoint: dict[str, Any] = field(default_factory=dict)
     publisher_code: str = ""
     trust_domains: tuple[str, ...] = ()
+    email_trust_domains: tuple[str, ...] = ()
     mailbox: Any = None
     mailbox_revalidate: Any = None
     mailbox_on_read: Any = None

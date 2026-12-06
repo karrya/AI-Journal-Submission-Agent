@@ -106,7 +106,7 @@ class RegistrationCompletionService:
         state: CompletionState,
         success_marker: str | None = None,
     ) -> CompletionResult:
-        kind = self.challenge_waiter.detect(browser)
+        kind = self.challenge_waiter.detect(browser, prefer_email=True)
         if kind is not None:
             wait = self.challenge_waiter.wait(
                 browser=browser, checkpoint=checkpoint, kind=kind

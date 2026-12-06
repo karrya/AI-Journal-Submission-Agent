@@ -109,6 +109,8 @@ const filters = reactive({
 })
 const selectedTaskId = ref('')
 const handoff = ref<RegistrationHandoff | null>(null)
+const handoffTaskId = ref<string | null>(null)
+const handoffManual = ref(false)
 const handoffBusy = ref(false)
 const handoffError = ref('')
 let handoffTimer: ReturnType<typeof setInterval> | undefined
@@ -558,9 +560,17 @@ function needsHandoff(task: RegistrationTask): boolean {
   return step.startsWith('HANDOFF_') || step === 'RETRY_LIMIT_MANUAL_REVIEW'
 }
 
+function closeHandoff(): void {
+  handoff.value = null
+  handoffTaskId.value = null
+  handoffManual.value = false
+  handoffError.value = ''
+}
+
 async function openHandoff(taskId: string): Promise<void> {
   const task = tasks.value.find((item) => item.id === taskId)
   if (!task || !needsHandoff(task)) return
+  handoffManual.value = true
   await refreshHandoff(task, { manual: true })
 }
 
@@ -569,14 +579,21 @@ async function refreshHandoff(
   options: { manual?: boolean } = {},
 ): Promise<void> {
   if (!task || !needsHandoff(task)) {
-    handoff.value = null
-    handoffError.value = ''
+    if (handoffTaskId.value === task?.id) closeHandoff()
+    return
+  }
+  if (
+    handoff.value
+    && handoffTaskId.value
+    && handoffTaskId.value !== task.id
+  ) {
     return
   }
   const step = task.current_step ?? ''
   const autoOpen = step.startsWith('HANDOFF_') && !NON_MODAL_HANDOFF_STEPS.has(step)
   if (!options.manual && !autoOpen) {
-    handoff.value = null
+    if (handoffManual.value && handoffTaskId.value === task.id) return
+    if (handoffTaskId.value === task.id) closeHandoff()
     return
   }
   try {
@@ -584,9 +601,11 @@ async function refreshHandoff(
     const current = tasks.value.find((item) => item.id === task.id)
     if (current && needsHandoff(current)) {
       handoff.value = response
+      handoffTaskId.value = task.id
+      if (options.manual) handoffManual.value = true
     }
   } catch {
-    handoff.value = null
+    if (handoffTaskId.value === task.id) closeHandoff()
   }
 }
 
@@ -596,7 +615,7 @@ async function resumeHandoff(taskId: string): Promise<void> {
   handoffError.value = ''
   try {
     await resumeRegistrationTask(taskId)
-    handoff.value = null
+    closeHandoff()
     await loadTasks()
   } catch (error) {
     handoffError.value = safeError(error, '无法恢复任务，请稍后重试。')
@@ -611,7 +630,7 @@ async function confirmHandoff(taskId: string, evidenceRef: string): Promise<void
   handoffError.value = ''
   try {
     await confirmRegistrationManually(taskId, evidenceRef)
-    handoff.value = null
+    closeHandoff()
     actionMessage.value = '已记录人工注册完成。'
     await loadTasks()
   } catch (error) {
@@ -1223,7 +1242,7 @@ onUnmounted(() => {
       :error="handoffError"
       @resume="resumeHandoff"
       @confirm-manual="confirmHandoff"
-      @cancel="handoff = null"
+      @cancel="closeHandoff"
     />
 
     <section class="workbench-panel manual-panel" aria-labelledby="manual-center-title">

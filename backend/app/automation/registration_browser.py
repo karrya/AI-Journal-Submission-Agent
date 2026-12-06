@@ -60,7 +60,7 @@ _OBSERVE_SCRIPT = """() => {
   return {controls, buttons, errors, heading: headings.join(' ')};
 }"""
 
-_CHALLENGE_SCRIPT = """() => {
+_CHALLENGE_SCRIPT = """(preferEmail) => {
   const text = ((document.body && document.body.innerText) || '').toLowerCase();
   const heading = Array.from(document.querySelectorAll('h1, h2'))
     .map((element) => ((element.innerText || '').toLowerCase())).join(' ');
@@ -71,8 +71,10 @@ _CHALLENGE_SCRIPT = """() => {
     '#cf-turnstile, [data-sitekey]'
   ));
   const captcha = widget || /captcha|recaptcha|hcaptcha|turnstile|verify you are human|are you a robot|人机验证/.test(text);
-  const email = /check your email|verify your email|confirmation email|verification email|查收邮件|验证邮箱/.test(text);
-  const mfa = !email && /mfa|2fa|two-factor|multi-factor|authenticator|one-time code|verification code|多因素/.test(text);
+  const email = /check your email|verify your email|confirmation email|verification email|sent (?:a |the )?verification code[^.]{0,40}email|verification code[^.]{0,40}email address|emailed to you|查收邮件|验证邮箱|验证码.*邮箱|邮箱.*验证码/.test(text);
+  const strongMfa = /mfa|2fa|two-factor|multi-factor|authenticator|多因素/.test(text);
+  const otp = /verification code|one-time code|验证码/.test(text);
+  const mfa = !email && (strongMfa || (!preferEmail && otp));
   const password = document.querySelectorAll('input[type=password]').length > 0;
   const signIn = /sign in|log in|login|登录/.test(`${title} ${heading} ${url}`);
   const register = /register|sign up|create account|注册/.test(`${title} ${heading}`);
@@ -407,7 +409,12 @@ class VisibleRegistrationBrowser:
         if self._page is None:
             return None
         try:
-            raw = self._page.evaluate(_CHALLENGE_SCRIPT)
+            raw = self._page.evaluate(_CHALLENGE_SCRIPT, prefer_email)
+        except TypeError:
+            try:
+                raw = self._page.evaluate(_CHALLENGE_SCRIPT)
+            except Exception:
+                raw = None
         except Exception:
             raw = None
         if isinstance(raw, dict):

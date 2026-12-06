@@ -431,6 +431,49 @@ def test_verifier_skips_used_code_fingerprints():
     assert browser.filled is None
 
 
+def test_verifier_returns_ambiguous_when_otp_inputs_cannot_be_filled():
+    class AmbiguousBrowser(SegmentedBrowser):
+        def observe_structured(self):
+            return type(
+                "Observation",
+                (),
+                {
+                    "controls": [
+                        type(
+                            "Control",
+                            (),
+                            {
+                                "label": "Verification code",
+                                "input_type": "text",
+                                "maxlength": None,
+                                "autocomplete": "",
+                                "frame_path": "",
+                            },
+                        )()
+                        for _ in range(2)
+                    ]
+                },
+            )()
+
+    clock = FakeClock()
+    imap = FakeImap([message(body="Your verification code is 123456")])
+    service = EmailVerificationService(
+        imap_client=imap,
+        credential_store=FakeStore(),
+        clock=clock,
+        sleeper=FakeSleeper(clock),
+    )
+
+    outcome = service.verify(
+        data=data(),
+        browser=AmbiguousBrowser(),
+        checkpoint=lambda value: None,
+        timeout_seconds=10,
+    )
+
+    assert outcome == "EMAIL_AMBIGUOUS"
+
+
 def test_verifier_fills_segmented_code_in_order():
     clock = FakeClock()
     imap = FakeImap([message(body="Your verification code is 123456")])

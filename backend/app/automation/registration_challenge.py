@@ -28,7 +28,7 @@ class RegistrationChallengeWaiter:
         self.sleeper = sleeper
 
     @staticmethod
-    def detect(browser, *, prefer_email: bool = True) -> str | None:
+    def detect(browser, *, prefer_email: bool = False) -> str | None:
         challenge = getattr(browser, "challenge_kind", None)
         if callable(challenge):
             kind = challenge(prefer_email=prefer_email)

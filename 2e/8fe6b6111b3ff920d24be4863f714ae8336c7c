@@ -1,0 +1,27 @@
+backend/app/automation/registration_executor.py
+  s_364809ddfd3c68::t_b78d5d50d2f335 2,63-64,83-87
+backend/app/services/registration_workflow.py
+  s_364809ddfd3c68::t_b8013fc2a9a997 5,293-301,312,317-321
+backend/app/workers/registration_worker.py
+  s_364809ddfd3c68::t_098807de61ea3b 14,116-117,134-160,259,369-380
+backend/tests/test_registration_safety_regressions.py
+  s_364809ddfd3c68::t_8371eb5fe0949f 1,305-393
+backend/tests/test_registration_worker.py
+  s_364809ddfd3c68::t_b27f34286bf347 836-934
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "2e8fe6b6111b3ff920d24be4863f714ae8336c7c",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

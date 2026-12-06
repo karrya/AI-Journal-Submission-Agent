@@ -71,6 +71,9 @@ const STEP_LABELS: Record<string, string> = {
   COMPLETED: '注册完成',
   ALREADY_REGISTERED: '已注册（已有账号）',
   HANDOFF_ROBOTS: '站点禁止自动访问，请手动填写',
+  HANDOFF_CAPTCHA: '请完成人机验证',
+  HANDOFF_LOGIN: '请完成登录',
+  HANDOFF_MFA: '请完成多因素验证',
 }
 const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'])
 
@@ -330,8 +333,11 @@ function safeError(error: unknown, fallback: string): string {
 }
 
 function taskStatusLabel(status: string, step?: string | null): string {
-  if (status === 'NEEDS_MANUAL_REVIEW' && step === 'HANDOFF_ROBOTS') {
-    return '请手动填写'
+  if (status === 'NEEDS_MANUAL_REVIEW') {
+    if (step === 'HANDOFF_ROBOTS') return '请手动填写'
+    if (step === 'HANDOFF_CAPTCHA') return '请完成人机验证'
+    if (step === 'HANDOFF_LOGIN') return '请完成登录'
+    if (step === 'HANDOFF_MFA') return '请完成多因素验证'
   }
   return TASK_STATUS_LABELS[status] ?? status
 }

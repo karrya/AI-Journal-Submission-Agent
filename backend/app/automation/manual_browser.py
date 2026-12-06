@@ -222,10 +222,20 @@ def _try_password_login(browser, data, observation, filled):
     return ManualLoginResult("LOGIN_UNKNOWN", tuple(filled))
 
 
+def _bring_to_front(browser) -> None:
+    front = getattr(browser, "bring_to_front", None)
+    if callable(front):
+        try:
+            front()
+        except Exception:
+            pass
+
+
 def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
     filled: list[str] = []
     challenge = _challenge(browser)
     if challenge:
+        _bring_to_front(browser)
         return ManualLoginResult("CHALLENGE")
 
     observation = browser.observe_structured(
@@ -267,6 +277,7 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
         )
         challenge = _challenge(browser)
         if challenge:
+            _bring_to_front(browser)
             return ManualLoginResult("CHALLENGE", tuple(filled))
         login_result = _try_password_login(browser, data, observation, filled)
         if login_result is not None:

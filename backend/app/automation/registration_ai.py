@@ -91,6 +91,18 @@ class AIRegistrationAdapter:
             getattr(browser, "body_text", None)
         ):
             login = login_first_then_prepare(browser, data)
+            if login.outcome == "CHALLENGE":
+                wait = self.completion.challenge_waiter.wait(
+                    browser=browser,
+                    checkpoint=checkpoint,
+                    kind="CAPTCHA",
+                )
+                if wait.outcome == "CLEARED":
+                    login = login_first_then_prepare(browser, data)
+                else:
+                    return registration_handoff(
+                        "HANDOFF_CAPTCHA", data.portal_url
+                    )
         if login is not None and login.outcome == "LOGGED_IN" and login.evidence:
             return RegistrationReceipt(
                 "REGISTERED",

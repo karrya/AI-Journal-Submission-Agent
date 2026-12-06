@@ -194,6 +194,37 @@ def test_fill_manual_falls_back_to_name_without_associated_label():
         browser.close()
 
 
+def test_cloudflare_checking_page_is_detected_as_challenge():
+    class Body:
+        def inner_text(self):
+            return "Checking your browser before accessing the site"
+
+    class Page:
+        url = "https://register.example.com/"
+        title = "Just a moment..."
+        _html = "<html><body>Checking your browser</body></html>"
+
+        def evaluate(self, script, *args):
+            return {
+                "captcha": True,
+                "mfa": False,
+                "email": False,
+                "login": False,
+            }
+
+        def locator(self, selector):
+            return Body()
+
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example.com",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+    browser._page = Page()
+
+    assert browser.challenge_kind(prefer_email=True) == "CAPTCHA"
+
+
 def test_captcha_widget_is_detected_without_body_text():
     from playwright.sync_api import sync_playwright
 

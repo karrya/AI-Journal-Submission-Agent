@@ -515,6 +515,7 @@ class ManualRegistrationBrowserLauncher:
                     result.filled_fields,
                 )
                 browser.bring_to_front()
+                registered_marked = False
                 if result.outcome == "LOGGED_IN" and result.evidence:
                     mark_task_registered(
                         engine,
@@ -522,13 +523,36 @@ class ManualRegistrationBrowserLauncher:
                         result.evidence,
                         already_registered=True,
                     )
+                    registered_marked = True
                 monitor_registration = (
                     result.outcome == "REGISTRATION_FORM_READY"
                 )
+                challenge_pending = result.outcome == "CHALLENGE"
             deadline = time.time() + self.keepalive_seconds
             while time.time() < deadline:
                 if browser.is_closed():
                     break
+                if challenge_pending:
+                    if _challenge(browser) is None:
+                        followup = login_first_then_prepare(browser, data)
+                        browser.bring_to_front()
+                        challenge_pending = followup.outcome == "CHALLENGE"
+                        if (
+                            not registered_marked
+                            and followup.outcome == "LOGGED_IN"
+                            and followup.evidence
+                        ):
+                            mark_task_registered(
+                                engine,
+                                task_id,
+                                followup.evidence,
+                                already_registered=True,
+                            )
+                            registered_marked = True
+                        elif followup.outcome == "REGISTRATION_FORM_READY":
+                            monitor_registration = True
+                    time.sleep(2)
+                    continue
                 if monitor_registration and _registration_success(browser):
                     try:
                         final_url = browser.observe_structured().url
@@ -539,6 +563,7 @@ class ManualRegistrationBrowserLauncher:
                         engine, task_id, f"registration:{final_host}"
                     )
                     monitor_registration = False
+                    registered_marked = True
                 time.sleep(2)
         except Exception as exc:
             logger.warning(

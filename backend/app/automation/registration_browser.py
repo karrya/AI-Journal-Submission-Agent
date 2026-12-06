@@ -67,10 +67,11 @@ _CHALLENGE_SCRIPT = """(preferEmail) => {
   const title = (document.title || '').toLowerCase();
   const url = (location.href || '').toLowerCase();
   const widget = Boolean(document.querySelector(
-    'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], .g-recaptcha, .h-captcha, ' +
-    '#cf-turnstile, [data-sitekey]'
+    'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], ' +
+    'iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, ' +
+    '.cf-turnstile, #cf-turnstile, #cf-turnstile-wrapper, [data-sitekey]'
   ));
-  const captcha = widget || /captcha|recaptcha|hcaptcha|turnstile|verify you are human|are you a robot|人机验证/.test(text);
+  const captcha = widget || /captcha|recaptcha|hcaptcha|turnstile|verify you are human|verifying you are human|are you a robot|just a moment|checking your browser|needs to review the security|人机验证/.test(text);
   const email = /check your email|verify your email|confirmation email|verification email|sent (?:a |the )?verification code[^.]{0,40}email|verification code[^.]{0,40}email address|emailed to you|查收邮件|验证邮箱|验证码.*邮箱|邮箱.*验证码/.test(text);
   const strongMfa = /mfa|2fa|two-factor|multi-factor|authenticator|多因素/.test(text);
   const otp = /verification code|one-time code|验证码/.test(text);
@@ -451,7 +452,12 @@ class VisibleRegistrationBrowser:
                 return "MFA"
             return None
         text = self._page.locator("body").inner_text().lower()
-        if "captcha" in text:
+        if (
+            "captcha" in text
+            or "just a moment" in text
+            or "checking your browser" in text
+            or "verifying you are human" in text
+        ):
             return "CAPTCHA"
         strong_mfa = ("mfa", "2fa", "multi-factor", "authenticator", "多因素")
         if any(marker in text for marker in strong_mfa):

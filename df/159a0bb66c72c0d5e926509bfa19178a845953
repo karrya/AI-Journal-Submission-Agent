@@ -1,0 +1,25 @@
+backend/app/automation/registration_browser.py
+  s_364809ddfd3c68::t_0d01d262ac575e 266-279
+backend/app/automation/registration_email.py
+  s_364809ddfd3c68::t_78b18f52476e69 3,13-16,29-37,154-159,168-171,186-187,189,201-203,290,308-315,334-362,375-384,389,391-402,408-417,422-424,431,434-442,444-445,447-488
+backend/tests/test_registration_browser_adapter.py
+  s_364809ddfd3c68::t_4078cea1cf37be 46-51
+backend/tests/test_registration_email_verification.py
+  s_364809ddfd3c68::t_92262e8ab249ba 1,12-15,275-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "df159a0bb66c72c0d5e926509bfa19178a845953",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

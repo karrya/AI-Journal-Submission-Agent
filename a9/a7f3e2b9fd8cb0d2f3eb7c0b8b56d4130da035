@@ -1,0 +1,55 @@
+backend/tests/test_schema_constraints.py
+  s_364809ddfd3c68::t_cf83ec6c4743e2 638,752
+backend/alembic/versions/0016_author_registration_password.py
+  s_364809ddfd3c68::t_75fa62e13cb1b0 1-25
+backend/app/api/v1/authors.py
+  s_364809ddfd3c68::t_1b077c71a2ec23 17,162-178
+backend/app/api/v1/contract_manifest.py
+  s_364809ddfd3c68::t_0aba7eef857875 104-108
+backend/app/automation/registration_data.py
+  s_364809ddfd3c68::t_d3dc8633b5a7db 22,198-206
+backend/app/core/config.py
+  s_364809ddfd3c68::t_63afaa4a40b876 18
+backend/app/main.py
+  s_364809ddfd3c68::t_4df6a7767e08cf 384
+backend/app/models/authors.py
+  s_364809ddfd3c68::t_e07b7bac227a70 45-47
+backend/app/schemas/authors.py
+  s_364809ddfd3c68::t_f1487a5eac08ee 127-130
+backend/app/security/author_passwords.py
+  s_364809ddfd3c68::t_57087720c47899 1-40
+backend/app/services/authors.py
+  s_364809ddfd3c68::t_291cffc61a2e8c 17-20,45,271-289,294,305-307,309-310,322,324,330-338,340-349,351-354
+backend/tests/test_author_registration_password.py
+  s_364809ddfd3c68::t_0445f5f7011bf5 1-2,5-16,33-34,45-49,55-59,68,72-108,111-117,122-136
+backend/tests/test_contract_manifest.py
+  s_364809ddfd3c68::t_eda845a5c5cd17 68-72
+backend/tests/test_registration_data.py
+  s_364809ddfd3c68::t_ff669e626b5307 197,201,204-205
+backend/tests/test_registration_schema.py
+  s_364809ddfd3c68::t_20b5d4ef466b98 44,46,70-77
+frontend/src/api/authors.ts
+  s_364809ddfd3c68::t_aa467de7c6811c 349-357
+frontend/src/views/authors/AuthorDetailView.test.ts
+  s_364809ddfd3c68::t_2caad0b9ade6d9 614-619,640,644-646,648-650
+frontend/src/views/authors/AuthorDetailView.vue
+  s_364809ddfd3c68::t_5b201544747770 16,77-78,127-128,227,231,237-239,252-279,292-293,544,558,590-612
+docs/api/v0.1-openapi.json
+  s_364809ddfd3c68::t_d0c1cdc1227ea8 853-927,7841-7854
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "a9a7f3e2b9fd8cb0d2f3eb7c0b8b56d4130da035",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "deepseek-flash"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

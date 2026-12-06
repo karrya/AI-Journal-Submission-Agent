@@ -1,5 +1,6 @@
 import logging
 import random
+import webbrowser
 from dataclasses import dataclass, field
 from datetime import timedelta
 from threading import Event
@@ -48,6 +49,14 @@ _AUDIT_FIELDS = frozenset(
         "retryable",
         "retry_count",
         "error_code",
+    }
+)
+_EXTERNAL_BROWSER_STEPS = frozenset(
+    {
+        "HANDOFF_ROBOTS",
+        "HANDOFF_ADAPTER_NOT_REGISTERED",
+        "HANDOFF_SESSION_EXPIRED",
+        "HANDOFF_MANUAL_REVIEW",
     }
 )
 
@@ -382,6 +391,14 @@ class RegistrationWorker:
                 executor = self.executor or self._default_executor
                 result = executor(task, session)
                 session.refresh(task)
+                if (
+                    result.status == "NEEDS_MANUAL_REVIEW"
+                    and result.checkpoint.get("current_step")
+                    in _EXTERNAL_BROWSER_STEPS
+                ):
+                    manual_url = result.checkpoint.get("manual_url")
+                    if manual_url:
+                        webbrowser.open(manual_url)
 
                 self._revalidate_claimed(task_id)
                 evidence_ref = result.checkpoint.get("external_evidence_ref")

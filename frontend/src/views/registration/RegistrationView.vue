@@ -70,6 +70,7 @@ const WORKFLOW_STEPS = ['授权核验', '表单准备', '人工确认', '邮箱�
 const STEP_LABELS: Record<string, string> = {
   COMPLETED: '注册完成',
   ALREADY_REGISTERED: '已注册（已有账号）',
+  HANDOFF_ROBOTS: '站点禁止自动访问，请手动填写',
 }
 const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'])
 
@@ -286,9 +287,20 @@ const manualGroups = computed(() => [
     tasks: tasks.value.filter((item) => ['WAITING_EMAIL', 'WAITING_EMAIL_CONFIRM', 'VERIFYING_EMAIL'].includes(item.task_status)),
   },
   {
+    id: 'robots', title: '请手动填写', statuses: ['NEEDS_MANUAL_REVIEW'],
+    consequence: '后果：该站点禁止自动访问，请使用官方页面手动填写；系统不会自动填写或提交。',
+    tasks: tasks.value.filter((item) => (
+      item.task_status === 'NEEDS_MANUAL_REVIEW'
+      && item.current_step === 'HANDOFF_ROBOTS'
+    )),
+  },
+  {
     id: 'review', title: '需要复核', statuses: ['NEEDS_MANUAL_REVIEW'],
     consequence: '后果：复核用于确认异常与账号实际状态，避免重复注册；此处仅查看任务。',
-    tasks: tasks.value.filter((item) => item.task_status === 'NEEDS_MANUAL_REVIEW'),
+    tasks: tasks.value.filter((item) => (
+      item.task_status === 'NEEDS_MANUAL_REVIEW'
+      && item.current_step !== 'HANDOFF_ROBOTS'
+    )),
   },
 ])
 const timeline = computed(() => {
@@ -302,7 +314,7 @@ const timeline = computed(() => {
       detail: '任务已创建并进入受控流程。', warning: false, marker: '记录',
     },
     {
-      id: 'current', title: taskStatusLabel(current.task_status), time: '当前任务记录', duration: '耗时未提供',
+      id: 'current', title: taskStatusLabel(current.task_status, current.current_step), time: '当前任务记录', duration: '耗时未提供',
       detail: safeStep(current.current_step), warning, marker: warning ? '注意' : '当前',
     },
   ]
@@ -317,7 +329,10 @@ function safeError(error: unknown, fallback: string): string {
   return requestId ? `${message} 请求 ID：${requestId}` : message
 }
 
-function taskStatusLabel(status: string): string {
+function taskStatusLabel(status: string, step?: string | null): string {
+  if (status === 'NEEDS_MANUAL_REVIEW' && step === 'HANDOFF_ROBOTS') {
+    return '请手动填写'
+  }
   return TASK_STATUS_LABELS[status] ?? status
 }
 
@@ -1156,7 +1171,7 @@ onUnmounted(() => {
           <article v-for="item in tasks" :key="item.id" class="task-row" :class="{ selected: selectedTaskId === item.id }" :data-test="`task-${item.id}`">
             <button type="button" class="task-select" :aria-pressed="selectedTaskId === item.id" @click="selectTask(item.id)">
               <span class="task-id">{{ item.id }}</span>
-              <span class="status-badge" :class="`status-${statusTone(item.task_status)}`"><span aria-hidden="true">{{ statusTone(item.task_status) === 'warning' || statusTone(item.task_status) === 'danger' ? '!' : '●' }}</span> {{ taskStatusLabel(item.task_status) }}</span>
+              <span class="status-badge" :class="`status-${statusTone(item.task_status)}`"><span aria-hidden="true">{{ statusTone(item.task_status) === 'warning' || statusTone(item.task_status) === 'danger' ? '!' : '●' }}</span> {{ taskStatusLabel(item.task_status, item.current_step) }}</span>
               <span
                 v-if="item.already_registered"
                 class="status-badge status-success"
@@ -1201,7 +1216,7 @@ onUnmounted(() => {
           <div><span>作者</span><strong>{{ authorName(selectedTask.author_id) }}</strong></div>
           <div><span>期刊</span><strong>{{ journalName(selectedTask.journal_id) }}</strong></div>
           <div><span>平台</span><strong>{{ platformName(selectedTask.platform_code) }}</strong></div>
-          <div data-test="selected-task-status"><span>当前状态</span><strong>{{ taskStatusLabel(selectedTask.task_status) }}</strong></div>
+          <div data-test="selected-task-status"><span>当前状态</span><strong>{{ taskStatusLabel(selectedTask.task_status, selectedTask.current_step) }}</strong></div>
           <div data-test="selected-task-channel"><span>执行通道</span><strong>{{ selectedTask.channel_mode ?? '未记录' }}</strong></div>
           <div data-test="selected-task-entry-source"><span>入口来源</span><strong>{{ selectedTask.entry_source ?? '未记录' }}</strong></div>
           <div data-test="selected-task-trust-domains"><span>受信域</span><strong>{{ (selectedTask.trust_domain_set ?? []).join(', ') || '未记录' }}</strong></div>
@@ -1290,7 +1305,7 @@ onUnmounted(() => {
         <div class="drawer-heading"><div><p class="section-kicker">来源证据</p><h2 id="evidence-title">任务 {{ evidenceTask.id }}</h2></div><button ref="evidenceCloseButton" type="button" class="drawer-close" aria-label="关闭证据抽屉" @click="closeEvidence">关闭</button></div>
         <p>证据抽屉只展示安全来源摘要，不展示完整验证链接或任何凭据。</p>
         <div class="empty-state"><strong>暂无可展示的来源证据</strong><p>当前注册任务接口未提供安全证据摘要。不会将任务字段拼造为来源或证据。</p></div>
-        <dl class="evidence-context"><div><dt>目标平台</dt><dd>{{ platformName(evidenceTask.platform_code) }}</dd></div><div><dt>当前状态</dt><dd>{{ taskStatusLabel(evidenceTask.task_status) }}</dd></div></dl>
+        <dl class="evidence-context"><div><dt>目标平台</dt><dd>{{ platformName(evidenceTask.platform_code) }}</dd></div><div><dt>当前状态</dt><dd>{{ taskStatusLabel(evidenceTask.task_status, evidenceTask.current_step) }}</dd></div></dl>
         <button type="button" class="secondary-button drawer-bottom-close" @click="closeEvidence">关闭证据抽屉</button>
       </aside>
     </div>

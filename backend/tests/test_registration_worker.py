@@ -5,7 +5,11 @@ from uuid import uuid4
 import pytest
 from test_registration_data import FakeCredentialStore
 
-from app.automation.registration_contracts import RegistrationData, RegistrationReceipt
+from app.automation.registration_contracts import (
+    RegistrationData,
+    RegistrationReceipt,
+    registration_handoff,
+)
 from app.automation.registration_data import RegistrationDataProvider
 from app.automation.registration_executor import RegistrationAutomationExecutor
 from app.models import (
@@ -808,6 +812,29 @@ def test_worker_accepts_generic_portal_prerequisites(
     worker = RegistrationWorker(db_session.bind, worker_id="worker-generic")
 
     worker._validate_prerequisites(task, db_session)
+
+
+def test_worker_opens_external_browser_for_robots_handoff(
+    db_engine, db_session, task, monkeypatch
+):
+    opened = []
+    monkeypatch.setattr(
+        "app.workers.registration_worker.webbrowser.open",
+        lambda url: opened.append(url),
+    )
+    receipt = registration_handoff(
+        "HANDOFF_ROBOTS", "https://www.example.com/journal"
+    )
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-robots",
+        executor=lambda claimed, session: RegistrationExecutionResult(
+            receipt.status, receipt.checkpoint
+        ),
+    )
+
+    assert worker.run_once() is True
+    assert opened == ["https://www.example.com/journal"]
 
 
 def test_manual_browser_marks_review_task_registered(db_engine, db_session, task):

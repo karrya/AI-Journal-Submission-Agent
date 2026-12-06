@@ -157,6 +157,7 @@ _OPENAPI_FIELD_TITLES = {
     "author_guidelines_url": "作者指南 URL",
     "author_id": "作者 ID",
     "authorization_id": "授权 ID",
+    "already_registered": "是否已注册",
     "authorization_status": "授权状态",
     "authors": "作者列表",
     "before_summary": "变更前摘要",

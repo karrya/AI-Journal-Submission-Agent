@@ -206,6 +206,21 @@ def test_retry_limit_handoff_is_queryable_for_manual_confirmation(
     assert "重试" in body["reason"]
 
 
+def test_task_response_flags_already_registered_account(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "REGISTERED"
+    handoff_task.current_step = "ALREADY_REGISTERED"
+    db_session.commit()
+
+    response = client.get(f"/api/v1/registration/tasks/{handoff_task.id}")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["already_registered"] is True
+    assert body["task_status"] == "REGISTERED"
+
+
 def test_manual_browser_endpoint_starts_autofill(
     client, db_session, operator_context, handoff_task, monkeypatch
 ):

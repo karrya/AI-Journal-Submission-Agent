@@ -13549,6 +13549,11 @@
             "type": "boolean",
             "title": "是否已授权邮箱验证",
             "default": false
+          },
+          "already_registered": {
+            "type": "boolean",
+            "title": "是否已注册",
+            "default": false
           }
         },
         "additionalProperties": false,

@@ -31,6 +31,7 @@ export interface RegistrationTask {
   channel_mode?: string | null
   trust_domain_set?: string[] | null
   mailbox_authorized?: boolean
+  already_registered?: boolean
 }
 
 export interface RegistrationTaskCreate {

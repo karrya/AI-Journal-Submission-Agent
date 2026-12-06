@@ -1151,6 +1151,11 @@ onUnmounted(() => {
             <button type="button" class="task-select" :aria-pressed="selectedTaskId === item.id" @click="selectTask(item.id)">
               <span class="task-id">{{ item.id }}</span>
               <span class="status-badge" :class="`status-${statusTone(item.task_status)}`"><span aria-hidden="true">{{ statusTone(item.task_status) === 'warning' || statusTone(item.task_status) === 'danger' ? '!' : '●' }}</span> {{ taskStatusLabel(item.task_status) }}</span>
+              <span
+                v-if="item.already_registered"
+                class="status-badge status-success"
+                :data-test="`already-registered-${item.id}`"
+              >已注册，无需重复注册</span>
             </button>
             <dl class="task-metadata">
               <div><dt>作者</dt><dd>{{ authorName(item.author_id) }}</dd></div>
@@ -1195,6 +1200,7 @@ onUnmounted(() => {
           <div data-test="selected-task-entry-source"><span>入口来源</span><strong>{{ selectedTask.entry_source ?? '未记录' }}</strong></div>
           <div data-test="selected-task-trust-domains"><span>受信域</span><strong>{{ (selectedTask.trust_domain_set ?? []).join(', ') || '未记录' }}</strong></div>
           <div data-test="selected-task-mailbox"><span>邮箱自动验证</span><strong>{{ selectedTask.mailbox_authorized ? '已授权' : '未授权' }}</strong></div>
+          <div v-if="selectedTask.already_registered" data-test="selected-task-already-registered"><span>账号状态</span><strong>已注册，无需重复注册</strong></div>
         </div>
         <p v-else class="muted-empty">选择一项任务查看执行步骤和时间线。</p>
         <ol class="workflow-steps" data-test="registration-workflow" aria-label="注册工作流步骤">

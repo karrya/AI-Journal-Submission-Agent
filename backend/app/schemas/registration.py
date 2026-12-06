@@ -49,6 +49,7 @@ class RegistrationTaskResponse(OutputModel):
     channel_mode: str | None = Field(default=None, title="执行通道")
     trust_domain_set: list[str] | None = Field(default=None, title="受信域集合")
     mailbox_authorized: bool = Field(default=False, title="是否已授权邮箱验证")
+    already_registered: bool = Field(default=False, title="是否已注册")
 
 
 RegistrationTaskPage = Page[RegistrationTaskResponse]

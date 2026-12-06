@@ -139,6 +139,10 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     def mailbox_authorized(self) -> bool:
         return self.mailbox_authorization_id is not None
 
+    @property
+    def already_registered(self) -> bool:
+        return self.current_step == "ALREADY_REGISTERED"
+
 
 class RegistrationConfirmation(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "registration_confirmations"

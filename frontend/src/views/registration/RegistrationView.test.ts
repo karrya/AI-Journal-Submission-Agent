@@ -914,4 +914,31 @@ describe('RegistrationView', () => {
     expect(wrapper.get('[data-test="mailbox-permission-error"]').text()).toContain('email:verification:read')
   })
 
+  it('reminds that an already registered account needs no new registration', async () => {
+    const existingTask = {
+      ...task,
+      id: 'existing-task',
+      task_status: 'REGISTERED',
+      current_step: 'ALREADY_REGISTERED',
+      already_registered: true,
+    }
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/publishers') return success(config, { items: [supportedPublisher] })
+      if (config.url === '/registration/tasks') return success(config, page([existingTask]))
+      if (config.url === '/author-authorizations/options') {
+        return success(config, { authors: [{ id: 'a1', display_name: 'Author One' }], users: [] })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(
+      wrapper.get('[data-test="already-registered-existing-task"]').text(),
+    ).toContain('无需重复注册')
+    expect(
+      wrapper.get('[data-test="selected-task-already-registered"]').text(),
+    ).toContain('无需重复注册')
+  })
+
 })

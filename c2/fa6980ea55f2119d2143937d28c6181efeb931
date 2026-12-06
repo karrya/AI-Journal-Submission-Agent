@@ -1,0 +1,23 @@
+backend/app/automation/manual_browser.py
+  s_364809ddfd3c68::t_504f8e961fc0e4 225-233,238,280
+backend/app/automation/registration_ai.py
+  s_364809ddfd3c68::t_855b67dfbcd9ed 94-105
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_cf664b3140ddce 74-76,336-340
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "c2fa6980ea55f2119d2143937d28c6181efeb931",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

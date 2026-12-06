@@ -77,7 +77,13 @@ class RegistrationPreflight:
         self.generic_ai_enabled = generic_ai_enabled
 
     def evaluate(self, portal, publisher_code: str | None = None):
-        if getattr(portal, "automation_mode", None) == "GENERIC_AI":
+        if (
+            getattr(portal, "automation_mode", None) == "MANUAL_ONLY"
+            and self.generic_ai_enabled
+            and self.ai_adapter is not None
+        ):
+            adapter = self.ai_adapter
+        elif getattr(portal, "automation_mode", None) == "GENERIC_AI":
             if not self.generic_ai_enabled or self.ai_adapter is None:
                 raise RegistrationAutomationError(
                     "GENERIC_AI_DISABLED", "通用 AI 注册未启用"

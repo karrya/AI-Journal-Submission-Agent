@@ -5,14 +5,14 @@ import threading
 import time
 from dataclasses import dataclass, replace
 from typing import Any, Literal
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
 from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_data import RegistrationDataProvider
-from app.automation.trust_domains import derive_trust_domains
+from app.automation.registration_entry import resolve_entry_url
 from app.core.errors import AppError
 from app.models import (
     Journal,
@@ -358,19 +358,7 @@ def fill_registration_page(
 
 
 def _manual_entry_url(portal, journal) -> tuple[str, str, tuple[str, ...]]:
-    url = portal.final_url
-    if journal is not None and journal.submission_url:
-        try:
-            parsed = urlsplit(journal.submission_url)
-            target = parse_qs(parsed.query).get("target_redirect_uri", [None])[0]
-        except ValueError:
-            target = None
-        if target and target.startswith("https://"):
-            url = target
-    parsed = urlsplit(url)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    trust = derive_trust_domains(url, journal.submission_url if journal else "")
-    return url, host, tuple(trust)
+    return resolve_entry_url(portal, journal)
 
 
 def _registration_success(browser) -> bool:

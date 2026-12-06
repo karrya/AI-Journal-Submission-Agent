@@ -99,6 +99,7 @@ def main() -> None:
         browser_locale=settings.registration_browser_locale,
         browser_timezone=settings.registration_browser_timezone,
         proxy_url=settings.registration_proxy_url,
+        generic_ai_enabled=settings.registration_generic_ai_enabled,
     )
     worker = RegistrationWorker(
         engine,

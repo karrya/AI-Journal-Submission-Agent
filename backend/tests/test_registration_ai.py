@@ -117,6 +117,78 @@ def login_observation(url, *, controls=(), buttons=(), title="", errors=()):
     )
 
 
+def test_executor_routes_manual_only_task_to_journal_submission_url():
+    captured = {}
+
+    class CapturingAI:
+        def execute(self, data, browser, checkpoint):
+            captured["url"] = data.portal_url
+            captured["hosts"] = data.allowed_hosts
+            return RegistrationReceipt(
+                "REGISTERED",
+                {"external_evidence_ref": "existing-account:submission.example"},
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume not expected")
+
+    class Allow:
+        def assert_allowed(self, url):
+            return None
+
+    class FakeBrowser:
+        def close(self):
+            pass
+
+    portal = SimpleNamespace(
+        final_url="https://www.editorialmanager.com/agge",
+        normalized_host="www.editorialmanager.com",
+        adapter_allowed_domains=["www.editorialmanager.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["www.editorialmanager.com"],
+    )
+    journal = SimpleNamespace(
+        submission_url=(
+            "https://idp.example/gateway?target_redirect_uri="
+            "https%3A%2F%2Fsubmission.example%2Fnew%2F1"
+        )
+    )
+    task = SimpleNamespace(
+        id="task-manual-ai",
+        portal_id="portal-1",
+        journal_id="journal-1",
+        browser_handoff_id=None,
+    )
+    executor = RegistrationAutomationExecutor(
+        preflight=RegistrationPreflight(
+            adapters=SimpleNamespace(),
+            url_checker=Allow(),
+            ai_adapter=CapturingAI(),
+            ai_enabled=False,
+            generic_ai_enabled=True,
+        ),
+        provider=SimpleNamespace(
+            load=lambda claimed, session: registration_data()
+        ),
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: FakeBrowser(),
+        generic_ai_enabled=True,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: portal if key == "portal-1" else journal
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert captured["url"] == "https://submission.example/new/1"
+    assert captured["hosts"] == ("submission.example",)
+
+
 def test_ai_reuses_existing_account_before_registering():
     browser = LoginSequenceBrowser(
         [

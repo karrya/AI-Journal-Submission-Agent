@@ -99,6 +99,41 @@ def test_generic_portal_uses_ai_adapter_when_enabled():
     assert preflight.evaluate(portal) is ai
 
 
+def test_manual_only_portal_falls_back_to_ai_when_enabled():
+    legacy_portal = SimpleNamespace(
+        final_url="https://www.editorialmanager.com/agge",
+        normalized_host="www.editorialmanager.com",
+        adapter_allowed_domains=["www.editorialmanager.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["www.editorialmanager.com"],
+    )
+    ai = FakeAI()
+    enabled = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=FakeChecker(),
+        ai_adapter=ai,
+        ai_enabled=False,
+        generic_ai_enabled=True,
+    )
+
+    assert enabled.evaluate(legacy_portal) is ai
+
+    disabled = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=FakeChecker(),
+        ai_adapter=ai,
+        ai_enabled=False,
+        generic_ai_enabled=False,
+    )
+    with pytest.raises(RegistrationAutomationError) as caught:
+        disabled.evaluate(legacy_portal)
+    assert caught.value.code == "ADAPTER_NOT_REGISTERED"
+
+
 def test_adapter_portal_does_not_use_generic_trust_domain():
     portal = SimpleNamespace(
         final_url="https://auth.example.com/start",

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.registration_checkpoint import load_automation_checkpoint
 from app.automation.registration_contracts import (
@@ -5,7 +7,8 @@ from app.automation.registration_contracts import (
     RegistrationReceipt,
     registration_handoff,
 )
-from app.models import JournalSubmissionPortal
+from app.automation.registration_entry import resolve_entry_url
+from app.models import Journal, JournalSubmissionPortal
 from app.workers.registration_worker import (
     RegistrationExecutionError,
     RegistrationExecutionResult,
@@ -27,6 +30,7 @@ class RegistrationAutomationExecutor:
         browser_locale="en-US",
         browser_timezone=None,
         proxy_url=None,
+        generic_ai_enabled=False,
     ):
         self.preflight = preflight
         self.provider = provider
@@ -37,12 +41,31 @@ class RegistrationAutomationExecutor:
         self.browser_locale = browser_locale
         self.browser_timezone = browser_timezone
         self.proxy_url = proxy_url
+        self.generic_ai_enabled = generic_ai_enabled
         self._handoffs = {}
 
     def execute(self, task, session, checkpoint_callback):
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         try:
             data = self.provider.load(task, session)
+            if (
+                portal is not None
+                and getattr(portal, "automation_mode", None) == "MANUAL_ONLY"
+                and self.generic_ai_enabled
+            ):
+                journal = (
+                    session.get(Journal, task.journal_id)
+                    if task.journal_id
+                    else None
+                )
+                url, host, trust = resolve_entry_url(portal, journal)
+                data = replace(
+                    data,
+                    portal_url=url,
+                    allowed_hosts=(host,),
+                    trust_domains=trust,
+                    email_trust_domains=trust,
+                )
             if data.publisher_code:
                 decision = self.preflight.evaluate(portal, data.publisher_code)
             else:

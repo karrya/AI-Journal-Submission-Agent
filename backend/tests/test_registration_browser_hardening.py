@@ -194,6 +194,28 @@ def test_fill_manual_falls_back_to_name_without_associated_label():
         browser.close()
 
 
+def test_cloudflare_title_is_detected_without_body_text():
+    from playwright.sync_api import sync_playwright
+
+    manager = sync_playwright().start()
+    chrome = manager.chromium.launch(headless=True, channel="chrome")
+    page = chrome.new_page()
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",), headless=True
+    )
+    browser._playwright = manager
+    browser._browser = chrome
+    browser._page = page
+    try:
+        page.set_content(
+            "<html><head><title>Just a moment...</title></head>"
+            "<body></body></html>"
+        )
+        assert browser.challenge_kind(prefer_email=True) == "CAPTCHA"
+    finally:
+        browser.close()
+
+
 def test_cloudflare_checking_page_is_detected_as_challenge():
     class Body:
         def inner_text(self):

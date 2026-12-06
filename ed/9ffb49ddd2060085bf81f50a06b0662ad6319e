@@ -1,0 +1,35 @@
+docs/api/v0.1-openapi.json
+  s_364809ddfd3c68::t_8548b8bbe1ae88 12733-12740
+backend/app/api/v1/registration.py
+  s_364809ddfd3c68::t_1ffe962217edc7 220-229,678,681,684
+backend/app/schemas/registration.py
+  s_364809ddfd3c68::t_05be7ff628d4a3 67
+backend/app/services/registration.py
+  s_364809ddfd3c68::t_707925a12a2bfd 573-575,577-586
+backend/tests/test_registration_handoff_api.py
+  s_364809ddfd3c68::t_0d882ec43ba83b 174-208
+frontend/src/api/registration.ts
+  s_364809ddfd3c68::t_a8c6c97a265912 109
+frontend/src/components/RegistrationHandoffDialog.test.ts
+  s_364809ddfd3c68::t_c6c35ee078b354 46-63
+frontend/src/views/registration/RegistrationHandoffFlow.test.ts
+  s_364809ddfd3c68::t_65dc7b0e84f041 17,22-27,33-73,80-85,90-92,101,109-146,148-156
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_2be08ba6732da1 548-571,576-581,584-585,1133-1141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "ed9ffb49ddd2060085bf81f50a06b0662ad6319e",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "deepseek-flash"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

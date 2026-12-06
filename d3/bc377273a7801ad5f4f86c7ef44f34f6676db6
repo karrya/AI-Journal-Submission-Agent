@@ -1,0 +1,19 @@
+docs/superpowers/plans/2026-12-06-registration-autonomous-recovery.md
+  s_364809ddfd3c68::t_998d1acf6a4c70 1-3940
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "d3bc377273a7801ad5f4f86c7ef44f34f6676db6",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

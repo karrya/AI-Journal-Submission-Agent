@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from app.automation.manual_browser import (
     _manual_entry_url,
     fill_registration_page,
+    login_first_then_prepare,
 )
 from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_observation import (
@@ -30,8 +31,9 @@ def data():
 
 
 class FakeBrowser:
-    def __init__(self, observations, *, challenge=None):
+    def __init__(self, observations, *, challenge=None, bodies=None):
         self.observations = list(observations)
+        self.bodies = list(bodies or [])
         self.index = 0
         self.fills = []
         self.clicks = []
@@ -40,6 +42,11 @@ class FakeBrowser:
 
     def observe_structured(self, *, sensitive_values=()):
         return self.observations[min(self.index, len(self.observations) - 1)]
+
+    def body_text(self):
+        if not self.bodies:
+            return ""
+        return self.bodies[min(self.index, len(self.bodies) - 1)]
 
     def fill(self, labels, value, frame_path=""):
         self.fills.append((labels[0], value))
@@ -55,12 +62,22 @@ class FakeBrowser:
         return self.challenge
 
 
-def observation(*, controls, buttons):
+def observation(
+    *,
+    controls,
+    buttons,
+    url="https://register.example/start",
+    title="Register",
+    heading="",
+    errors=(),
+):
     return RegistrationObservation(
-        url="https://register.example/start",
-        title="Register",
+        url=url,
+        title=title,
+        heading=heading,
         controls=tuple(controls),
         buttons=tuple(ObservedButton(label=label) for label in buttons),
+        errors=tuple(errors),
     )
 
 
@@ -126,6 +143,124 @@ def test_fills_email_then_personal_details_and_stops_before_register():
     assert "Register" not in browser.clicks
     assert result.stopped_reason == "FILLED"
     assert "classified-secret" not in str(result.filled_fields)
+
+
+def test_login_success_stops_before_registration():
+    browser = FakeBrowser(
+        [
+            observation(
+                url="https://idp.springernature.com/gateway",
+                controls=[control("Email address", input_type="email", required=True)],
+                buttons=["Continue"],
+            ),
+            observation(
+                url="https://idp.springernature.com/gateway/password",
+                controls=[
+                    control(
+                        "Please enter your password",
+                        input_type="password",
+                        required=True,
+                    )
+                ],
+                buttons=["Sign in"],
+            ),
+            observation(
+                url="https://submission.springernature.com/new-submission/40328/3",
+                controls=[],
+                buttons=[],
+                title="Author Main Menu",
+            ),
+        ],
+        bodies=["", "", "Sign out"],
+    )
+
+    result = login_first_then_prepare(browser, data())
+
+    assert result.outcome == "LOGGED_IN"
+    assert ("Email address", "synthetic-login") in browser.fills
+    assert ("Please enter your password", "classified-secret") in browser.fills
+    assert browser.clicks == ["Continue", "Sign in"]
+    assert result.evidence == "existing-account:submission.springernature.com"
+
+
+def test_not_registered_opens_registration_form():
+    browser = FakeBrowser(
+        [
+            observation(
+                url="https://idp.springernature.com/gateway",
+                controls=[control("Email address", input_type="email", required=True)],
+                buttons=["Continue"],
+            ),
+            observation(
+                url="https://idp.springernature.com/gateway/register",
+                controls=[
+                    control("givenNames", required=True),
+                    control("familyName", required=True),
+                    control("password", input_type="password", required=True),
+                    control("confirmPassword", input_type="password", required=True),
+                    control("acceptedTermsAndConditions", input_type="checkbox"),
+                ],
+                buttons=["Register"],
+                title="Create account",
+            ),
+        ],
+        bodies=["", "Create account"],
+    )
+
+    result = login_first_then_prepare(browser, data())
+
+    assert result.outcome == "REGISTRATION_FORM_READY"
+    assert ("givenNames", "Kai") in browser.fills
+    assert ("familyName", "Li") in browser.fills
+    assert ("password", "classified-secret") in browser.fills
+    assert "Sign in" not in browser.clicks
+    assert "Register" not in browser.clicks
+
+
+def test_wrong_password_does_not_fall_through_to_registration():
+    browser = FakeBrowser(
+        [
+            observation(
+                url="https://idp.springernature.com/gateway",
+                controls=[control("Email address", input_type="email", required=True)],
+                buttons=["Continue"],
+            ),
+            observation(
+                url="https://idp.springernature.com/gateway/password",
+                controls=[
+                    control(
+                        "Please enter your password",
+                        input_type="password",
+                        required=True,
+                    )
+                ],
+                buttons=["Sign in"],
+            ),
+            observation(
+                url="https://idp.springernature.com/gateway/password",
+                controls=[
+                    control(
+                        "Please enter your password",
+                        input_type="password",
+                        required=True,
+                    )
+                ],
+                buttons=["Sign in"],
+                errors=["The username or password is incorrect."],
+            ),
+        ],
+        bodies=[
+            "",
+            "",
+            "The username or password is incorrect.",
+        ],
+    )
+
+    result = login_first_then_prepare(browser, data())
+
+    assert result.outcome == "LOGIN_FAILED"
+    assert browser.clicks == ["Continue", "Sign in"]
+    assert not any(label == "givenNames" for label, _ in browser.fills)
 
 
 def test_rejects_optional_cookies_before_filling():

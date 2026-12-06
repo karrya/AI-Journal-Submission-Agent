@@ -13,7 +13,15 @@ from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_data import RegistrationDataProvider
 from app.automation.trust_domains import derive_trust_domains
-from app.models import Journal, JournalSubmissionPortal, RegistrationTask
+from app.core.errors import AppError
+from app.models import (
+    Journal,
+    JournalSubmissionPortal,
+    RegistrationTask,
+    utc_now,
+)
+from app.services.audit import AuditService
+from app.services.registration_workflow import RegistrationWorkflowService
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +38,45 @@ _COOKIE_REJECT_LABELS = frozenset(
         "reject non-essential cookies",
     }
 )
+_LOGIN_LABELS = frozenset({"sign in", "log in", "login", "登录"})
+_REGISTER_LABELS = frozenset(
+    {"register", "create account", "sign up", "注册"}
+)
+_LOGIN_ERROR_MARKERS = (
+    "does not match",
+    "invalid",
+    "incorrect",
+    "not recognised",
+    "not recognized",
+    "wrong password",
+    "unable to log in",
+)
+_LOGIN_SUCCESS_MARKERS = (
+    "sign out",
+    "log out",
+    "author main menu",
+    "my submissions",
+    "dashboard",
+    "submission system",
+)
+_REGISTRATION_SUCCESS_MARKERS = (
+    "registration complete",
+    "registration successful",
+    "successfully registered",
+    "check your email",
+    "verify your email",
+    "confirmation email",
+    "thank you for registering",
+    "account created",
+    "pre-registration complete",
+)
+
+
+@dataclass(frozen=True)
+class ManualLoginResult:
+    outcome: str
+    filled_fields: tuple[str, ...] = ()
+    evidence: str | None = None
 
 
 @dataclass(frozen=True)
@@ -111,6 +158,118 @@ def _cookie_reject_button(observation):
         if button.enabled and _normalized(button.label) in _COOKIE_REJECT_LABELS
     ]
     return matches[0] if matches else None
+
+
+def _button_matching(observation, labels):
+    matches = [
+        button
+        for button in observation.buttons
+        if button.enabled and _normalized(button.label) in labels
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _page_text(browser) -> str:
+    body_text = getattr(browser, "body_text", None)
+    if not callable(body_text):
+        return ""
+    try:
+        return str(body_text() or "").casefold()
+    except Exception:
+        return ""
+
+
+def _login_success(observation, text: str) -> bool:
+    if any(marker in text for marker in _LOGIN_ERROR_MARKERS):
+        return False
+    if any(marker in text for marker in _LOGIN_SUCCESS_MARKERS):
+        return True
+    url = (observation.url or "").casefold()
+    return (
+        "password" not in url
+        and "login" not in url
+        and any(token in url for token in ("submission", "author", "dashboard"))
+    )
+
+
+def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
+    given, family = _split_name(data)
+    filled: list[str] = []
+    challenge = _challenge(browser)
+    if challenge:
+        return ManualLoginResult("CHALLENGE")
+
+    observation = browser.observe_structured(
+        sensitive_values=(data.login_name, data.secret)
+    )
+    cookie_button = _cookie_reject_button(observation)
+    if cookie_button is not None:
+        browser.click([cookie_button.label], frame_path=cookie_button.frame_path)
+        browser.wait(1)
+        observation = browser.observe_structured(
+            sensitive_values=(data.login_name, data.secret)
+        )
+
+    email_control = next(
+        (
+            control
+            for control in observation.controls
+            if (control.input_type or "").casefold() == "email"
+            or "email" in _normalized(control.label)
+        ),
+        None,
+    )
+    if email_control is not None:
+        _fill(browser, email_control.label, data.login_name, email_control.frame_path)
+        filled.append(email_control.label)
+        continue_button = _continue_button(observation)
+        if continue_button is not None:
+            browser.click(
+                [continue_button.label], frame_path=continue_button.frame_path
+            )
+            browser.wait(3)
+            observation = browser.observe_structured(
+                sensitive_values=(data.login_name, data.secret)
+            )
+
+    challenge = _challenge(browser)
+    if challenge:
+        return ManualLoginResult("CHALLENGE", tuple(filled))
+
+    password_controls = [
+        control
+        for control in observation.controls
+        if (control.input_type or "").casefold() == "password"
+    ]
+    login_button = _button_matching(observation, _LOGIN_LABELS)
+    if password_controls and login_button is not None:
+        for control in password_controls:
+            _fill(browser, control.label, data.secret, control.frame_path)
+            filled.append(control.label)
+        browser.click([login_button.label], frame_path=login_button.frame_path)
+        browser.wait(4)
+        after_login = browser.observe_structured(
+            sensitive_values=(data.login_name, data.secret)
+        )
+        text = _page_text(browser)
+        if any(marker in text for marker in _LOGIN_ERROR_MARKERS):
+            return ManualLoginResult("LOGIN_FAILED", tuple(filled))
+        if _login_success(after_login, text):
+            host = (urlsplit(after_login.url).hostname or "").lower()
+            return ManualLoginResult(
+                "LOGGED_IN", tuple(filled), f"existing-account:{host}"
+            )
+        return ManualLoginResult("LOGIN_UNKNOWN", tuple(filled))
+
+    register_button = _button_matching(observation, _REGISTER_LABELS)
+    if register_button is not None or password_controls:
+        result = fill_registration_page(browser, data)
+        return ManualLoginResult(
+            "REGISTRATION_FORM_READY",
+            (*filled, *result.filled_fields),
+        )
+
+    return ManualLoginResult("NO_ACTION", tuple(filled))
 
 
 def _challenge(browser) -> str | None:
@@ -198,6 +357,81 @@ def _manual_entry_url(portal, journal) -> tuple[str, str, tuple[str, ...]]:
     return url, host, tuple(trust)
 
 
+def _registration_success(browser) -> bool:
+    text = _page_text(browser)
+    if any(marker in text for marker in _REGISTRATION_SUCCESS_MARKERS):
+        return True
+    try:
+        observation = browser.observe_structured()
+    except Exception:
+        return False
+    url = (observation.url or "").casefold()
+    return ("/confirm" in url or "success" in url) and "register" not in url
+
+
+_REGISTERABLE_STATUSES = frozenset(
+    {"NEEDS_MANUAL_REVIEW", "SUBMISSION_UNKNOWN", "PROCESSING"}
+)
+
+
+def mark_task_registered(
+    engine,
+    task_id: str,
+    evidence: str,
+    *,
+    already_registered: bool = False,
+) -> bool:
+    with Session(bind=engine, expire_on_commit=False) as session:
+        task = session.get(RegistrationTask, task_id)
+        if task is None or task.task_status not in _REGISTERABLE_STATUSES:
+            return False
+        reason = "ALREADY_REGISTERED" if already_registered else "COMPLETED"
+        workflow = RegistrationWorkflowService()
+        try:
+            workflow.mark_registered(
+                task,
+                actor_id="manual-browser",
+                evidence_ref=evidence,
+                reason=reason,
+            )
+        except AppError:
+            return False
+        now = utc_now()
+        task.completed_at = now
+        task.retryable = False
+        task.worker_id = None
+        task.lease_expires_at = None
+        task.available_at = None
+        task.error_code = None
+        task.error_message = None
+        task.last_activity_at = now
+        AuditService(session).record(
+            actor_user_id=None,
+            actor_type="system",
+            category="business",
+            action="registration.task.manual_browser_registered",
+            target_type="registration_task",
+            target_id=task.id,
+            author_id=task.author_id,
+            request_id=task.id,
+            result="success",
+            after={
+                "task_status": "REGISTERED",
+                "current_step": reason,
+                "evidence_recorded": True,
+                "already_registered": already_registered,
+            },
+            allowed_fields={
+                "task_status",
+                "current_step",
+                "evidence_recorded",
+                "already_registered",
+            },
+        )
+        session.commit()
+        return True
+
+
 class ManualRegistrationBrowserLauncher:
     def __init__(
         self,
@@ -269,19 +503,39 @@ class ManualRegistrationBrowserLauncher:
                         threading.current_thread(),
                     )
                 browser.open(url)
-                result = fill_registration_page(browser, data)
+                result = login_first_then_prepare(browser, data)
                 logger.info(
-                    "manual browser task=%s filled=%s reason=%s",
+                    "manual browser task=%s outcome=%s filled=%s",
                     task_id,
+                    result.outcome,
                     result.filled_fields,
-                    result.stopped_reason,
                 )
                 browser.bring_to_front()
+                if result.outcome == "LOGGED_IN" and result.evidence:
+                    mark_task_registered(
+                        engine,
+                        task_id,
+                        result.evidence,
+                        already_registered=True,
+                    )
+                monitor_registration = (
+                    result.outcome == "REGISTRATION_FORM_READY"
+                )
             deadline = time.time() + self.keepalive_seconds
             while time.time() < deadline:
                 if browser.is_closed():
                     break
-                time.sleep(1)
+                if monitor_registration and _registration_success(browser):
+                    try:
+                        final_url = browser.observe_structured().url
+                        final_host = (urlsplit(final_url).hostname or "").lower()
+                    except Exception:
+                        final_host = ""
+                    mark_task_registered(
+                        engine, task_id, f"registration:{final_host}"
+                    )
+                    monitor_registration = False
+                time.sleep(2)
         except Exception as exc:
             logger.warning(
                 "manual browser failed task=%s error=%s", task_id, type(exc).__name__

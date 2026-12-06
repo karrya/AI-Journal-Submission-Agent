@@ -18,6 +18,7 @@ from app.automation.registration_completion import (
     CompletionState,
     RegistrationCompletionService,
 )
+from app.automation.manual_browser import login_first_then_prepare
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationReceipt,
@@ -85,6 +86,25 @@ class AIRegistrationAdapter:
             return self._run_post_submit(data, browser, checkpoint, state)
         checkpoint({"current_step": "OPENING_PORTAL"})
         browser.open(data.portal_url)
+        login = None
+        if callable(getattr(browser, "observe_structured", None)) and callable(
+            getattr(browser, "body_text", None)
+        ):
+            login = login_first_then_prepare(browser, data)
+        if login is not None and login.outcome == "LOGGED_IN" and login.evidence:
+            return RegistrationReceipt(
+                "REGISTERED",
+                {
+                    "current_step": "ALREADY_REGISTERED",
+                    "external_evidence_ref": login.evidence,
+                },
+            )
+        if login is not None and login.outcome == "LOGIN_FAILED":
+            return registration_handoff("HANDOFF_LOGIN_FAILED", data.portal_url)
+        if login is not None and login.outcome == "LOGIN_UNKNOWN":
+            return registration_handoff("HANDOFF_LOGIN", data.portal_url)
+        if login is not None and login.outcome == "CHALLENGE":
+            return registration_handoff("HANDOFF_CAPTCHA", data.portal_url)
         return self._run(data, browser, checkpoint)
 
     def resume(self, data, browser, checkpoint):

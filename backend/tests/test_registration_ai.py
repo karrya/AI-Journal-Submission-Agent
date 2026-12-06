@@ -61,6 +61,129 @@ class FakeHttpClient:
         )
 
 
+class LoginSequenceBrowser:
+    def __init__(self, observations, bodies):
+        self.observations = list(observations)
+        self.bodies = list(bodies)
+        self.index = 0
+        self.stage = ""
+        self.fills = []
+        self.clicks = []
+
+    def open(self, url):
+        self.index = 0
+
+    def observe_structured(self, *, sensitive_values=()):
+        return self.observations[min(self.index, len(self.observations) - 1)]
+
+    def body_text(self):
+        return self.bodies[min(self.index, len(self.bodies) - 1)]
+
+    def fill(self, labels, value, frame_path=""):
+        self.fills.append((labels[0], value))
+
+    def click(self, labels, frame_path=""):
+        self.clicks.append(labels[0])
+        self.index += 1
+
+    def wait(self, seconds):
+        pass
+
+    def challenge_kind(self, *, prefer_email=True):
+        return None
+
+
+def login_observation(url, *, controls=(), buttons=(), title="", errors=()):
+    return SimpleNamespace(
+        url=url,
+        title=title,
+        heading="",
+        controls=[
+            SimpleNamespace(
+                label=label,
+                input_type=input_type,
+                required=True,
+                disabled=False,
+                frame_path="",
+                autocomplete=None,
+            )
+            for label, input_type in controls
+        ],
+        buttons=[
+            SimpleNamespace(label=label, enabled=True, frame_path="")
+            for label in buttons
+        ],
+        errors=list(errors),
+    )
+
+
+def test_ai_reuses_existing_account_before_registering():
+    browser = LoginSequenceBrowser(
+        [
+            login_observation(
+                "https://idp.example/gateway",
+                controls=[("Email address", "email")],
+                buttons=["Continue"],
+            ),
+            login_observation(
+                "https://idp.example/gateway/password",
+                controls=[("Password", "password")],
+                buttons=["Sign in"],
+            ),
+            login_observation(
+                "https://submission.example/new-submission/1",
+                title="Author Main Menu",
+            ),
+        ],
+        ["", "", "Sign out"],
+    )
+    model = RecordingModel(actions=[])
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "REGISTERED"
+    assert result.checkpoint["current_step"] == "ALREADY_REGISTERED"
+    assert result.checkpoint["external_evidence_ref"].startswith(
+        "existing-account:"
+    )
+    assert model.observations == []
+
+
+def test_ai_does_not_register_after_wrong_password():
+    browser = LoginSequenceBrowser(
+        [
+            login_observation(
+                "https://idp.example/gateway",
+                controls=[("Email address", "email")],
+                buttons=["Continue"],
+            ),
+            login_observation(
+                "https://idp.example/gateway/password",
+                controls=[("Password", "password")],
+                buttons=["Sign in"],
+            ),
+            login_observation(
+                "https://idp.example/gateway/password",
+                controls=[("Password", "password")],
+                buttons=["Sign in"],
+                errors=["The username or password is incorrect."],
+            ),
+        ],
+        ["", "", "The username or password is incorrect."],
+    )
+    model = RecordingModel(actions=[])
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_LOGIN_FAILED"
+    assert model.observations == []
+
+
 def test_ai_never_sends_secret_values_and_fills_from_local_snapshot():
     model = RecordingModel(
         actions=[

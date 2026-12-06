@@ -422,6 +422,14 @@ class VisibleRegistrationBrowser:
     def is_closed(self):
         return self._page is not None and self._page.is_closed()
 
+    def body_text(self):
+        if self._page is None:
+            return ""
+        try:
+            return self._page.locator("body").inner_text()[:5000]
+        except Exception:
+            return ""
+
     def challenge_kind(self, *, prefer_email=False):
         if self._page is None:
             return None

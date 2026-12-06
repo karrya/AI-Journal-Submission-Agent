@@ -810,6 +810,45 @@ def test_worker_accepts_generic_portal_prerequisites(
     worker._validate_prerequisites(task, db_session)
 
 
+def test_manual_browser_marks_review_task_registered(db_engine, db_session, task):
+    from app.automation.manual_browser import mark_task_registered
+
+    task.task_status = "NEEDS_MANUAL_REVIEW"
+    task.current_step = "HANDOFF_ADAPTER_NOT_REGISTERED"
+    db_session.commit()
+
+    assert mark_task_registered(
+        db_engine,
+        task.id,
+        "existing-account:example",
+        already_registered=True,
+    ) is True
+
+    completed = refresh_task(db_session, task.id)
+    assert completed.task_status == "REGISTERED"
+    assert completed.current_step == "ALREADY_REGISTERED"
+    assert completed.external_evidence_ref == "existing-account:example"
+    assert completed.completed_at is not None
+    assert completed.retryable is False
+    assert completed.worker_id is None
+    assert completed.lease_expires_at is None
+
+
+def test_manual_browser_does_not_mark_cancelled_task_registered(
+    db_engine, db_session, task
+):
+    from app.automation.manual_browser import mark_task_registered
+
+    task.task_status = "CANCELLED"
+    task.current_step = "用户取消"
+    db_session.commit()
+
+    assert mark_task_registered(
+        db_engine, task.id, "existing-account:example"
+    ) is False
+    assert refresh_task(db_session, task.id).task_status == "CANCELLED"
+
+
 def test_worker_persists_bounded_automation_checkpoint(db_engine, db_session, task):
     worker = RegistrationWorker(db_engine, worker_id="worker-checkpoint")
     assert worker.claim_next() == task.id

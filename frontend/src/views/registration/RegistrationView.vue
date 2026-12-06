@@ -59,7 +59,7 @@ const TASK_STATUS_LABELS: Record<string, string> = {
   WAITING_EMAIL: '等待验证邮件',
   WAITING_EMAIL_CONFIRM: '等待邮箱确认',
   VERIFYING_EMAIL: '正在核验邮箱',
-  REGISTERED: '注册完成',
+  REGISTERED: '已注册',
   NEEDS_MANUAL_REVIEW: '需要复核',
   FAILED: '执行失败',
   CANCELLED: '已取消',
@@ -67,6 +67,10 @@ const TASK_STATUS_LABELS: Record<string, string> = {
   DELETED: '已删除',
 }
 const WORKFLOW_STEPS = ['授权核验', '表单准备', '人工确认', '邮箱验证', '完成']
+const STEP_LABELS: Record<string, string> = {
+  COMPLETED: '注册完成',
+  ALREADY_REGISTERED: '已注册（已有账号）',
+}
 const TERMINAL_STATUSES = new Set(['REGISTERED', 'FAILED', 'CANCELLED', 'EXPIRED', 'DELETED'])
 
 const publishers = ref<RegistrationPublisher[]>([])
@@ -327,7 +331,7 @@ function statusTone(status: string): string {
 
 function safeStep(step: string | null): string {
   if (!step) return '当前步骤未提供'
-  return step.replace(/https?:\/\/\S+/gi, '[链接已隐藏]')
+  return STEP_LABELS[step] ?? step.replace(/https?:\/\/\S+/gi, '[链接已隐藏]')
 }
 
 function formatDate(value: string | null): string {

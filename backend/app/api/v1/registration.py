@@ -220,6 +220,7 @@ _HANDOFF_REASONS = {
     "HANDOFF_SESSION_EXPIRED": "浏览器会话已失效，请使用官方人工页面",
     "HANDOFF_MANUAL_REVIEW": "当前目标需要人工处理",
     "HANDOFF_LOGIN": "需要完成平台登录",
+    "HANDOFF_LOGIN_FAILED": "登录失败，请核对密码或使用找回密码",
     "HANDOFF_AI_TIMEOUT": "自动执行超时，请人工核查当前页面",
     "HANDOFF_EMAIL_NOT_AUTHORIZED": "未授权读取验证邮箱，请人工完成邮箱验证",
     "HANDOFF_EMAIL_TIMEOUT": "等待验证邮件超时，请人工核查邮箱",

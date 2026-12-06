@@ -19,3 +19,5 @@ coverage/
 .mypy_cache/
 __pycache__/
 *.py[cod]
+.claude/worktrees/
+.worktrees/

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -299,6 +300,95 @@ def test_missing_handoff_session_does_not_restart_browser():
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
     assert result.checkpoint["current_step"] == "HANDOFF_SESSION_EXPIRED"
+
+
+def test_resume_rejects_submitted_task_without_checkpoint():
+    task = RegistrationTask(
+        task_status="NEEDS_MANUAL_REVIEW",
+        current_step="HANDOFF_CAPTCHA",
+        last_external_action="SUBMITTING",
+        browser_handoff_id="handoff-1",
+        automation_checkpoint=None,
+    )
+
+    with pytest.raises(AppError, match="人工接管"):
+        RegistrationWorkflowService().resume_handoff(task, actor_id="user-1")
+
+
+def test_submitted_resume_uses_existing_browser_without_opening_portal():
+    from app.automation.registration_challenge import RegistrationChallengeWaiter
+    from app.automation.registration_completion import (
+        RegistrationCompletionService,
+    )
+
+    class ResumedBrowser(SafetyBrowser):
+        def observe_structured(self, *, sensitive_values=()):
+            return type(
+                "Observation",
+                (),
+                {
+                    "signals": type(
+                        "Signals",
+                        (),
+                        {
+                            "email_verification": False,
+                            "captcha": False,
+                            "mfa": False,
+                            "consent_required": False,
+                        },
+                    )(),
+                    "controls": (),
+                    "buttons": (),
+                },
+            )()
+
+    class ResumedAdapter(LabelFormRegistrationAdapter):
+        def __init__(self):
+            super().__init__(
+                completion=RegistrationCompletionService(
+                    challenge_waiter=RegistrationChallengeWaiter(
+                        poll_seconds=0,
+                        timeout_seconds=0,
+                        clock=lambda: 0,
+                        sleeper=lambda seconds: None,
+                    )
+                )
+            )
+
+    browser = ResumedBrowser(account_id="account-resumed")
+    task = SimpleNamespace(
+        id="task-resume",
+        portal_id="portal-1",
+        browser_handoff_id="handoff-1",
+        automation_checkpoint={
+            "schema_version": 1,
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-06T03:00:00+00:00",
+        },
+    )
+    data = replace(
+        registration_data(),
+        checkpoint=dict(task.automation_checkpoint),
+    )
+    provider = SimpleNamespace(load=lambda claimed, session: data)
+    executor = RegistrationAutomationExecutor(
+        preflight=SimpleNamespace(evaluate=lambda portal: ResumedAdapter()),
+        provider=provider,
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: pytest.fail("must reuse handoff"),
+    )
+    executor._handoffs["handoff-1"] = (browser, ResumedAdapter())
+    session = SimpleNamespace(
+        get=lambda model, key: SimpleNamespace(
+            final_url="https://register.example/start"
+        )
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert browser.open_calls == 0
+    assert browser.submit_calls == 0
 
 
 def test_nonresumable_robots_and_resumed_checkpoint_are_not_requeued():

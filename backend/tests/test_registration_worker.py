@@ -833,3 +833,102 @@ def test_worker_persists_bounded_automation_checkpoint(db_engine, db_session, ta
     assert "classified-secret" not in str(stored.automation_checkpoint)
     assert stored.current_step == "SUBMITTING_REGISTRATION"
     assert stored.last_external_action == "SUBMITTING"
+
+
+def test_worker_reclaims_explicitly_resumed_submitted_task(db_engine, db_session, task):
+    task.task_status = "PENDING"
+    task.current_step = "RESUMING"
+    task.last_external_action = "SUBMITTING"
+    task.browser_handoff_id = "handoff-1"
+    task.automation_checkpoint = {
+        "schema_version": 1,
+        "phase": "SUBMITTED",
+        "submitted_at": "2026-12-06T03:00:00+00:00",
+        "email_verified": False,
+    }
+    db_session.commit()
+    executed = []
+
+    def execute(claimed, session):
+        executed.append(claimed.id)
+        return RegistrationExecutionResult(
+            "REGISTERED",
+            checkpoint={"external_evidence_ref": "resumed-account"},
+        )
+
+    worker = RegistrationWorker(
+        db_engine, worker_id="worker-resumed", executor=execute
+    )
+
+    assert worker.run_once() is True
+    assert executed == [task.id]
+    completed = refresh_task(db_session, task.id)
+    assert completed.task_status == "REGISTERED"
+    assert completed.last_external_action == "SUBMITTING"
+
+
+def test_worker_never_reclaims_submission_unknown(db_engine, db_session, task):
+    task.task_status = "SUBMISSION_UNKNOWN"
+    task.current_step = "RESUMING"
+    task.last_external_action = "SUBMISSION_UNKNOWN"
+    task.browser_handoff_id = "handoff-1"
+    db_session.commit()
+    executed = []
+
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-unknown",
+        executor=lambda claimed, session: executed.append(claimed.id),
+    )
+
+    assert worker.run_once() is False
+    assert executed == []
+    assert refresh_task(db_session, task.id).task_status == "SUBMISSION_UNKNOWN"
+
+
+def test_worker_does_not_reclaim_submitted_task_without_handoff(
+    db_engine, db_session, task
+):
+    task.task_status = "PENDING"
+    task.current_step = "RESUMING"
+    task.last_external_action = "SUBMITTING"
+    task.browser_handoff_id = None
+    task.automation_checkpoint = {
+        "schema_version": 1,
+        "phase": "SUBMITTED",
+        "submitted_at": "2026-12-06T03:00:00+00:00",
+    }
+    db_session.commit()
+
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-no-handoff",
+        executor=lambda claimed, session: pytest.fail("must not execute"),
+    )
+
+    assert worker.run_once() is False
+
+
+def test_claimed_submission_with_incomplete_checkpoint_becomes_unknown(
+    db_engine, db_session, task
+):
+    task.task_status = "PENDING"
+    task.current_step = "RESUMING"
+    task.last_external_action = "SUBMITTING"
+    task.browser_handoff_id = "handoff-1"
+    task.automation_checkpoint = {"schema_version": 1, "phase": "FORM"}
+    db_session.commit()
+
+    worker = RegistrationWorker(
+        db_engine,
+        worker_id="worker-incomplete",
+        executor=lambda claimed, session: pytest.fail("must not execute"),
+    )
+
+    assert worker.claim_next() == task.id
+    worker.execute_claimed(task.id)
+
+    recovered = refresh_task(db_session, task.id)
+    assert recovered.task_status == "SUBMISSION_UNKNOWN"
+    assert recovered.worker_id is None
+    assert recovered.retryable is False

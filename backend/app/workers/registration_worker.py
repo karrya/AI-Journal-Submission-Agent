@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.automation.registration_checkpoint import (
     AUTOMATION_CHECKPOINT_FIELDS,
+    load_automation_checkpoint,
     merge_automation_checkpoint,
 )
 from app.automation.registration_contracts import registration_handoff
@@ -112,10 +113,8 @@ class RegistrationWorker:
             RegistrationTask.last_external_action.not_in(_SUBMISSION_ACTIONS),
         )
 
-    def _claimable(self, task_id, now):
-        return and_(
-            RegistrationTask.id == task_id,
-            RegistrationTask.cancel_requested.is_(False),
+    def _claim_filter(self, now):
+        normal = and_(
             self._has_no_unknown_submission(),
             or_(
                 and_(
@@ -131,6 +130,33 @@ class RegistrationWorker:
                     RegistrationTask.lease_expires_at < now,
                 ),
             ),
+        )
+        explicit_submission_resume = and_(
+            RegistrationTask.task_status == "PENDING",
+            RegistrationTask.current_step == "RESUMING",
+            RegistrationTask.last_external_action == "SUBMITTING",
+            RegistrationTask.browser_handoff_id.is_not(None),
+            or_(
+                RegistrationTask.available_at.is_(None),
+                RegistrationTask.available_at <= now,
+            ),
+        )
+        return and_(
+            RegistrationTask.cancel_requested.is_(False),
+            or_(normal, explicit_submission_resume),
+        )
+
+    def _claimable(self, task_id, now):
+        return and_(RegistrationTask.id == task_id, self._claim_filter(now))
+
+    @staticmethod
+    def _submission_resume_ready(task: RegistrationTask) -> bool:
+        checkpoint = load_automation_checkpoint(task.automation_checkpoint)
+        return (
+            task.last_external_action == "SUBMITTING"
+            and bool(task.browser_handoff_id)
+            and checkpoint.phase in {"SUBMITTED", "EMAIL_VERIFIED"}
+            and checkpoint.submitted_at is not None
         )
 
     def _owned(self, task_id, *, allow_cancel: bool):
@@ -230,24 +256,7 @@ class RegistrationWorker:
         with Session(bind=self.engine, expire_on_commit=False) as session:
             candidate = session.scalar(
                 select(RegistrationTask)
-                .where(
-                    RegistrationTask.cancel_requested.is_(False),
-                    self._has_no_unknown_submission(),
-                    or_(
-                        and_(
-                            RegistrationTask.task_status == "PENDING",
-                            or_(
-                                RegistrationTask.available_at.is_(None),
-                                RegistrationTask.available_at <= now,
-                            ),
-                        ),
-                        and_(
-                            RegistrationTask.task_status == "PROCESSING",
-                            RegistrationTask.lease_expires_at.is_not(None),
-                            RegistrationTask.lease_expires_at < now,
-                        ),
-                    ),
-                )
+                .where(self._claim_filter(now))
                 .order_by(RegistrationTask.created_at, RegistrationTask.id)
                 .limit(1)
             )
@@ -357,10 +366,18 @@ class RegistrationWorker:
                 self._ensure_not_cancelled(task)
                 self._ensure_owned(task)
                 if task.last_external_action in _SUBMISSION_ACTIONS:
-                    logger.warning(
-                        "注册任务存在未知提交动作，停止自动重放 task_id=%s", task_id
-                    )
-                    return
+                    if not self._submission_resume_ready(task):
+                        logger.warning(
+                            "注册任务缺少安全恢复条件，停止自动重放 task_id=%s",
+                            task_id,
+                        )
+                        self._save_failure(
+                            task_id,
+                            code="REGISTRATION_RECOVERY_NOT_ELIGIBLE",
+                            message="提交后恢复缺少完整检查点或浏览器会话",
+                            retryable=False,
+                        )
+                        return
                 self._validate_prerequisites(task, session)
                 executor = self.executor or self._default_executor
                 result = executor(task, session)

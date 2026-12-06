@@ -2,6 +2,7 @@
 
 from typing import NoReturn
 
+from app.automation.registration_checkpoint import load_automation_checkpoint
 from app.core.errors import AppError
 from app.models import RegistrationConfirmation, RegistrationTask, utc_now
 
@@ -289,6 +290,15 @@ class RegistrationWorkflowService:
         task.last_activity_at = now
         return task
 
+    @staticmethod
+    def _submission_resume_ready(task: RegistrationTask) -> bool:
+        checkpoint = load_automation_checkpoint(task.automation_checkpoint)
+        return (
+            bool(task.browser_handoff_id)
+            and checkpoint.phase in {"SUBMITTED", "EMAIL_VERIFIED"}
+            and checkpoint.submitted_at is not None
+        )
+
     def can_resume_handoff(self, task: RegistrationTask) -> bool:
         nonresumable = {
             "HANDOFF_ROBOTS",
@@ -299,12 +309,16 @@ class RegistrationWorkflowService:
             "HANDOFF_PREFLIGHT",
             "HANDOFF_MANUAL_REVIEW",
         }
-        return (
+        common = (
             task.task_status == "NEEDS_MANUAL_REVIEW"
             and (task.current_step or "").startswith("HANDOFF_")
             and task.current_step not in nonresumable
-            and task.last_external_action in {None, "SUBMITTING"}
         )
+        if not common:
+            return False
+        if task.last_external_action == "SUBMITTING":
+            return self._submission_resume_ready(task)
+        return task.last_external_action in {None, "SUBMITTING"}
 
     def resume_handoff(self, task: RegistrationTask, *, actor_id: str) -> RegistrationTask:
         if not self.can_resume_handoff(task):

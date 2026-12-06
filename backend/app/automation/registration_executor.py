@@ -1,4 +1,5 @@
 from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.automation.registration_checkpoint import load_automation_checkpoint
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationReceipt,
@@ -59,6 +60,8 @@ class RegistrationAutomationExecutor:
         if isinstance(decision, RegistrationReceipt):
             return RegistrationExecutionResult(decision.status, decision.checkpoint)
 
+        checkpoint_state = load_automation_checkpoint(data.checkpoint)
+        persisted_phase = checkpoint_state.phase
         handoff_id = task.browser_handoff_id
         if handoff_id and handoff_id not in self._handoffs:
             return registration_handoff("HANDOFF_SESSION_EXPIRED", data.portal_url)
@@ -77,6 +80,11 @@ class RegistrationAutomationExecutor:
                     proxy_url=self.proxy_url,
                 )
             if handoff_id in self._handoffs:
+                if (
+                    persisted_phase in {"SUBMITTED", "EMAIL_VERIFIED"}
+                    and getattr(browser, "stage", "") in {"", "OPENED"}
+                ):
+                    browser.stage = "SUBMITTED_PENDING_RESULT"
                 receipt = decision.resume(data, browser, checkpoint_callback)
             else:
                 receipt = decision.execute(data, browser, checkpoint_callback)

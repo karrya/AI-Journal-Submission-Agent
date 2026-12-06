@@ -117,6 +117,60 @@ describe('Registration handoff flow', () => {
     vi.useRealTimers()
   })
 
+  it('opens robots-blocked sites in the browser without autofill', async () => {
+    vi.useFakeTimers()
+    setActivePinia(createPinia())
+    useAuthStore().setSession(operator, 'csrf')
+    const robotsTask = {
+      ...handoffTask,
+      current_step: 'HANDOFF_ROBOTS',
+    }
+    const robotsHandoff = {
+      ...captchaHandoff,
+      current_step: 'HANDOFF_ROBOTS',
+      resumable: false,
+      reason: '目标站点禁止自动访问，请使用官方人工页面',
+    }
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/registration/publishers') return success(config, { items: [] })
+      if (config.url === '/registration/tasks') {
+        return success(config, { items: [robotsTask], page: 1, page_size: 20, total: 1 })
+      }
+      if (config.url === '/registration/tasks/task-1/handoff') {
+        return success(config, robotsHandoff)
+      }
+      if (config.url === '/author-authorizations/options') {
+        return success(config, { authors: [], users: [] })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    api.defaults.adapter = adapter
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const wrapper = mount(RegistrationView, {
+      attachTo: document.body,
+      global: { stubs: { teleport: true, transition: false } },
+    })
+    await flushPromises()
+    await wrapper.get('[data-test="open-handoff-task-1"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="open-manual-page"]').trigger('click')
+    await flushPromises()
+
+    expect(open).toHaveBeenCalledWith(
+      robotsHandoff.manual_url,
+      '_blank',
+      'noopener,noreferrer',
+    )
+    expect(adapter.mock.calls.some(([config]) => (
+      config.method === 'post'
+      && config.url === '/registration/tasks/task-1/manual-browser'
+    ))).toBe(false)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
   it('opens manual review for a submission-unknown task without a browser handoff', async () => {
     vi.useFakeTimers()
     setActivePinia(createPinia())

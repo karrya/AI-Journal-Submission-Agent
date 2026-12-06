@@ -4,6 +4,7 @@ from app.automation.manual_browser import (
     _manual_entry_url,
     fill_registration_page,
     login_first_then_prepare,
+    robots_allowed,
 )
 from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_observation import (
@@ -11,6 +12,7 @@ from app.automation.registration_observation import (
     ObservedControl,
     RegistrationObservation,
 )
+from app.crawlers.url_security import UrlSecurityError
 
 
 def data():
@@ -88,6 +90,19 @@ def control(label, *, input_type="text", required=False, autocomplete=None):
         required=required,
         autocomplete=autocomplete,
     )
+
+
+def test_robots_allowed_respects_the_checker():
+    class Blocked:
+        def assert_allowed(self, url):
+            raise UrlSecurityError("blocked")
+
+    class Allowed:
+        def assert_allowed(self, url):
+            return None
+
+    assert robots_allowed("https://example.com/register", Allowed()) is True
+    assert robots_allowed("https://example.com/register", Blocked()) is False
 
 
 def test_manual_entry_prefers_stable_submission_target():

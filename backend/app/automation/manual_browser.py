@@ -14,6 +14,7 @@ from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_data import RegistrationDataProvider
 from app.automation.registration_entry import resolve_entry_url
 from app.core.errors import AppError
+from app.crawlers.url_security import SafeHttpClient, UrlSecurityError
 from app.models import (
     Journal,
     JournalSubmissionPortal,
@@ -361,6 +362,14 @@ def _manual_entry_url(portal, journal) -> tuple[str, str, tuple[str, ...]]:
     return resolve_entry_url(portal, journal)
 
 
+def robots_allowed(url: str, checker=None) -> bool:
+    try:
+        (checker or SafeHttpClient()).assert_allowed(url)
+        return True
+    except UrlSecurityError:
+        return False
+
+
 def _registration_success(browser) -> bool:
     text = _page_text(browser)
     if any(marker in text for marker in _REGISTRATION_SUCCESS_MARKERS):
@@ -496,6 +505,11 @@ class ManualRegistrationBrowserLauncher:
                     trust_domains=trust,
                     email_trust_domains=trust,
                 )
+                if not robots_allowed(url):
+                    logger.warning(
+                        "manual browser blocked by robots task=%s", task_id
+                    )
+                    return
                 browser = self.browser_factory(
                     allowed_hosts=(host,),
                     trust_domains=trust,

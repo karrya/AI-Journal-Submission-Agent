@@ -322,9 +322,60 @@ def test_rejects_optional_cookies_before_filling():
     assert result.stopped_reason == "FILLED"
 
 
+def test_login_ignores_invisible_challenge_when_password_form_is_present():
+    browser = FakeBrowser(
+        [
+            observation(
+                url="https://idp.example/gateway",
+                controls=[control("邮箱", input_type="text", required=True)],
+                buttons=["继续"],
+            ),
+            observation(
+                url="https://idp.example/gateway/password",
+                controls=[control("密码", input_type="password", required=True)],
+                buttons=["继续"],
+            ),
+            observation(
+                url="https://submission.example/new-submission/1",
+                controls=[],
+                buttons=[],
+                title="Wiley Authors",
+            ),
+        ],
+        bodies=["", "", "退出登录"],
+        challenge="CAPTCHA",
+    )
+
+    result = login_first_then_prepare(browser, data())
+
+    assert result.outcome == "LOGGED_IN"
+    assert ("邮箱", "synthetic-login") in browser.fills
+    assert ("密码", "classified-secret") in browser.fills
+
+
+def test_fill_ignores_invisible_challenge_when_form_is_present():
+    browser = FakeBrowser(
+        [
+            observation(
+                controls=[
+                    control("email_address", required=True),
+                    control("givenNames", required=True),
+                ],
+                buttons=["Register"],
+            )
+        ],
+        challenge="CAPTCHA",
+    )
+
+    result = fill_registration_page(browser, data())
+
+    assert result.stopped_reason == "FILLED"
+    assert ("email_address", "synthetic-login") in browser.fills
+
+
 def test_stops_without_filling_when_challenge_is_present():
     browser = FakeBrowser(
-        [observation(controls=[control("email_address")], buttons=["Continue"])],
+        [observation(controls=[], buttons=["Verify"])],
         challenge="CAPTCHA",
     )
 

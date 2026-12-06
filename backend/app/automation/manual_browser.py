@@ -264,15 +264,46 @@ def _bring_to_front(browser) -> None:
             pass
 
 
+def _has_fillable_form(observation) -> bool:
+    for control in observation.controls:
+        if control.disabled:
+            continue
+        input_type = (control.input_type or "").casefold()
+        if input_type in {
+            "hidden",
+            "checkbox",
+            "radio",
+            "submit",
+            "button",
+            "file",
+            "image",
+        }:
+            continue
+        normalized = _normalized(control.label)
+        if input_type in {"email", "password", "text", "tel", "number"}:
+            return True
+        if any(
+            token in normalized
+            for token in (
+                "email",
+                "邮箱",
+                "password",
+                "密码",
+                "验证码",
+                "given",
+                "family",
+                "姓名",
+            )
+        ):
+            return True
+    return False
+
+
 def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
     filled: list[str] = []
     wait = getattr(browser, "wait", None)
     if callable(wait):
         wait(5)
-    challenge = _challenge(browser)
-    if challenge:
-        _bring_to_front(browser)
-        return ManualLoginResult("CHALLENGE")
 
     observation = browser.observe_structured(
         sensitive_values=(data.login_name, data.secret)
@@ -284,6 +315,11 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
         observation = browser.observe_structured(
             sensitive_values=(data.login_name, data.secret)
         )
+
+    challenge = _challenge(browser)
+    if challenge and not _has_fillable_form(observation):
+        _bring_to_front(browser)
+        return ManualLoginResult("CHALLENGE")
 
     email_control = next(
         (
@@ -314,7 +350,7 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
             sensitive_values=(data.login_name, data.secret)
         )
         challenge = _challenge(browser)
-        if challenge:
+        if challenge and not _has_fillable_form(observation):
             _bring_to_front(browser)
             return ManualLoginResult("CHALLENGE", tuple(filled))
         login_result = _try_password_login(browser, data, observation, filled)
@@ -361,9 +397,6 @@ def fill_registration_page(
     given, family = _split_name(data)
     filled: list[str] = []
     for step in range(max_steps):
-        challenge = _challenge(browser)
-        if challenge:
-            return ManualFillResult(tuple(filled), False, "CHALLENGE")
         observation = browser.observe_structured(
             sensitive_values=(data.login_name, data.secret)
         )
@@ -376,6 +409,9 @@ def fill_registration_page(
             observation = browser.observe_structured(
                 sensitive_values=(data.login_name, data.secret)
             )
+        challenge = _challenge(browser)
+        if challenge and not _has_fillable_form(observation):
+            return ManualFillResult(tuple(filled), False, "CHALLENGE")
         step_filled: list[str] = []
         required_unmapped = []
         for control in observation.controls:

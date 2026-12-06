@@ -1,0 +1,43 @@
+backend/app/automation/registration_ai.py
+  s_364809ddfd3c68::t_4d949d2499f156 26-43,97-98,146,408-434
+backend/app/automation/registration_browser.py
+  s_364809ddfd3c68::t_e073bc75f80e73 63,74-77,412-417
+backend/app/automation/registration_challenge.py
+  s_364809ddfd3c68::t_f65dcbf03773a1 31
+backend/app/automation/registration_completion.py
+  s_364809ddfd3c68::t_6ace8e4fc8b278 109
+backend/app/automation/registration_contracts.py
+  s_364809ddfd3c68::t_5923718696836b 38
+backend/app/automation/registration_data.py
+  s_364809ddfd3c68::t_c7654c7566ef1b 239
+backend/app/automation/registration_email.py
+  s_364809ddfd3c68::t_dc1d30ac69f984 318-320,364,375,380,409,431
+backend/tests/test_registration_ai.py
+  s_364809ddfd3c68::t_af33172bad7ac0 416-420,1003-1045
+backend/tests/test_registration_browser_hardening.py
+  s_364809ddfd3c68::t_ee4b99110c3a52 143-165
+backend/tests/test_registration_data.py
+  s_364809ddfd3c68::t_9688a945f3ccac 182-194
+backend/tests/test_registration_email_verification.py
+  s_364809ddfd3c68::t_399b2146b9da83 434-476
+frontend/src/views/registration/RegistrationHandoffFlow.test.ts
+  s_364809ddfd3c68::t_50b7191e09b65e 67,69-70,72,161-168
+frontend/src/views/registration/RegistrationView.vue
+  s_364809ddfd3c68::t_5167f0d23bfb51 112-113,563-569,573,582-589,595-596,604-605,608,618,633,1245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "7c79bfbc97e5a7fc22ee2758e3c4b9827dad3a07",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

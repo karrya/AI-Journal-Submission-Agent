@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-12-06-registration-autonomous-recovery-design.md
+  s_235687cbfeafc9::t_0266fe88595476 1-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "4bda5861c75e2bb10b3db87e0d6559aa21d2d0dd",
+  "prompts": {},
+  "sessions": {
+    "s_235687cbfeafc9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7c61aba-4a79-47e9-ac65-665a281ad675",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

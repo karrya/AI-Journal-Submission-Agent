@@ -279,6 +279,23 @@ class VisibleRegistrationBrowser:
             "EMAIL_AMBIGUOUS", "验证码输入框不唯一"
         )
 
+    def fill_manual(self, labels, value, frame_path=""):
+        self._pause()
+        self._assert_allowed(self._page.url)
+        target = self._frame(frame_path)
+        for label in labels:
+            field = target.get_by_label(label, exact=False)
+            if field.count():
+                field.first.fill(value)
+                return
+            escaped = str(label).replace("\\", "\\\\").replace('"', '\\"')
+            for selector in (f'[name="{escaped}"]', f'#{escaped}'):
+                locator = target.locator(selector)
+                if locator.count() == 1:
+                    locator.fill(value)
+                    return
+        raise RegistrationAutomationError("FORM_FIELD_NOT_FOUND", labels[0])
+
     def click(self, labels, frame_path=""):
         self._pause()
         target = self._frame(frame_path)

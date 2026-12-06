@@ -59,6 +59,11 @@ EXPECTED_ROUTES = {
     ("POST", "/registration/tasks/{task_id}/resume", "RegistrationTaskResponse"),
     (
         "POST",
+        "/registration/tasks/{task_id}/manual-browser",
+        "ManualBrowserResponse",
+    ),
+    (
+        "POST",
         "/registration/tasks/{task_id}/manual-confirm",
         "RegistrationTaskResponse",
     ),

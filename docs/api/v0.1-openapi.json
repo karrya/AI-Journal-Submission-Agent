@@ -5094,6 +5094,81 @@
         }
       }
     },
+    "/api/v1/registration/tasks/{task_id}/manual-browser": {
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "Open Manual Registration Browser",
+        "operationId": "open_manual_registration_browser_api_v1_registration_tasks__task_id__manual_browser_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "已接受处理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualBrowserResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
     "/api/v1/registration/tasks/{task_id}/manual-confirm": {
       "post": {
         "tags": [
@@ -10700,6 +10775,24 @@
           "updated_at"
         ],
         "title": "用户管理响应"
+      },
+      "ManualBrowserResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "STARTED",
+              "FOCUSED"
+            ],
+            "title": "状态"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "人工浏览器启动响应"
       },
       "ManualRegistrationConfirmRequest": {
         "properties": {

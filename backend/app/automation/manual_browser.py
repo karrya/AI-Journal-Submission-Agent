@@ -1,0 +1,271 @@
+"""Visible-browser manual recovery: fill known registration fields locally."""
+
+import logging
+import threading
+import time
+from dataclasses import dataclass, replace
+from typing import Any, Literal
+from urllib.parse import parse_qs, urlsplit
+
+from sqlalchemy.orm import Session
+
+from app.automation.registration_browser import VisibleRegistrationBrowser
+from app.automation.registration_contracts import RegistrationData
+from app.automation.registration_data import RegistrationDataProvider
+from app.automation.trust_domains import derive_trust_domains
+from app.models import Journal, JournalSubmissionPortal, RegistrationTask
+
+logger = logging.getLogger(__name__)
+
+_CONTINUE_LABELS = frozenset(
+    {"continue", "next", "continue >>", "continue >", "proceed", "继续", "下一步"}
+)
+
+
+@dataclass(frozen=True)
+class ManualFillResult:
+    filled_fields: tuple[str, ...]
+    advanced: bool
+    stopped_reason: str
+
+
+def _normalized(value: str) -> str:
+    return " ".join(str(value).split()).casefold().replace("_", " ").replace("-", " ")
+
+
+def _split_name(data: RegistrationData) -> tuple[str, str]:
+    given = (data.profile.get("given_name") or "").strip()
+    family = (data.profile.get("family_name") or "").strip()
+    display = (data.profile.get("display_name") or "").strip()
+    if display and given and family and given.casefold() == family.casefold():
+        parts = display.split()
+        if len(parts) >= 2:
+            given, family = parts[0], parts[-1]
+    return given or " ", family or " "
+
+
+def _value_for(control, data: RegistrationData, given: str, family: str):
+    input_type = (control.input_type or "").casefold()
+    if input_type in {"checkbox", "radio", "submit", "button", "hidden", "file", "image"}:
+        return None
+    autocomplete = (getattr(control, "autocomplete", None) or "").casefold()
+    raw = f"{control.label} {autocomplete}"
+    normalized = _normalized(raw)
+    if input_type == "password" or "password" in normalized:
+        return data.secret
+    if input_type == "email" or "email" in normalized or autocomplete == "email":
+        return data.login_name
+    if "username" in normalized or "user name" in normalized:
+        return data.login_name
+    if (
+        "given" in normalized
+        or "first name" in normalized
+        or "firstname" in normalized
+        or autocomplete == "given-name"
+    ):
+        return given
+    if (
+        "family" in normalized
+        or "last name" in normalized
+        or "lastname" in normalized
+        or "surname" in normalized
+        or autocomplete == "family-name"
+    ):
+        return family
+    if "institution" in normalized:
+        return data.profile.get("institution_name") or None
+    if "department" in normalized:
+        return data.profile.get("department") or None
+    if "position" in normalized:
+        return data.profile.get("position_title") or None
+    if "city" in normalized:
+        return data.profile.get("city") or None
+    if "postal" in normalized or "zip" in normalized:
+        return data.profile.get("postal_code") or None
+    return None
+
+
+def _continue_button(observation):
+    matches = [
+        button
+        for button in observation.buttons
+        if button.enabled and _normalized(button.label) in _CONTINUE_LABELS
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _challenge(browser) -> str | None:
+    challenge = getattr(browser, "challenge_kind", None)
+    if callable(challenge):
+        return challenge(prefer_email=True)
+    return getattr(browser, "intervene_on", None)
+
+
+def _fill(browser, label: str, value: str, frame_path: str) -> None:
+    fill_manual = getattr(browser, "fill_manual", None)
+    if callable(fill_manual):
+        fill_manual([label], value, frame_path=frame_path)
+    else:
+        browser.fill([label], value, frame_path=frame_path)
+
+
+def fill_registration_page(
+    browser,
+    data: RegistrationData,
+    *,
+    max_steps: int = 2,
+) -> ManualFillResult:
+    given, family = _split_name(data)
+    filled: list[str] = []
+    for step in range(max_steps):
+        challenge = _challenge(browser)
+        if challenge:
+            return ManualFillResult(tuple(filled), False, "CHALLENGE")
+        observation = browser.observe_structured(
+            sensitive_values=(data.login_name, data.secret)
+        )
+        step_filled: list[str] = []
+        required_unmapped = []
+        for control in observation.controls:
+            value = _value_for(control, data, given, family)
+            if value is not None:
+                _fill(browser, control.label, value, control.frame_path)
+                step_filled.append(control.label)
+            elif control.required and (control.input_type or "").casefold() not in {
+                "checkbox",
+                "radio",
+                "hidden",
+            }:
+                required_unmapped.append(control.label)
+        filled.extend(step_filled)
+        if not step_filled:
+            return ManualFillResult(tuple(filled), False, "NO_FILLABLE_FIELDS")
+        button = _continue_button(observation)
+        if button is None:
+            return ManualFillResult(tuple(filled), False, "FILLED")
+        if required_unmapped:
+            return ManualFillResult(
+                tuple(filled), False, "REQUIRED_UNKNOWN_FIELDS"
+            )
+        if step + 1 >= max_steps:
+            break
+        browser.click([button.label], frame_path=button.frame_path)
+        browser.wait(2)
+    return ManualFillResult(tuple(filled), True, "FILLED")
+
+
+def _manual_entry_url(portal, journal) -> tuple[str, str, tuple[str, ...]]:
+    url = portal.final_url
+    if journal is not None and journal.submission_url:
+        try:
+            parsed = urlsplit(journal.submission_url)
+            target = parse_qs(parsed.query).get("target_redirect_uri", [None])[0]
+        except ValueError:
+            target = None
+        if target and target.startswith("https://"):
+            url = target
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    trust = derive_trust_domains(url, journal.submission_url if journal else "")
+    return url, host, tuple(trust)
+
+
+class ManualRegistrationBrowserLauncher:
+    def __init__(
+        self,
+        *,
+        browser_factory=VisibleRegistrationBrowser,
+        provider=None,
+        keepalive_seconds: int = 1800,
+    ):
+        self.browser_factory = browser_factory
+        self.provider = provider or RegistrationDataProvider()
+        self.keepalive_seconds = keepalive_seconds
+        self._sessions: dict[str, tuple[Any | None, threading.Thread]] = {}
+        self._lock = threading.Lock()
+
+    def start(self, task_id: str, engine) -> Literal["STARTED", "FOCUSED"]:
+        task_id = str(task_id)
+        with self._lock:
+            existing = self._sessions.get(task_id)
+            if existing is not None and existing[1].is_alive():
+                browser = existing[0]
+                if browser is not None:
+                    try:
+                        browser.bring_to_front()
+                    except Exception:
+                        pass
+                return "FOCUSED"
+            thread = threading.Thread(
+                target=self._run,
+                args=(task_id, engine),
+                name=f"manual-browser-{task_id}",
+                daemon=True,
+            )
+            self._sessions[task_id] = (None, thread)
+            thread.start()
+            return "STARTED"
+
+    def _run(self, task_id: str, engine) -> None:
+        browser = None
+        try:
+            with Session(bind=engine, expire_on_commit=False) as session:
+                task = session.get(RegistrationTask, task_id)
+                if task is None:
+                    return
+                portal = session.get(JournalSubmissionPortal, task.portal_id)
+                journal = (
+                    session.get(Journal, task.journal_id)
+                    if task.journal_id
+                    else None
+                )
+                if portal is None:
+                    return
+                data = self.provider.load(task, session)
+                url, host, trust = _manual_entry_url(portal, journal)
+                data = replace(
+                    data,
+                    portal_url=url,
+                    allowed_hosts=(host,),
+                    trust_domains=trust,
+                    email_trust_domains=trust,
+                )
+                browser = self.browser_factory(
+                    allowed_hosts=(host,),
+                    trust_domains=trust,
+                    headless=False,
+                )
+                with self._lock:
+                    self._sessions[task_id] = (
+                        browser,
+                        threading.current_thread(),
+                    )
+                browser.open(url)
+                result = fill_registration_page(browser, data)
+                logger.info(
+                    "manual browser task=%s filled=%s reason=%s",
+                    task_id,
+                    result.filled_fields,
+                    result.stopped_reason,
+                )
+                browser.bring_to_front()
+            deadline = time.time() + self.keepalive_seconds
+            while time.time() < deadline:
+                if browser.is_closed():
+                    break
+                time.sleep(1)
+        except Exception as exc:
+            logger.warning(
+                "manual browser failed task=%s error=%s", task_id, type(exc).__name__
+            )
+        finally:
+            if browser is not None:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+            with self._lock:
+                self._sessions.pop(task_id, None)
+
+
+manual_browser_launcher = ManualRegistrationBrowserLauncher()

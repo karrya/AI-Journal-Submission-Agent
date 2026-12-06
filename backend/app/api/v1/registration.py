@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
+from app.automation.manual_browser import manual_browser_launcher
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -30,6 +31,7 @@ from app.schemas.registration import (
     MailboxAuthorizationCreate,
     MailboxAuthorizationListResponse,
     MailboxAuthorizationResponse,
+    ManualBrowserResponse,
     ManualRegistrationConfirmRequest,
     PublisherSupportListResponse,
     PublisherSupportResponse,
@@ -699,6 +701,26 @@ def resume_registration_task(
 ) -> RegistrationTaskResponse:
     task = registration_service(db, principal, request).resume_handoff(str(task_id))
     return RegistrationTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/manual-browser",
+    response_model=ManualBrowserResponse,
+    status_code=202,
+    responses=VALIDATION_RESPONSE,
+)
+def open_manual_registration_browser(
+    task_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> ManualBrowserResponse:
+    service = registration_service(db, principal, request)
+    task = service.get_task(str(task_id))
+    if task.task_status not in {"NEEDS_MANUAL_REVIEW", "SUBMISSION_UNKNOWN"}:
+        raise AppError(409, "INVALID_TASK_STATE", "当前任务无需人工浏览器")
+    status = manual_browser_launcher.start(task.id, db.get_bind())
+    return ManualBrowserResponse(status=status)
 
 
 @router.post(

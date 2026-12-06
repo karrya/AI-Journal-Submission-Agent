@@ -163,6 +163,37 @@ def test_otp_email_wording_is_not_mfa_on_real_page():
         browser.close()
 
 
+def test_fill_manual_falls_back_to_name_without_associated_label():
+    from playwright.sync_api import sync_playwright
+
+    manager = sync_playwright().start()
+    chrome = manager.chromium.launch(headless=True, channel="chrome")
+    page = chrome.new_page()
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",),
+        headless=True,
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+    browser._playwright = manager
+    browser._browser = chrome
+    browser._page = page
+    try:
+        page.route(
+            "https://register.example/**",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="text/html",
+                body='<html><body><input name="givenNames"></body></html>',
+            ),
+        )
+        page.goto("https://register.example/register")
+        browser.fill_manual(["givenNames"], "Kai")
+        assert page.locator('[name="givenNames"]').input_value() == "Kai"
+    finally:
+        browser.close()
+
+
 def test_captcha_widget_is_detected_without_body_text():
     from playwright.sync_api import sync_playwright
 

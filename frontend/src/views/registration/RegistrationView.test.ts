@@ -467,6 +467,9 @@ describe('RegistrationView', () => {
     const wrapper = mountView()
     await flushPromises()
 
+    expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(false)
+    await wrapper.get('[data-test="open-handoff-t1"]').trigger('click')
+    await flushPromises()
     expect(wrapper.find('[data-test="registration-handoff-dialog"]').exists()).toBe(true)
     await wrapper.get('[data-test="manual-evidence"]').setValue('account-123')
     await wrapper.get('[data-test="confirm-manual-registration"]').trigger('click')

@@ -370,6 +370,7 @@ _OPENAPI_COMPONENT_TITLES = {
     "MailboxAuthorizationCreate": "邮箱授权创建请求",
     "MailboxAuthorizationListResponse": "邮箱授权列表响应",
     "MailboxAuthorizationResponse": "邮箱授权响应",
+    "ManualBrowserResponse": "人工浏览器启动响应",
     "AlternateName": "作者别名",
     "AuditLogResponse": "审计日志响应",
     "AuthorCreate": "作者创建请求",

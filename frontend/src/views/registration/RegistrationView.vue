@@ -23,6 +23,7 @@ import {
   getMailboxAuthorizations,
   getRegistrationJournals,
   getRegistrationHandoff,
+  openManualRegistrationBrowser,
   getRegistrationPublishers,
   getRegistrationTasks,
   confirmRegistrationManually,
@@ -598,6 +599,20 @@ async function refreshHandoff(
     }
   } catch {
     if (handoffTaskId.value === task.id) closeHandoff()
+  }
+}
+
+async function openManualBrowser(taskId: string): Promise<void> {
+  if (handoffBusy.value) return
+  handoffBusy.value = true
+  handoffError.value = ''
+  try {
+    await openManualRegistrationBrowser(taskId)
+    actionMessage.value = '已打开可见浏览器并自动填写可识别字段；验证码、条款或邮箱验证请在该窗口完成。'
+  } catch (error) {
+    handoffError.value = safeError(error, '无法打开人工浏览器，请稍后重试。')
+  } finally {
+    handoffBusy.value = false
   }
 }
 
@@ -1234,6 +1249,7 @@ onUnmounted(() => {
       :error="handoffError"
       @resume="resumeHandoff"
       @confirm-manual="confirmHandoff"
+      @open-manual-browser="openManualBrowser"
       @cancel="closeHandoff"
     />
 

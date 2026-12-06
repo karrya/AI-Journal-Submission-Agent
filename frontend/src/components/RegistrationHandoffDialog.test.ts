@@ -11,8 +11,7 @@ const handoff = {
 }
 
 describe('RegistrationHandoffDialog', () => {
-  it('opens the official page and resumes the same task', async () => {
-    vi.stubGlobal('open', vi.fn())
+  it('asks the backend to open a filled manual browser', async () => {
     const wrapper = mount(RegistrationHandoffDialog, {
       props: { handoff },
       global: { stubs: { teleport: true, transition: false } },
@@ -20,7 +19,7 @@ describe('RegistrationHandoffDialog', () => {
     await flushPromises()
 
     await wrapper.get('[data-test="open-manual-page"]').trigger('click')
-    expect(window.open).toHaveBeenCalledWith(handoff.manual_url, '_blank', 'noopener,noreferrer')
+    expect(wrapper.emitted('openManualBrowser')).toEqual([[handoff.task_id]])
     await wrapper.get('[data-test="resume-registration"]').trigger('click')
     expect(wrapper.emitted('resume')).toEqual([[handoff.task_id]])
   })

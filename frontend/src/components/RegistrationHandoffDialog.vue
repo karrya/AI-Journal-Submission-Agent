@@ -16,6 +16,7 @@ const emit = defineEmits<{
   resume: [taskId: string]
   cancel: []
   confirmManual: [taskId: string, evidenceRef: string]
+  openManualBrowser: [taskId: string]
 }>()
 
 const evidenceRef = ref('')
@@ -24,7 +25,7 @@ const canConfirm = computed(() => (
 ))
 
 function openManualPage(): void {
-  window.open(props.handoff.manual_url, '_blank', 'noopener,noreferrer')
+  emit('openManualBrowser', props.handoff.task_id)
 }
 
 function confirmManual(): void {
@@ -37,13 +38,13 @@ function confirmManual(): void {
   <AppModal
     :model-value="true"
     title="需要人工接管"
-    description="自动步骤已暂停，已填写的内容会保留。处理完成后可继续执行。"
+    description="点击下方按钮会打开可见浏览器，并自动填写已保存的姓名、邮箱和密码；验证码、条款或登录请在该窗口完成。"
     :busy="busy"
     @cancel="emit('cancel')"
   >
     <div data-test="registration-handoff-dialog">
       <p>{{ handoff.reason }}</p>
-      <p>请只在官方页面完成人工步骤，不要在弹窗中输入密码或验证码。</p>
+      <p>浏览器会自动填写可识别字段；请不要在弹窗中输入密码或验证码。</p>
       <button class="text-button" type="button" data-test="open-manual-page" @click="openManualPage">打开人工处理页面</button>
       <label for="manual-evidence">人工注册证据</label>
       <input

@@ -136,6 +136,15 @@ export async function resumeRegistrationTask(taskId: string): Promise<Registrati
   return response.data
 }
 
+export async function openManualRegistrationBrowser(
+  taskId: string,
+): Promise<{ status: 'STARTED' | 'FOCUSED' }> {
+  const response = await api.post<{ status: 'STARTED' | 'FOCUSED' }>(
+    `/registration/tasks/${encodeURIComponent(taskId)}/manual-browser`,
+  )
+  return response.data
+}
+
 export async function getMailboxAuthorizations(
   authorId: string,
 ): Promise<MailboxAuthorization[]> {

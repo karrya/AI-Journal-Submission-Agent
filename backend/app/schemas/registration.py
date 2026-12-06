@@ -60,6 +60,10 @@ class ManualRegistrationConfirmRequest(InputModel):
     )
 
 
+class ManualBrowserResponse(OutputModel):
+    status: Literal["STARTED", "FOCUSED"]
+
+
 class RegistrationHandoffResponse(OutputModel):
     task_id: UUID
     reason: str

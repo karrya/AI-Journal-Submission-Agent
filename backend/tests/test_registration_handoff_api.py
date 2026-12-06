@@ -206,6 +206,39 @@ def test_retry_limit_handoff_is_queryable_for_manual_confirmation(
     assert "重试" in body["reason"]
 
 
+def test_manual_browser_endpoint_starts_autofill(
+    client, db_session, operator_context, handoff_task, monkeypatch
+):
+    calls = []
+
+    def fake_start(task_id, engine):
+        calls.append(str(task_id))
+        return "STARTED"
+
+    monkeypatch.setattr(
+        "app.api.v1.registration.manual_browser_launcher.start", fake_start
+    )
+
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-browser"
+    )
+
+    assert response.status_code == 202, response.text
+    assert response.json() == {"status": "STARTED"}
+    assert calls == [handoff_task.id]
+
+
+def test_manual_browser_endpoint_requires_csrf(
+    client, operator_context, handoff_task
+):
+    response = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/manual-browser",
+        headers={"X-CSRF-Token": "wrong"},
+    )
+
+    assert response.status_code == 403
+
+
 def test_manual_registration_confirmation_rejects_terminal_task(
     client, db_session, operator_context, handoff_task
 ):

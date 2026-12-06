@@ -1,0 +1,45 @@
+docs/api/v0.1-openapi.json
+  s_a9a65ea080eb83::t_4ba4759d420929 9452-9459
+backend/alembic/versions/0017_manuscript_document_pipeline.py
+  s_a9a65ea080eb83::t_8d3afa441d599d 1-190
+backend/app/models/__init__.py
+  s_a9a65ea080eb83::t_4f317051f47083 20-27,52-57
+backend/app/models/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_2dea5efb642fb6 1-226
+backend/app/schemas/files.py
+  s_a9a65ea080eb83::t_e04f2fa11ca028 17-24
+backend/app/schemas/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_83a7f2622bbf54 1-58
+backend/tests/conftest.py
+  s_a9a65ea080eb83::t_0a042fe7925897 62-67
+backend/tests/test_domain_wide_migration.py
+  s_a9a65ea080eb83::t_3d21bdd64cfb08 137
+backend/tests/test_domain_wide_schema.py
+  s_a9a65ea080eb83::t_2b6852b4d5aa84 35-40
+backend/tests/test_manuscript_pipeline_schema.py
+  s_a9a65ea080eb83::t_516576ff837ef2 1-35
+backend/tests/test_registration_schema.py
+  s_a9a65ea080eb83::t_aaca769af040c8 44,46,48
+backend/tests/test_schema_constraints.py
+  s_a9a65ea080eb83::t_5c3a5d09197216 45-50,644,758
+frontend/src/api/files.ts
+  s_a9a65ea080eb83::t_a35b9c412c6cee 13-20
+frontend/src/utils/display.ts
+  s_a9a65ea080eb83::t_c10a4dda38fe1b 73-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "a2efc1026c363fe159321b80e6863c2ab904c0e9",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

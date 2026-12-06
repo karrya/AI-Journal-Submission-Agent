@@ -158,7 +158,7 @@ class VisibleRegistrationBrowser:
     def _assert_allowed(self, url):
         parsed = urlsplit(url)
         host = (parsed.hostname or "").lower().rstrip(".")
-        host_ok = (
+        host_ok = host == "challenges.cloudflare.com" or (
             host_allowed(host, self.trust_domains)
             if self.trust_domains
             else host in self.allowed_hosts

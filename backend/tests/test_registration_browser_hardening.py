@@ -194,6 +194,21 @@ def test_fill_manual_falls_back_to_name_without_associated_label():
         browser.close()
 
 
+def test_cloudflare_challenge_domain_is_allowed_for_verification():
+    browser = VisibleRegistrationBrowser(
+        allowed_hosts=("register.example",),
+        min_action_delay=0,
+        max_action_delay=0,
+    )
+
+    browser._assert_allowed(
+        "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x"
+    )
+
+    with pytest.raises(Exception):
+        browser._assert_allowed("https://not-allowed.example/x")
+
+
 def test_cloudflare_title_is_detected_without_body_text():
     from playwright.sync_api import sync_playwright
 

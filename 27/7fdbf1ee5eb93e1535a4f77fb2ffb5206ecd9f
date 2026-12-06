@@ -1,0 +1,49 @@
+docs/api/v0.1-openapi.json
+  s_a9a65ea080eb83::t_dab90e73ec00b4 5253-5381,12733-12768,13308-13415
+backend/app/api/v1/contract_manifest.py
+  s_a9a65ea080eb83::t_44be2f81e21473 44
+backend/app/api/v1/registration.py
+  s_a9a65ea080eb83::t_093918bda80885 38,669-702
+backend/app/main.py
+  s_a9a65ea080eb83::t_61cbb342bf61e2 268,270-275,475-476
+backend/app/schemas/registration.py
+  s_364809ddfd3c68::t_bcad4698456395 58-78
+backend/app/services/registration.py
+  s_a9a65ea080eb83::t_7d2d55d07090ab 9-10,31-34,713-879
+backend/tests/test_contract_manifest.py
+  s_a9a65ea080eb83::t_de573e111dae71 56
+backend/tests/test_registration_accounts_api.py
+  s_a9a65ea080eb83::t_4a5d8e671c1a9b 1-269
+frontend/src/api/registration.ts
+  s_a9a65ea080eb83::t_59ac4810254df1 74-100,130-138
+frontend/src/views/registration/RegistrationAccounts.vue
+  s_a9a65ea080eb83::t_5fb5a5b54c448d 1-257
+frontend/src/views/registration/RegistrationView.test.ts
+  s_a9a65ea080eb83::t_ab1496d1007b4d 39-44,247-332
+frontend/src/views/registration/RegistrationView.vue
+  s_a9a65ea080eb83::t_b3b6af12bfacf3 41,47,945,1135-1151,1154,1315,1329-1330,1394-1396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "277fdbf1ee5eb93e1535a4f77fb2ffb5206ecd9f",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

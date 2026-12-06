@@ -38,7 +38,9 @@ _COOKIE_REJECT_LABELS = frozenset(
         "reject non-essential cookies",
     }
 )
-_LOGIN_LABELS = frozenset({"sign in", "log in", "login", "登录"})
+_LOGIN_LABELS = frozenset(
+    {"sign in", "log in", "login", "continue", "登录"}
+)
 _REGISTER_LABELS = frozenset(
     {"register", "create account", "sign up", "注册"}
 )
@@ -192,8 +194,35 @@ def _login_success(observation, text: str) -> bool:
     )
 
 
+def _try_password_login(browser, data, observation, filled):
+    password_controls = [
+        control
+        for control in observation.controls
+        if (control.input_type or "").casefold() == "password"
+    ]
+    login_button = _button_matching(observation, _LOGIN_LABELS)
+    if not password_controls or login_button is None:
+        return None
+    for control in password_controls:
+        _fill(browser, control.label, data.secret, control.frame_path)
+        filled.append(control.label)
+    browser.click([login_button.label], frame_path=login_button.frame_path)
+    browser.wait(4)
+    after_login = browser.observe_structured(
+        sensitive_values=(data.login_name, data.secret)
+    )
+    text = _page_text(browser)
+    if any(marker in text for marker in _LOGIN_ERROR_MARKERS):
+        return ManualLoginResult("LOGIN_FAILED", tuple(filled))
+    if _login_success(after_login, text):
+        host = (urlsplit(after_login.url).hostname or "").lower()
+        return ManualLoginResult(
+            "LOGGED_IN", tuple(filled), f"existing-account:{host}"
+        )
+    return ManualLoginResult("LOGIN_UNKNOWN", tuple(filled))
+
+
 def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
-    given, family = _split_name(data)
     filled: list[str] = []
     challenge = _challenge(browser)
     if challenge:
@@ -222,46 +251,33 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
     if email_control is not None:
         _fill(browser, email_control.label, data.login_name, email_control.frame_path)
         filled.append(email_control.label)
-        continue_button = _continue_button(observation)
-        if continue_button is not None:
-            browser.click(
-                [continue_button.label], frame_path=continue_button.frame_path
-            )
-            browser.wait(3)
-            observation = browser.observe_structured(
-                sensitive_values=(data.login_name, data.secret)
-            )
 
-    challenge = _challenge(browser)
-    if challenge:
-        return ManualLoginResult("CHALLENGE", tuple(filled))
+    login_result = _try_password_login(browser, data, observation, filled)
+    if login_result is not None:
+        return login_result
 
+    continue_button = _continue_button(observation)
+    if email_control is not None and continue_button is not None:
+        browser.click(
+            [continue_button.label], frame_path=continue_button.frame_path
+        )
+        browser.wait(3)
+        observation = browser.observe_structured(
+            sensitive_values=(data.login_name, data.secret)
+        )
+        challenge = _challenge(browser)
+        if challenge:
+            return ManualLoginResult("CHALLENGE", tuple(filled))
+        login_result = _try_password_login(browser, data, observation, filled)
+        if login_result is not None:
+            return login_result
+
+    register_button = _button_matching(observation, _REGISTER_LABELS)
     password_controls = [
         control
         for control in observation.controls
         if (control.input_type or "").casefold() == "password"
     ]
-    login_button = _button_matching(observation, _LOGIN_LABELS)
-    if password_controls and login_button is not None:
-        for control in password_controls:
-            _fill(browser, control.label, data.secret, control.frame_path)
-            filled.append(control.label)
-        browser.click([login_button.label], frame_path=login_button.frame_path)
-        browser.wait(4)
-        after_login = browser.observe_structured(
-            sensitive_values=(data.login_name, data.secret)
-        )
-        text = _page_text(browser)
-        if any(marker in text for marker in _LOGIN_ERROR_MARKERS):
-            return ManualLoginResult("LOGIN_FAILED", tuple(filled))
-        if _login_success(after_login, text):
-            host = (urlsplit(after_login.url).hostname or "").lower()
-            return ManualLoginResult(
-                "LOGGED_IN", tuple(filled), f"existing-account:{host}"
-            )
-        return ManualLoginResult("LOGIN_UNKNOWN", tuple(filled))
-
-    register_button = _button_matching(observation, _REGISTER_LABELS)
     if register_button is not None or password_controls:
         result = fill_registration_page(browser, data)
         return ManualLoginResult(

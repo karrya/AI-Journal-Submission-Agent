@@ -1,0 +1,21 @@
+backend/app/automation/registration_entry.py
+  s_364809ddfd3c68::t_b24eb5e5230af1 30-33,35-39
+frontend/src/views/registration/RegistrationHandoffFlow.test.ts
+  s_364809ddfd3c68::t_8a947a9bc40726 120,142-147,169-170
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "9421e88bb324c08dc37a67243623a25c7a7d84c0",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

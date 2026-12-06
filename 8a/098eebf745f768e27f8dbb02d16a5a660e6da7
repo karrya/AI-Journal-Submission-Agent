@@ -1,0 +1,37 @@
+backend/alembic/versions/0015_registration_automation_checkpoint.py
+  s_364809ddfd3c68::t_0748d162816969 1-25
+backend/app/automation/registration_checkpoint.py
+  s_364809ddfd3c68::t_b9f02c8ca272a7 1-103
+backend/app/automation/registration_contracts.py
+  s_364809ddfd3c68::t_aec945cf2b5cad 35
+backend/app/automation/registration_data.py
+  s_364809ddfd3c68::t_9e0a4e9c34690f 8,196-206,241
+backend/app/models/registration.py
+  s_364809ddfd3c68::t_83717dd8aa7503 118
+backend/app/workers/registration_worker.py
+  s_364809ddfd3c68::t_4d13970964a21a 12-15,308-312,314-320,328,367,380
+backend/tests/test_registration_checkpoint.py
+  s_364809ddfd3c68::t_cab2156ab741cd 1-63
+backend/tests/test_registration_data.py
+  s_364809ddfd3c68::t_4f6fc7428e5398 180-203
+backend/tests/test_registration_schema.py
+  s_364809ddfd3c68::t_d77d7f34dd0719 44,46,62-69
+backend/tests/test_registration_worker.py
+  s_364809ddfd3c68::t_7f07a7c586c5a7 811-835
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "8a098eebf745f768e27f8dbb02d16a5a660e6da7",
+  "prompts": {},
+  "sessions": {
+    "s_364809ddfd3c68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70567eed-74d7-4f5d-928d-ceb5defeb006",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+backend/alembic/versions/0018_bind_generation_target_content.py
+  s_a7de5200179cfd::t_f92418074209ca 1-45
+backend/app/models/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_8754c5535abbf6 159-162
+backend/app/schemas/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_1819d5faa70d24 356,361
+backend/app/services/document_extraction.py
+  s_a7de5200179cfd::t_b0838c2f9e760f 15-16,229-230,284,301,320-321,342
+backend/app/services/document_rendering.py
+  s_a9a65ea080eb83::t_5a988b688ada5e 258,283,301-305,312-318
+backend/app/services/manuscript_documents.py
+  s_a7de5200179cfd::t_5466968e2de7f5 14,18,29,40,198-202,205-208,237,285-286,298-315,324-325
+backend/app/services/manuscript_generation.py
+  s_a7de5200179cfd::t_705466dc95df9a 5,11,14,35,50,56,96-107,314-353,360-361,419-421,447,506-511,515,532,537,545-547,555-557,568-574,600-614,621-629
+backend/app/services/manuscript_imports.py
+  s_a7de5200179cfd::t_08295f7acbf4d1 39,46,329-336,437-439,447-456,458,463,473,477-497,570,614-620
+backend/app/workers/manuscript_worker.py
+  s_a9a65ea080eb83::t_cea48dc3763256 43,235,373-385,415,426,471,533-546
+backend/app/workers/worker_control.py
+  s_a9a65ea080eb83::t_544e492032f842 1-9
+backend/tests/test_document_extraction.py
+  s_a9a65ea080eb83::t_b648b9c3be7035 6,54-70,139-155
+backend/tests/test_document_rendering.py
+  s_a7de5200179cfd::t_6767cdcdc2ec1c 126-146
+backend/tests/test_manuscript_documents_api.py
+  s_a7de5200179cfd::t_25cf042a36b0d7 9-11,13-14,20,112,130,135,144,147,183,214,221-322
+backend/tests/test_manuscript_generation_worker.py
+  s_a7de5200179cfd::t_54406116d5cd2e 2,5,7-8,10-12,24-25,61-205
+backend/tests/test_manuscript_import_review.py
+  s_a7de5200179cfd::t_264ec4a12a3a32 9,260-374
+backend/tests/test_manuscript_import_worker.py
+  s_a9a65ea080eb83::t_0d8995157b78d1 1,19,21,28-29,179-209
+backend/tests/test_manuscript_model.py
+  s_a9a65ea080eb83::t_ae42a2d8b470bb 86-109
+backend/tests/test_registration_schema.py
+  s_a7de5200179cfd::t_f332b499831074 46
+backend/tests/test_schema_constraints.py
+  s_a7de5200179cfd::t_77a8f568e58381 644,758
+frontend/src/api/manuscriptPipeline.ts
+  s_a9a65ea080eb83::t_62811164f446f8 219
+frontend/src/components/manuscripts/ImportReviewStep.test.ts
+  s_a9a65ea080eb83::t_676de4f5dab62c 133-151
+frontend/src/components/manuscripts/ImportReviewStep.vue
+  s_a9a65ea080eb83::t_3e7ad430b068ac 21,82,116,140
+frontend/src/views/manuscripts/ManuscriptPipelineView.vue
+  s_a7de5200179cfd::t_d2d4286bbbd918 3,5-6,38,88-98,108,176,188,191-192,201,312-330,379,381
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "f268e8e890e956b97fe6c6757c1567433c0b48d5",
+  "prompts": {},
+  "sessions": {
+    "s_a7de5200179cfd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a96201d-4b96-4c0e-b80b-b98813d86187",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

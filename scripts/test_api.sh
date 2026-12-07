@@ -34,14 +34,6 @@ if url.host not in {"localhost", "127.0.0.1", "::1"}:
     )
 PY
 
-"$PYTHON" - <<'PY'
-import socket
-
-with socket.socket() as probe:
-    if probe.connect_ex(("127.0.0.1", 8001)) == 0:
-        raise SystemExit("拒绝运行 API 契约测试：127.0.0.1:8001 已被占用")
-PY
-
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/asa-api-contract.XXXXXX")"
 BACKEND_PID=""
 cleanup() {
@@ -83,6 +75,14 @@ try:
     )
 except RuntimeError as error:
     raise SystemExit(str(error)) from None
+PY
+
+"$PYTHON" - <<'PY'
+import socket
+
+with socket.socket() as probe:
+    if probe.connect_ex(("127.0.0.1", 8001)) == 0:
+        raise SystemExit("拒绝运行 API 契约测试：127.0.0.1:8001 已被占用")
 PY
 
 mkdir -p "$STORAGE_ROOT"

@@ -1,0 +1,29 @@
+backend/app/services/document_extraction.py
+  s_a9a65ea080eb83::t_ef0bd3de94d60e 1-409
+backend/requirements.txt
+  s_a9a65ea080eb83::t_256fda2e537529 20-22
+backend/tests/manuscript_pipeline_fixtures.py
+  s_a9a65ea080eb83::t_6695e18a4f69db 28-127
+backend/tests/test_document_extraction.py
+  s_a9a65ea080eb83::t_dee58e2b9601ce 1-126
+docs/superpowers/plans/2026-12-06-manuscript-document-pipeline.md
+  s_a9a65ea080eb83::t_8dd783a34f1443 9,321
+docs/superpowers/specs/2026-12-06-manuscript-document-pipeline-design.md
+  s_a9a65ea080eb83::t_bfed1b16a7afad 327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "4668fabe810725f689d56e7b8e6913683f138bb6",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

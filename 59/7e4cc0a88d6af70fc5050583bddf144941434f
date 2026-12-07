@@ -1,0 +1,47 @@
+docs/api/v0.1-openapi.json
+  s_a9a65ea080eb83::t_a1946ad73880bf 3297-3900,10292-10447,10449,10453,10459-10475,10477,10481,10487,10493,10495,10956-11044,13305-13420,15791-15851
+backend/alembic/versions/0017_manuscript_document_pipeline.py
+  s_a9a65ea080eb83::t_cb5934836e0521 168-182,202
+backend/app/api/v1/contract_manifest.py
+  s_a9a65ea080eb83::t_6ef238fd522095 159-166
+backend/app/api/v1/manuscript_documents.py
+  s_a9a65ea080eb83::t_4c720fd5a5c6c7 1-153
+backend/app/main.py
+  s_a9a65ea080eb83::t_465682d09bf5e3 22,62-69,261-277,419,545-552,650
+backend/app/models/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_6cd41372b09fd6 155-158
+backend/app/schemas/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_efe95371029134 345-406
+backend/app/services/manuscript_documents.py
+  s_a9a65ea080eb83::t_ecc89fbdf3f65c 1-333
+backend/app/services/manuscript_generation.py
+  s_a9a65ea080eb83::t_a029f71a51e99b 1-537
+backend/app/workers/manuscript_worker.py
+  s_a9a65ea080eb83::t_9d3b10d48f1e66 17,41-42,147-148,155-158,505,541,573-616
+backend/tests/conftest.py
+  s_a9a65ea080eb83::t_cdee156f8a464c 57-58,66
+backend/tests/manuscript_pipeline_fakes.py
+  s_a9a65ea080eb83::t_3a084a6d2edb87 1-26
+backend/tests/test_contract_manifest.py
+  s_a9a65ea080eb83::t_772f303d70870b 164-171
+backend/tests/test_manuscript_documents_api.py
+  s_a9a65ea080eb83::t_6cd7aeb3d645a1 1-208
+backend/tests/test_manuscript_generation_worker.py
+  s_a9a65ea080eb83::t_a9532b1ded4cd9 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "597e4cc0a88d6af70fc5050583bddf144941434f",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # AI-Journal-Submission-Agent
 
-本地 V0.1 学术投稿工作区，采用 FastAPI、Vue 3、MySQL 8、服务端会话、作者范围授权、不可变稿件快照、经校验的文件存储、操作审计和加密备份。当前阶段一还提供注册基础：显式作者授权、受支持且已核验的入口准入、可恢复注册任务和一次性确认；不执行真实平台注册或外部提交。
+本地 V0.1 学术投稿工作区，采用 FastAPI、Vue 3、MySQL 8、服务端会话、作者范围授权、不可变稿件快照、经校验的文件存储、操作审计和加密备份。稿件工作台支持 ZIP/RAR/7z/tar.gz 安全导入、元数据候选审核，以及主稿件、投稿信、声明、Highlights 和图文摘要的 DOCX/PDF 生成。当前阶段一还提供注册基础：显式作者授权、受支持且已核验的入口准入、可恢复注册任务和一次性确认；不执行真实平台注册或外部提交。
 
 ## 本地开发
 
@@ -26,7 +26,7 @@ cd ..
 
 `create_admin.py` 读取初始密码时不会回显，并要求首次登录时修改密码。不要将初始化或管理员创建纳入日常启动流程。
 
-使用 macOS launchd 启动后端、期刊识别 Worker 和注册 Worker，再在独立终端启动前端：
+使用 macOS launchd 启动后端、期刊识别 Worker、注册 Worker 和稿件 Worker，再在独立终端启动前端：
 
 ```bash
 cd "/Users/didi/PycharmProjects/AI Journal Submission Agent"
@@ -54,6 +54,7 @@ bash scripts/verify.sh
 
 ## 运维与发布证据
 
+- [稿件压缩包与文档流水线设计](docs/superpowers/specs/2026-12-06-manuscript-document-pipeline-design.md)：安全拆分、元数据审核、八类文档、DOCX/PDF 版本和 Worker 边界。
 - [注册基础与阶段一验收](docs/registration-foundation.md)：模块 2/3 表关系、显式授权、入口准入、Worker 恢复、确认防重放、启动和完整验收。
 - [自动化期刊网络识别](docs/network-discovery.md)：独立 Worker、开放数据、Kimi 搜索、官网与投稿入口证据、浏览器降级及安全边界。
 - [运维手册](docs/operations.md)：准确的 Homebrew 配置、初始化及凭据失步恢复、迁移、启动、测试、OpenAPI/Postman、存储核对、age 密钥、加密备份、隔离恢复和未知提交恢复。

@@ -143,7 +143,7 @@ curl --fail --silent http://127.0.0.1:5173/ >/dev/null
 
 ### 5.1 launchd 服务管理
 
-`dev_services.sh start` 会安装并启动三个专用服务；`restart` 重启全部三个服务，`status` 分别显示状态，`stop` 停止全部服务：
+`dev_services.sh start` 会安装并启动四个专用服务；`restart` 重启全部四个服务，`status` 分别显示状态，`stop` 停止全部服务：
 
 ```bash
 bash scripts/dev_services.sh restart
@@ -151,7 +151,9 @@ bash scripts/dev_services.sh status
 bash scripts/dev_services.sh stop
 ```
 
-`start` 会写入当前用户的 `~/Library/LaunchAgents` 并启用 `RunAtLoad` 与异常退出后的自动重启。日志位于 `storage/logs/` 下的 `backend`、`worker` 和 `registration-worker` 日志文件。`uninstall` 会停止服务并删除这三个专用 plist；不要删除其他服务配置，也不要使用 root 运行。注册 Worker 的阶段一默认执行器只复核授权和入口准入并请求人工复核，不进行真实注册、邮箱读取或外部提交。启用自动化后，注册 Worker 遇到 CAPTCHA、登录或 MFA 时会把可见浏览器置前并轮询等待，默认每 2 秒检查一次、最多等待 1800 秒；等待期间不刷新、不点击、不调用模型，挑战消失后自动继续。可通过 `REGISTRATION_CHALLENGE_POLL_SECONDS` 和 `REGISTRATION_CHALLENGE_TIMEOUT_SECONDS` 调整。
+`start` 会写入当前用户的 `~/Library/LaunchAgents` 并启用 `RunAtLoad` 与异常退出后的自动重启。日志位于 `storage/logs/` 下的 `backend`、`worker`、`registration-worker` 和 `manuscript-worker` 日志文件。`uninstall` 会停止服务并删除这四个专用 plist；不要删除其他服务配置，也不要使用 root 运行。注册 Worker 的阶段一默认执行器只复核授权和入口准入并请求人工复核，不进行真实注册、邮箱读取或外部提交。启用自动化后，注册 Worker 遇到 CAPTCHA、登录或 MFA 时会把可见浏览器置前并轮询等待，默认每 2 秒检查一次、最多等待 1800 秒；等待期间不刷新、不点击、不调用模型，挑战消失后自动继续。可通过 `REGISTRATION_CHALLENGE_POLL_SECONDS` 和 `REGISTRATION_CHALLENGE_TIMEOUT_SECONDS` 调整。
+
+稿件 Worker 使用 `scripts/dev_manuscript_worker.sh`，通过数据库租约处理压缩包解析和文档生成。运行依赖为 libarchive、python-docx、pypdf、Pillow 和 `soffice`（LibreOffice）。压缩包默认限制为原包 100 MiB、展开 500 MiB、2,000 个成员和 100:1 压缩比；敏感暂存目录不得与正式作者文件目录相同。`MANUSCRIPT_ARCHIVE_MAX_BYTES`、`MANUSCRIPT_STAGING_ROOT`、`MANUSCRIPT_MODEL_TIMEOUT_SECONDS`、`MANUSCRIPT_MODEL_MAX_CHARS` 和 `MANUSCRIPT_POLL_INTERVAL` 控制对应资源；未配置 Kimi 时只能生成带待补充项的本地草稿，模型不可用或转换失败时按任务状态恢复。PDF 使用独立 LibreOffice 配置与空输出目录生成，禁止把旧 PDF 当作新结果。
 
 ## 6. 测试、覆盖率、OpenAPI 与 Postman/Newman
 

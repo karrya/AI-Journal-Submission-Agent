@@ -1,0 +1,31 @@
+frontend/src/api/manuscriptPipeline.ts
+  s_a9a65ea080eb83::t_04b33358d554c7 1-219
+frontend/src/components/manuscripts/ArchiveUploadStep.vue
+  s_a9a65ea080eb83::t_20bc45dce37cc2 1-98
+frontend/src/router/index.ts
+  s_a9a65ea080eb83::t_9e1bb593277628 72-78
+frontend/src/views/manuscripts/ManuscriptDetailView.vue
+  s_a9a65ea080eb83::t_d7cfdececc3264 2,22,63-75,83-88,409-421
+frontend/src/views/manuscripts/ManuscriptListView.vue
+  s_a9a65ea080eb83::t_0801998cfd5aba 2,18,43-45,105,118-139,239-240,243-252
+frontend/src/views/manuscripts/ManuscriptPipelineView.test.ts
+  s_a9a65ea080eb83::t_bb6d86fe240b4e 1-169
+frontend/src/views/manuscripts/ManuscriptPipelineView.vue
+  s_a9a65ea080eb83::t_0a5872a5394a11 1-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "bf4aef090688cae9d11aca46d14289bd67f8436a",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

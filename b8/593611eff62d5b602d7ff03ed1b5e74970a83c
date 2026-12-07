@@ -1,0 +1,31 @@
+backend/alembic/versions/0017_manuscript_document_pipeline.py
+  s_a9a65ea080eb83::t_82f75960e3f25a 64
+backend/app/core/config.py
+  s_a9a65ea080eb83::t_34967e0f992614 32
+backend/app/models/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_981c059be0cc37 64
+backend/app/services/archive_ingestion.py
+  s_a9a65ea080eb83::t_620a8e7be351f7 57-60,129
+backend/app/workers/manuscript_worker.py
+  s_a9a65ea080eb83::t_fd8377c51af77b 1-563
+backend/app/workers/run_manuscript_worker.py
+  s_a9a65ea080eb83::t_bdd356d00684d8 1-41
+backend/tests/test_manuscript_import_worker.py
+  s_a9a65ea080eb83::t_165a189be384da 1-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "b8593611eff62d5b602d7ff03ed1b5e74970a83c",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

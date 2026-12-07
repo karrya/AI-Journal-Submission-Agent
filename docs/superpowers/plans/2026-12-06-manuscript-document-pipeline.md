@@ -6,7 +6,7 @@
 
 **Architecture:** A dedicated import API stores archives in controlled staging and a new manuscript worker performs safe extraction, local parsing, Kimi-assisted classification, metadata candidate creation, document generation, and LibreOffice rendering. Human review commits candidates into existing manuscript/version models; separate logical document and rendition records keep DOCX/PDF pairs immutable and traceable.
 
-**Tech Stack:** FastAPI, SQLAlchemy 2, MySQL 8, Alembic, Pydantic, httpx, libarchive-c, python-docx, PyMuPDF, Pillow, LibreOffice, Vue 3, TypeScript, Vitest, Playwright, launchd.
+**Tech Stack:** FastAPI, SQLAlchemy 2, MySQL 8, Alembic, Pydantic, httpx, libarchive-c, python-docx, pypdf, Pillow, LibreOffice, Vue 3, TypeScript, Vitest, Playwright, launchd.
 
 **Spec:** `docs/superpowers/specs/2026-12-06-manuscript-document-pipeline-design.md`
 
@@ -318,7 +318,7 @@ Run the extraction tests. Expected: FAIL because parser classes are absent.
 
 - [ ] **Step 3: Implement typed parsing without flattening the source DOCX**
 
-`ParsedDocument` retains the original file hash and package counts separately from extracted model text. `python-docx` reads paragraphs/tables; direct OOXML inspection counts `m:oMath` and `m:oMathPara`; relationships locate embedded images. PyMuPDF reads PDF pages and reports empty-text documents as `needs_ocr=true`.
+`ParsedDocument` retains the original file hash and package counts separately from extracted model text. `python-docx` reads paragraphs/tables; direct OOXML inspection counts `m:oMath` and `m:oMathPara`; relationships locate embedded images. pypdf reads PDF pages and reports empty-text documents as `needs_ocr=true`.
 
 ```python
 @dataclass(frozen=True)

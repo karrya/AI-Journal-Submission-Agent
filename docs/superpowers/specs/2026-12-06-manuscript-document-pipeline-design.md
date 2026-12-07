@@ -324,7 +324,7 @@ LibreOffice 使用独立临时用户配置、禁用宏和外部链接，限制�
 
 - libarchive/libarchive-c：多格式压缩包读取；
 - python-docx：DOCX 模板与结构化生成；
-- PyMuPDF：PDF 文本、页码与预览检查；
+- pypdf：PDF 文本、页码与预览检查；
 - Pillow：图片尺寸和安全处理；
 - LibreOffice：DOC/DOCX 转换及 DOCX→PDF；
 - 独立 `manuscript-worker` launchd 服务。

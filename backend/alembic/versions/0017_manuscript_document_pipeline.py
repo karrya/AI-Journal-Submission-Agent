@@ -199,6 +199,11 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("manuscript_document_renditions")
+    op.drop_constraint(
+        "fk_manuscript_generation_jobs_target_document_id_manuscr_bace",
+        "manuscript_generation_jobs",
+        type_="foreignkey",
+    )
     op.drop_column("manuscript_generation_jobs", "target_document_id")
     op.drop_table("manuscript_documents")
     op.drop_table("manuscript_generation_jobs")

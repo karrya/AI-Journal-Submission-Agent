@@ -1,0 +1,33 @@
+docs/api/v0.1-openapi.json
+  s_a9a65ea080eb83::t_10367755507f73 15870-15881
+frontend/src/views/manuscripts/ManuscriptPipelineView.vue
+  s_a9a65ea080eb83::t_716c5b58dc2a71 6,9,11,17-20,30-48,55-59,127-134
+backend/app/schemas/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_0395d7c4316c9d 184
+backend/app/services/manuscript_imports.py
+  s_a9a65ea080eb83::t_ebf8447228a1c9 329-336
+backend/tests/test_manuscript_import_review.py
+  s_a9a65ea080eb83::t_c7dd72cc4946dc 25-42,245-258
+frontend/src/components/manuscripts/ImportReviewStep.test.ts
+  s_a9a65ea080eb83::t_1820899f60bbe5 1-180
+frontend/src/components/manuscripts/ImportReviewStep.vue
+  s_a9a65ea080eb83::t_df448175c98245 1-260
+frontend/src/components/manuscripts/MetadataCandidateField.vue
+  s_a9a65ea080eb83::t_178c69e3dd2690 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "ff45b56b70ebd9c2070d3139e5007817ffcb301d",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

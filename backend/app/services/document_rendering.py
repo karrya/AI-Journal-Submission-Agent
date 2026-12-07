@@ -255,7 +255,7 @@ class DocumentRenderer:
         self.timeout = timeout
         self.executable = executable or shutil.which("soffice")
 
-    def _run_libreoffice(self, docx_path: Path, output_dir: Path, profile: Path) -> None:
+    def _run_libreoffice(self, docx_path: Path, output_dir: Path, profile: Path, target: str = "pdf") -> None:
         if not self.executable:
             raise RenderingError("LibreOffice is unavailable")
         profile_user = profile / "user"
@@ -280,7 +280,7 @@ class DocumentRenderer:
             "--nofirststartwizard",
             f"-env:UserInstallation={profile.as_uri()}",
             "--convert-to",
-            "pdf",
+            target,
             "--outdir",
             str(output_dir),
             str(docx_path),
@@ -298,12 +298,23 @@ class DocumentRenderer:
             _, _ = process.communicate(timeout=self.timeout)
         except subprocess.TimeoutExpired as exc:
             os.killpg(process.pid, signal.SIGTERM)
-            process.communicate(timeout=5)
+            try:
+                process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
             raise RenderingError("LibreOffice conversion timed out") from exc
         except OSError as exc:
             raise RenderingError("conversion failed") from exc
         if process.returncode != 0:
             raise RenderingError("conversion failed")
+
+    def convert_to_docx(self, source: Path, output_dir: Path, profile: Path) -> Path:
+        self._run_libreoffice(source, output_dir, profile, target="docx")
+        converted = output_dir / f"{source.stem}.docx"
+        if not converted.is_file() or converted.stat().st_size == 0:
+            raise RenderingError("DOC conversion produced no DOCX")
+        return converted
 
     def render(
         self,

@@ -11,9 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models import (
+    FileFamily,
     ManuscriptDocument,
     ManuscriptDocumentRendition,
     ManuscriptGenerationJob,
+    ManuscriptFile,
     utc_now,
 )
 from app.schemas.manuscript_pipeline import (
@@ -24,6 +26,7 @@ from app.schemas.manuscript_pipeline import (
     DocumentUpdateRequest,
     DocumentVersionAction,
     GenerationJobResponse,
+    ManuscriptContent,
     ManuscriptDocumentResponse,
     RenditionResponse,
 )
@@ -34,7 +37,7 @@ from app.services.permissions import Permission
 
 class DocumentVersionCheck(Protocol):
     expected_version: int
-    expected_content_hash: str | None
+    expected_content_hash: str
 
 
 def content_hash(content: dict) -> str:
@@ -192,9 +195,17 @@ class ManuscriptDocumentService(ManuscriptService):
         self, manuscript_id: str, version_id: str, *, include_history: bool = False
     ) -> DocumentListResponse:
         self.get_owned_manuscript(manuscript_id, Permission.MANUSCRIPT_READ)
+        version = self.repository.get_version(
+            manuscript_id=manuscript_id, version_id=version_id
+        )
+        if version is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
         records = self.db.scalars(
             select(ManuscriptDocument)
-            .where(ManuscriptDocument.manuscript_version_id == version_id)
+            .where(
+                ManuscriptDocument.manuscript_id == manuscript_id,
+                ManuscriptDocument.manuscript_version_id == version_id,
+            )
             .order_by(ManuscriptDocument.created_at.asc())
         ).all()
         latest: dict[str, ManuscriptDocument] = {}
@@ -223,10 +234,7 @@ class ManuscriptDocumentService(ManuscriptService):
     def _check_version(document: ManuscriptDocument, action: DocumentVersionCheck) -> None:
         if document.status == "SUPERSEDED" or document.logical_version != action.expected_version:
             raise AppError(409, "DOCUMENT_VERSION_CONFLICT", "文档版本已变化，请刷新")
-        if (
-            action.expected_content_hash is not None
-            and document.content_hash != action.expected_content_hash
-        ):
+        if action.expected_content_hash != document.content_hash:
             raise AppError(409, "DOCUMENT_VERSION_CONFLICT", "文档内容已变化，请刷新")
 
     def _new_child(self, document: ManuscriptDocument, content: dict) -> ManuscriptDocument:
@@ -274,6 +282,8 @@ class ManuscriptDocumentService(ManuscriptService):
             manuscript_id=document.manuscript_id,
             manuscript_version_id=document.manuscript_version_id,
             target_document_id=document.id,
+            target_logical_version=document.logical_version,
+            target_content_hash=document.content_hash,
             rendition_kind=kind,
             idempotency_key=key,
             status="PENDING",
@@ -285,6 +295,24 @@ class ManuscriptDocumentService(ManuscriptService):
         self.db.flush()
         return job
 
+    def _validate_main_source(
+        self, document: ManuscriptDocument, content: ManuscriptContent
+    ) -> None:
+        source = self.db.scalar(
+            select(ManuscriptFile)
+            .join(FileFamily, FileFamily.id == ManuscriptFile.file_family_id)
+            .where(
+                ManuscriptFile.id == str(content.source_file_id),
+                ManuscriptFile.manuscript_id == document.manuscript_id,
+                ManuscriptFile.manuscript_version_id == document.manuscript_version_id,
+                ManuscriptFile.deleted_at.is_(None),
+                FileFamily.file_type == "main_manuscript",
+                FileFamily.deleted_at.is_(None),
+            )
+        )
+        if source is None:
+            raise AppError(422, "INVALID_MANUSCRIPT_SOURCE", "主稿件源文件必须属于当前稿件版本")
+
     def update_content(
         self, document_id: str, payload: DocumentUpdateRequest
     ) -> ManuscriptDocumentResponse:
@@ -293,6 +321,8 @@ class ManuscriptDocumentService(ManuscriptService):
         content: DocumentContent = TypeAdapter(DocumentContent).validate_python(payload.content)
         if content.document_type.value != document.document_type:
             raise AppError(422, "DOCUMENT_TYPE_MISMATCH", "文档类型不能修改")
+        if isinstance(content, ManuscriptContent):
+            self._validate_main_source(document, content)
         values = content.model_dump(mode="json")
         issues = [issue.model_dump() for issue in validate_for_approval(content)]
         target = (

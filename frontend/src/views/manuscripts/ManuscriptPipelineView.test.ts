@@ -209,4 +209,99 @@ describe('Manuscript archive upload workflow', () => {
     await flushPromises()
     expect(document.querySelector('[data-test="document-version"]')?.textContent).toContain('2')
   })
+
+  it('resets the workflow when jobId changes on the same component', async () => {
+    const first = { ...job, id: 'job-1', status: 'PENDING' }
+    const second = { ...job, id: 'job-2', status: 'CANCELLED', current_step: 'CANCELLED' }
+    api.defaults.adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/manuscript-imports/job-1') return success(config, first)
+      if (config.url === '/manuscript-imports/job-2') return success(config, second)
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/manuscripts/imports/job-1')
+    await router.isReady()
+    const wrapper = track(mount(ManuscriptPipelineView, {
+      props: { jobId: 'job-1' },
+      global: { plugins: [router] },
+    }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('job-1')
+    await wrapper.setProps({ jobId: 'job-2' })
+    await flushPromises()
+    expect(wrapper.text()).toContain('job-2')
+    expect(wrapper.text()).toContain('CANCELLED')
+  })
+
+  it('passes readable author options into the actual review workflow', async () => {
+    const reviewJob = { ...job, status: 'AWAITING_REVIEW', current_step: 'REVIEW_REQUIRED', progress: 100 }
+    const review = {
+      job: reviewJob,
+      items: [{
+        id: 'item-main', member_name: 'main.docx', size_bytes: 10,
+        kind: 'MAIN_MANUSCRIPT', confidence: 0.98, review_status: 'ACCEPTED',
+        sensitive: false, duplicate_group: null,
+      }],
+      candidates: [{
+        id: 'candidate-author', entity_type: 'author', field_path: 'author.email',
+        value_json: 'author@example.org', original_value_json: 'author@example.org',
+        source_anchor: {}, confidence: 0.9, matched_author_id: null,
+        review_status: 'PENDING', safe_for_review: true,
+      }],
+      requires_main_selection: false, blocking_issues: [], sensitive_message: null,
+    }
+    api.defaults.adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/manuscript-imports/job-1') return success(config, reviewJob)
+      if (config.url === '/manuscript-imports/job-1/review') return success(config, review)
+      if (config.url === '/authors') return success(config, { ...emptyPage, items: [owner], total: 1 })
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = track(mount(ManuscriptPipelineView, { props: { jobId: 'job-1' } }))
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="candidate-author-email-match"]').text()).toContain('Owner One')
+  })
+
+  it('does not let a late poll for generation A replace generation B', async () => {
+    const completed = { ...job, status: 'COMPLETED', manuscript_id: 'm1', current_step: 'COMPLETED' }
+    const documentFixture = makeDocument('MANUSCRIPT', 1)
+    const generationA = {
+      id: 'generation-a', manuscript_id: 'm1', manuscript_version_id: 'v1', status: 'PENDING',
+      current_step: 'POLL-A', progress: 10, attempt_count: 1, retryable: false,
+      documents_url: '/manuscripts/m1/versions/v1/documents', target_document_id: null,
+      created_at: now, completed_at: null,
+    }
+    const generationB = { ...generationA, id: 'generation-b', current_step: 'POLL-B', target_document_id: documentFixture.id }
+    let resolveA!: (value: AxiosResponse) => void
+    const pendingA = new Promise<AxiosResponse>((resolve) => { resolveA = resolve })
+    let pollAcalls = 0
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/manuscript-imports/job-1') return success(config, completed)
+      if (config.url === '/manuscripts/m1') return success(config, manuscript)
+      if (config.url?.endsWith('/documents/generate')) return success(config, generationA, 202)
+      if (config.url?.endsWith('/documents')) return success(config, { items: [documentFixture] })
+      if (config.url === `/manuscript-documents/${documentFixture.id}`) return success(config, documentFixture)
+      if (config.url === '/manuscript-generation-jobs/generation-a') {
+        pollAcalls += 1
+        return pendingA
+      }
+      if (config.url === `/manuscript-documents/${documentFixture.id}/approve`) return success(config, generationB, 202)
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    api.defaults.adapter = adapter
+    track(mount(ManuscriptPipelineView, {
+      props: { jobId: 'job-1' }, attachTo: document.body,
+    }))
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test="document-version"]')).not.toBeNull()
+    })
+    await vi.waitFor(() => { expect(pollAcalls).toBeGreaterThan(0) })
+    const approve = Array.from(document.querySelectorAll('button')).find((button) => button.textContent === '批准当前版本') as HTMLButtonElement
+    approve.click()
+    await flushPromises()
+    expect(document.querySelector('.generation-status')?.textContent).toContain('POLL-B')
+    resolveA(success({} as InternalAxiosRequestConfig, { ...generationA, status: 'COMPLETED', current_step: 'POLL-A' }))
+    await flushPromises()
+    expect(document.querySelector('.generation-status')?.textContent).toContain('POLL-B')
+  })
 })

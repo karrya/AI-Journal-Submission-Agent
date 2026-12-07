@@ -83,6 +83,30 @@ def test_model_request_redacts_credentials_again_before_send():
     assert b"canary-password-981" not in requests[0].content
 
 
+def test_model_request_handles_unicode_and_generic_secret_variants():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps({
+            "item_id": "item-1", "kind": "MAIN_MANUSCRIPT",
+            "confidence": 0.9, "source_anchor": "p1",
+        })
+        return httpx.Response(200, json=response_for(content))
+
+    client = client_for(handler)
+    for text in (
+        "API key＝canary-fullwidth",
+        "token: canary-generic",
+        "secret：canary-secret",
+    ):
+        client.classify(classification_input(text))
+    serialized = b"".join(request.content for request in requests)
+    assert b"canary-fullwidth" not in serialized
+    assert b"canary-generic" not in serialized
+    assert b"canary-secret" not in serialized
+
+
 def test_code_fence_is_unwrapped_and_extra_fields_rejected():
     valid = {
         "item_id": "item-1",

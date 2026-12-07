@@ -1,3 +1,4 @@
+import json
 import zipfile
 
 import pytest
@@ -15,14 +16,17 @@ from manuscript_pipeline_fixtures import make_pdf, make_text_docx
 
 
 class FakeModel:
-    def __init__(self, error=None):
+    def __init__(self, error=None, on_classify=None):
         self.error = error
+        self.on_classify = on_classify
         self.seen_text = []
 
     def classify(self, payload):
         self.seen_text.append(payload.text)
         if self.error:
             raise self.error
+        if self.on_classify:
+            self.on_classify()
         main = "Abstract" in payload.text and "References" in payload.text
         return ClassificationResult(
             item_id=payload.document_id,
@@ -170,6 +174,37 @@ def test_cancel_and_retryable_model_failure(db_session, import_job_factory):
     db_session.commit()
     ManuscriptWorker(db_session, model=FakeModel()).process_import(failed.id)
     assert failed.status == "AWAITING_REVIEW"
+
+
+def test_sensitive_title_is_not_stored_in_public_item_summary(db_session, import_job_factory):
+    job = import_job_factory(
+        files=["metadata.docx"], title="Password: canary-title", sensitive=True
+    )
+    ManuscriptWorker(db_session, model=FakeModel()).process_import(job.id)
+    item = items_for(db_session, job.id)[0]
+    assert item.sensitive is True
+    assert "canary-title" not in json.dumps(item.parsed_summary)
+    candidates = db_session.scalars(
+        select(ManuscriptMetadataCandidate).where(ManuscriptMetadataCandidate.item_id == item.id)
+    ).all()
+    assert "canary-title" not in json.dumps([
+        (candidate.value_json, candidate.original_value_json) for candidate in candidates
+    ])
+
+
+def test_cancellation_during_model_call_is_not_overwritten(db_session, import_job_factory):
+    job = import_job_factory(files=["main.docx"])
+
+    def cancel_during_model():
+        job.status = "CANCELLED"
+        job.cancel_requested = True
+        db_session.commit()
+
+    model = FakeModel(on_classify=cancel_during_model)
+    ManuscriptWorker(db_session, model=model).process_import(job.id)
+    db_session.refresh(job)
+    assert job.status == "CANCELLED"
+    assert job.current_step == "CANCELLED"
 
 
 def test_claim_next_sets_lease_and_processes_job(db_session, import_job_factory):

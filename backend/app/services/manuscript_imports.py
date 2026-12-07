@@ -36,12 +36,14 @@ from app.schemas.manuscript_pipeline import (
 )
 from app.schemas.manuscripts import (
     ManuscriptAuthorInput,
+    ManuscriptAuthorsUpdate,
     ManuscriptCreate,
     ManuscriptUpdate,
     ManuscriptVersionCreate,
 )
 from app.services.authors import AuthorService, EmailService, normalize_comparison
 from app.services.files import FileService
+from app.services.document_extraction import redact_text_credentials
 from app.services.manuscripts import ManuscriptService
 from app.services.permissions import Permission
 
@@ -324,8 +326,14 @@ class ManuscriptImportService(ManuscriptService):
         if candidate is None or candidate.job_id != job.id:
             raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
         item = self.db.get(ManuscriptImportItem, candidate.item_id)
-        if item is None or item.sensitive:
-            raise AppError(422, "SENSITIVE_ITEM_LOCKED", "敏感候选不能修改")
+        if item is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+        if item.sensitive and not candidate.safe_for_review:
+            raise AppError(422, "SENSITIVE_ITEM_LOCKED", "未脱敏候选不能修改")
+        if item.sensitive and "value" in payload.model_fields_set:
+            serialized = json.dumps(payload.value, ensure_ascii=False)
+            if "[REDACTED_" in redact_text_credentials(serialized):
+                raise AppError(422, "SENSITIVE_VALUE_REJECTED", "候选修改不得包含凭据")
         if "matched_author_id" in payload.model_fields_set:
             if payload.matched_author_id is not None:
                 _TransactionalAuthorService(
@@ -426,7 +434,9 @@ class ManuscriptImportService(ManuscriptService):
         return author
 
     def _author_entries(
-        self, candidates: list[ManuscriptMetadataCandidate]
+        self,
+        candidates: list[ManuscriptMetadataCandidate],
+        owner_author_id: str,
     ) -> list[ManuscriptAuthorInput] | None:
         structured = [
             candidate.value_json
@@ -434,14 +444,23 @@ class ManuscriptImportService(ManuscriptService):
             if candidate.field_path == "authors"
             and candidate.review_status in {"ACCEPTED", "EDITED"}
         ]
-        if not structured:
+        matched = sorted(
+            (
+                candidate.matched_author_id
+                for candidate in candidates
+                if candidate.matched_author_id
+                and candidate.review_status in {"ACCEPTED", "EDITED"}
+            ),
+            key=str,
+        )
+        if not structured and not matched:
             return None
-        values = structured[-1]
+        values = structured[-1] if structured else []
         if not isinstance(values, list):
             raise AppError(422, "AUTHOR_DATA_INVALID", "作者候选必须是列表")
         entries: list[ManuscriptAuthorInput] = []
         seen: set[str] = set()
-        for position, value in enumerate(values, 1):
+        for value in values:
             if not isinstance(value, dict):
                 raise AppError(422, "AUTHOR_DATA_INVALID", "作者候选格式无效")
             author = self._resolve_author(value)
@@ -451,11 +470,31 @@ class ManuscriptImportService(ManuscriptService):
             entries.append(
                 ManuscriptAuthorInput(
                     author_id=UUID(author.id),
-                    position=position,
+                    position=len(entries) + 1,
                     is_corresponding=bool(value.get("is_corresponding")),
                 )
             )
-        return entries or None
+        if not entries:
+            entries.append(
+                ManuscriptAuthorInput(
+                    author_id=UUID(owner_author_id),
+                    position=1,
+                    is_corresponding=True,
+                )
+            )
+            seen.add(owner_author_id)
+        for author_id in matched:
+            if author_id in seen:
+                continue
+            seen.add(author_id)
+            entries.append(
+                ManuscriptAuthorInput(
+                    author_id=UUID(author_id),
+                    position=len(entries) + 1,
+                    is_corresponding=False,
+                )
+            )
+        return entries
 
     @staticmethod
     def _file_type(item: ManuscriptImportItem) -> str:
@@ -528,7 +567,7 @@ class ManuscriptImportService(ManuscriptService):
         registered = []
         commit_started = False
         try:
-            authors = self._author_entries(accepted)
+            authors = self._author_entries(accepted, job.owner_author_id)
             manuscript_service = _TransactionalManuscriptService(
                 self.db, self.user, self.request_id
             )
@@ -572,6 +611,13 @@ class ManuscriptImportService(ManuscriptService):
                         }
                     }),
                 )
+                if authors is not None:
+                    manuscript_service.replace_authors(
+                        manuscript_id,
+                        ManuscriptAuthorsUpdate(
+                            authors=authors, confirm_authorship_change=True
+                        ),
+                    )
                 version = manuscript_service.create_version(
                     manuscript_id,
                     ManuscriptVersionCreate(

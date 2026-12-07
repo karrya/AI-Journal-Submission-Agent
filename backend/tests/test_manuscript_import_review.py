@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import (
+    Author,
     Manuscript,
     ManuscriptGenerationJob,
     ManuscriptImportItem,
@@ -256,3 +257,118 @@ def test_candidate_author_match_is_explicitly_editable(
     )
     assert response.status_code == 200, response.text
     assert response.json()["matched_author_id"] == owner.id
+
+
+def test_reviewed_author_match_is_committed_as_coauthor(
+    client, operator_context, reviewed_job, owner, owner_permissions, operator, db_session, grant_factory
+):
+    matched = Author(display_name="Matched Coauthor", alternate_names=[])
+    db_session.add(matched)
+    db_session.commit()
+    grant_factory(
+        user=operator,
+        author=matched,
+        permissions=["author:profile:read"],
+        valid_from=owner_permissions.valid_from,
+        valid_to=owner_permissions.valid_to,
+    )
+    job = reviewed_job()
+    review = client.get(f"/api/v1/manuscript-imports/{job.id}/review").json()
+    item_id = review["items"][0]["id"]
+    candidate_id = create_author_candidate(db_session, job.id, item_id)
+    accepted = client.patch(
+        f"/api/v1/manuscript-imports/{job.id}/candidates/{candidate_id}",
+        json={"matched_author_id": matched.id, "review_status": "ACCEPTED"},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    confirmed = client.post(f"/api/v1/manuscript-imports/{job.id}/confirm")
+    assert confirmed.status_code == 201, confirmed.text
+    manuscript = client.get(
+        f"/api/v1/manuscripts/{confirmed.json()['manuscript_id']}"
+    ).json()
+    assert [author["author_id"] for author in manuscript["authors"]] == [owner.id, matched.id]
+    assert manuscript["authors"][0]["is_corresponding"] is True
+    assert manuscript["authors"][1]["is_corresponding"] is False
+
+
+def test_reviewed_author_match_updates_existing_manuscript(
+    client, operator_context, reviewed_job, manuscript, owner_permissions, operator, db_session, grant_factory
+):
+    matched = Author(display_name="Matched Existing Coauthor", alternate_names=[])
+    db_session.add(matched)
+    db_session.commit()
+    grant_factory(
+        user=operator,
+        author=matched,
+        permissions=["author:profile:read"],
+        valid_from=owner_permissions.valid_from,
+        valid_to=owner_permissions.valid_to,
+    )
+    job = reviewed_job(manuscript_id=manuscript.id)
+    review = client.get(f"/api/v1/manuscript-imports/{job.id}/review").json()
+    candidate_id = create_author_candidate(db_session, job.id, review["items"][0]["id"])
+    accepted = client.patch(
+        f"/api/v1/manuscript-imports/{job.id}/candidates/{candidate_id}",
+        json={"matched_author_id": matched.id, "review_status": "ACCEPTED"},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+    confirmed = client.post(f"/api/v1/manuscript-imports/{job.id}/confirm")
+    assert confirmed.status_code == 201, confirmed.text
+    updated = client.get(f"/api/v1/manuscripts/{manuscript.id}").json()
+    assert [author["author_id"] for author in updated["authors"]] == [
+        manuscript.owner_author_id, matched.id
+    ]
+    version = client.get(
+        f"/api/v1/manuscripts/{manuscript.id}/versions/{updated['current_version_id']}"
+    ).json()
+    assert [author["author_id"] for author in version["metadata_snapshot"]["authors"]] == [
+        manuscript.owner_author_id, matched.id
+    ]
+
+
+def test_safe_candidate_from_sensitive_item_can_be_reviewed_but_unsafe_cannot(
+    client, operator_context, reviewed_job, db_session
+):
+    job = reviewed_job()
+    item_id = client.get(f"/api/v1/manuscript-imports/{job.id}/review").json()["items"][0]["id"]
+    safe_id = create_author_candidate(db_session, job.id, item_id)
+    sensitive_item = ManuscriptImportItem(
+        job_id=job.id,
+        member_name="credentials.txt",
+        normalized_name="credentials.txt",
+        normalized_name_hash=hashlib.sha256(b"credentials.txt").hexdigest(),
+        display_name="credentials.txt",
+        sha256="f" * 64,
+        mime_type="text/plain",
+        size_bytes=20,
+        kind="SENSITIVE_CREDENTIAL",
+        review_status="PENDING",
+        sensitive=True,
+        parsed_summary={},
+    )
+    db_session.add(sensitive_item)
+    db_session.flush()
+    safe_candidate = db_session.get(ManuscriptMetadataCandidate, safe_id)
+    safe_candidate.item_id = sensitive_item.id
+    safe_candidate.safe_for_review = True
+    db_session.commit()
+
+    accepted = client.patch(
+        f"/api/v1/manuscript-imports/{job.id}/candidates/{safe_id}",
+        json={"review_status": "ACCEPTED"},
+    )
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["review_status"] == "ACCEPTED"
+
+    rejected = client.patch(
+        f"/api/v1/manuscript-imports/{job.id}/candidates/{safe_id}",
+        json={"value": "password: canary-new-secret", "review_status": "EDITED"},
+    )
+    assert rejected.status_code == 422
+    assert "canary-new-secret" not in rejected.text
+    confirmed = client.post(f"/api/v1/manuscript-imports/{job.id}/confirm")
+    assert confirmed.status_code == 201, confirmed.text
+    assert "canary-new-secret" not in confirmed.text
+    assert "canary-password-981" not in confirmed.text

@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+import app.services.document_extraction as extraction
 from app.services.document_extraction import (
     compare_documents,
     parse_document,
@@ -48,6 +49,23 @@ def test_redaction_removes_unicode_labeled_secrets_and_private_keys(tmp_path):
         assert canary not in redacted.audit_summary
     assert redacted.findings[0].category == "password"
     assert "author@example.org" in redacted.model_text
+
+
+def test_redaction_normalizes_fullwidth_labels_and_redacts_document_title(tmp_path):
+    source = make_text_docx(
+        tmp_path / "sensitive-title.docx",
+        [
+            "API key＝canary-fullwidth",
+            "token: canary-generic",
+            "secret：canary-secret",
+        ],
+        title="Password: canary-title",
+    )
+    redacted = redact_credentials(parse_document(source, DOCX_MIME))
+    for canary in ("canary-fullwidth", "canary-generic", "canary-secret", "canary-title"):
+        assert canary not in redacted.model_text
+        assert canary not in (redacted.document.title or "")
+        assert canary not in redacted.audit_summary
 
 
 def test_pdf_has_page_anchors_and_detects_image_only_documents(tmp_path):
@@ -116,6 +134,23 @@ def test_plain_text_is_parseable(tmp_path):
     parsed = parse_document(source, "text/plain")
     assert parsed.title == "Synthetic title"
     assert parsed.section_named("Abstract").text == "plain text"
+
+
+def test_legacy_doc_uses_hardened_renderer(tmp_path, monkeypatch):
+    source = tmp_path / "legacy.doc"
+    source.write_bytes(b"legacy")
+
+    class FakeRenderer:
+        def __init__(self, *, timeout):
+            self.timeout = timeout
+
+        def convert_to_docx(self, source, output, profile):
+            assert profile is not None
+            return make_text_docx(output / "legacy.docx", ["Legacy study", "Abstract: legacy"])
+
+    monkeypatch.setattr(extraction, "DocumentRenderer", FakeRenderer)
+    parsed = extraction.parse_document(source, "application/msword")
+    assert parsed.title == "Legacy study"
 
 
 @pytest.mark.skipif(shutil.which("soffice") is None, reason="LibreOffice is not installed")

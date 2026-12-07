@@ -123,6 +123,27 @@ def test_timeout_terminates_process_group(tmp_path, monkeypatch):
     assert killed == [(process.pid, signal.SIGTERM)]
 
 
+def test_timeout_escalates_to_sigkill_for_stubborn_process(tmp_path, monkeypatch):
+    source = make_complex_docx(tmp_path / "source.docx")
+
+    class StubbornProcess:
+        pid = 987655
+
+        def communicate(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("soffice", timeout)
+            return b"", b""
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *args, **kwargs: StubbornProcess())
+    killed = []
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: killed.append((pid, sig)))
+    with pytest.raises(RenderingError, match="timed out"):
+        DocumentRenderer(timeout=0.01).render(
+            logical_document(DocumentType.MANUSCRIPT), source, tmp_path / "stubborn", True
+        )
+    assert killed == [(987655, signal.SIGTERM), (987655, signal.SIGKILL)]
+
+
 def test_concurrent_renders_use_independent_profiles(tmp_path):
     source = make_complex_docx(tmp_path / "source.docx")
 

@@ -40,6 +40,7 @@ from app.services.document_extraction import (
 from app.services.manuscript_model import ManuscriptModelClient, ManuscriptModelError
 from app.services.document_rendering import DocumentRenderer
 from app.services.manuscript_generation import ManuscriptGenerationService
+from app.workers.worker_control import LeaseLost, WorkCancelled
 
 _ALLOWED_METADATA_FIELDS = [
     "title",
@@ -231,7 +232,7 @@ class ManuscriptWorker:
         anchors: list[str],
     ) -> None:
         document = redacted.document
-        if document.title and not _looks_like_metadata(document):
+        if document.title and "[REDACTED_" not in document.title and not _looks_like_metadata(document):
             self._candidate(
                 job, item, field_path="title", value=document.title,
                 anchor=anchors[0], confidence=0.92, safe_for_review=True,
@@ -369,6 +370,19 @@ class ManuscriptWorker:
             )
         return classification.kind, classification.confidence, anchors
 
+    def _heartbeat_import(self, job_id: str) -> None:
+        job = self.db.scalar(
+            select(ManuscriptImportJob)
+            .where(ManuscriptImportJob.id == job_id)
+            .with_for_update()
+        )
+        if job is None or job.worker_id != self.worker_id:
+            raise LeaseLost("import lease is owned by another worker")
+        if job.cancel_requested or job.status == "CANCELLED":
+            raise WorkCancelled("import cancelled")
+        job.lease_expires_at = utc_now() + timedelta(minutes=5)
+        self.db.commit()
+
     def process_import(self, job_id: str) -> None:
         job = self.db.get(ManuscriptImportJob, job_id)
         if job is None:
@@ -398,6 +412,7 @@ class ManuscriptWorker:
             job.current_step = "ANALYZING"
             job.progress = 20
             for index, member in enumerate(result.members, 1):
+                self._heartbeat_import(job.id)
                 item = self._item(job, member)
                 item.review_status = "PENDING"
                 try:
@@ -408,7 +423,7 @@ class ManuscriptWorker:
                 redacted = redact_credentials(parsed)
                 parsed_documents[item.id] = redacted.document
                 item.parsed_summary = {
-                    "title": parsed.title,
+                    "title": redacted.document.title,
                     "table_count": parsed.table_count,
                     "image_count": parsed.image_count,
                     "equation_count": parsed.equation_count,
@@ -453,6 +468,7 @@ class ManuscriptWorker:
                         right_item.duplicate_group = group
 
             deduplicated_scores: list[MainCandidateScore] = []
+            self._heartbeat_import(job.id)
             score_positions: dict[str, int] = {}
             for score in main_scores:
                 candidate = self.db.get(ManuscriptImportItem, score.item_id)
@@ -514,6 +530,20 @@ class ManuscriptWorker:
                 allowed_fields={"status", "item_count"},
             )
             self.db.commit()
+        except LeaseLost:
+            self.db.rollback()
+            return
+        except WorkCancelled:
+            self.db.rollback()
+            job = self.db.get(ManuscriptImportJob, job_id)
+            if job is not None:
+                job.status = "CANCELLED"
+                job.current_step = "CANCELLED"
+                job.worker_id = None
+                job.lease_expires_at = None
+                job.completed_at = utc_now()
+                self.db.commit()
+            return
         except Exception as exc:
             self.db.rollback()
             job = self.db.get(ManuscriptImportJob, job_id)

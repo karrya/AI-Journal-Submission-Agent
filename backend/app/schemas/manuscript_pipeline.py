@@ -353,12 +353,12 @@ class DocumentGenerationRequest(InputModel):
 class DocumentUpdateRequest(InputModel):
     content: dict
     expected_version: int = Field(ge=1)
-    expected_content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expected_content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class DocumentVersionAction(InputModel):
     expected_version: int = Field(ge=1)
-    expected_content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expected_content_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class GenerationJobResponse(OutputModel):

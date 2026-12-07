@@ -3,8 +3,6 @@
 import hashlib
 import math
 import re
-import shutil
-import subprocess
 import tempfile
 import unicodedata
 from collections import Counter
@@ -13,6 +11,8 @@ from pathlib import Path
 
 from docx import Document
 from pypdf import PdfReader
+
+from app.services.document_rendering import DocumentRenderer, RenderingError
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _HEADING_PATTERN = re.compile(
@@ -220,39 +220,15 @@ def _parse_pdf(path: Path) -> ParsedDocument:
 
 
 def _convert_legacy_doc(path: Path) -> ParsedDocument:
-    executable = shutil.which("soffice")
-    if executable is None:
-        raise DocumentExtractionError("LibreOffice is unavailable")
     with tempfile.TemporaryDirectory(prefix="manuscript-doc-") as temporary:
         root = Path(temporary)
         output = root / "output"
         output.mkdir(mode=0o700)
         profile = root / "profile"
         try:
-            subprocess.run(
-                [
-                    executable,
-                    "--headless",
-                    "--norestore",
-                    "--nolockcheck",
-                    "--nodefault",
-                    "--nofirststartwizard",
-                    f"-env:UserInstallation={profile.as_uri()}",
-                    "--convert-to",
-                    "docx",
-                    "--outdir",
-                    str(output),
-                    str(path),
-                ],
-                check=True,
-                capture_output=True,
-                timeout=60,
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
+            converted = DocumentRenderer(timeout=60).convert_to_docx(path, output, profile)
+        except (OSError, RenderingError) as exc:
             raise DocumentExtractionError("DOC conversion failed") from exc
-        converted = output / f"{path.stem}.docx"
-        if not converted.is_file() or converted.stat().st_size == 0:
-            raise DocumentExtractionError("DOC conversion produced no DOCX")
         return _parse_docx(converted)
 
 
@@ -305,7 +281,7 @@ def _redact_text(text: str) -> tuple[str, list[tuple[str, str]]]:
         (
             "token",
             re.compile(
-                r"(?i)(?:access[_ -]?token|api[_ -]?key|令牌|密钥)\s*[:：=]\s*([^\s,;，；]+)"
+                r"(?i)(?:access[_ -]?token|api[_ -]?key|token|secret|secret[_ -]?key|令牌|密钥|秘密)\s*[:：=]\s*([^\s,;，；]+)"
             ),
             "[REDACTED_TOKEN]",
         ),
@@ -322,7 +298,7 @@ def _redact_text(text: str) -> tuple[str, list[tuple[str, str]]]:
             "[REDACTED_COOKIE]",
         ),
     )
-    redacted = text
+    redacted = unicodedata.normalize("NFKC", text)
     for category, pattern, replacement in patterns:
         def replace_secret(match: re.Match[str], *, kind=category, marker=replacement) -> str:
             secret = match.group(1) if match.lastindex else match.group(0)
@@ -341,6 +317,8 @@ def redact_text_credentials(text: str) -> str:
 
 def redact_credentials(document: ParsedDocument) -> RedactionResult:
     model_text, raw_findings = _redact_text(document.model_text)
+    redacted_title, title_findings = _redact_text(document.title or "")
+    raw_findings.extend(title_findings)
     sections: list[ParsedSection] = []
     for section in document.sections:
         redacted_section, _ = _redact_text(section.text)
@@ -361,6 +339,7 @@ def redact_credentials(document: ParsedDocument) -> RedactionResult:
     return RedactionResult(
         document=replace(
             document,
+            title=redacted_title or None,
             sections=tuple(sections),
             model_text=model_text,
         ),

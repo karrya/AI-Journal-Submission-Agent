@@ -3546,16 +3546,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DocumentVersionAction"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "请求成功",
@@ -10500,15 +10490,8 @@
             "title": "预期逻辑版本"
           },
           "expected_content_hash": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
             "title": "预期内容 SHA-256"
           }
         },
@@ -10516,7 +10499,8 @@
         "type": "object",
         "required": [
           "content",
-          "expected_version"
+          "expected_version",
+          "expected_content_hash"
         ],
         "title": "逻辑文档内容更新请求"
       },
@@ -10528,22 +10512,16 @@
             "title": "预期逻辑版本"
           },
           "expected_content_hash": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9a-f]{64}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
             "title": "预期内容 SHA-256"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "expected_version"
+          "expected_version",
+          "expected_content_hash"
         ],
         "title": "逻辑文档版本操作请求"
       },

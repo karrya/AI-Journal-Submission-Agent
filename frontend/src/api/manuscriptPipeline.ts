@@ -216,7 +216,7 @@ export async function getGenerationJob(jobId: string): Promise<GenerationJob> {
 }
 
 export async function cancelGeneration(jobId: string): Promise<GenerationJob> {
-  const response = await api.post<GenerationJob>(`/manuscript-generation-jobs/${encodeURIComponent(jobId)}/cancel`, { expected_version: 1 })
+  const response = await api.post<GenerationJob>(`/manuscript-generation-jobs/${encodeURIComponent(jobId)}/cancel`)
   return response.data
 }
 

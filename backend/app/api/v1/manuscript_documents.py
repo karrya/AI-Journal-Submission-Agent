@@ -83,7 +83,6 @@ def get_manuscript_generation(
 )
 def cancel_manuscript_generation(
     job_id: UUID,
-    payload: DocumentVersionAction,
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     principal: Annotated[Principal, Depends(require_csrf)],

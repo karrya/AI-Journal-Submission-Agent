@@ -18,6 +18,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   confirmed: [result: { job_id: string; manuscript_id: string; manuscript_version_id: string; generation_job_id: string }]
   'dirty-change': [dirty: boolean]
+  refresh: []
 }>()
 
 const ITEM_KINDS: ImportItemKind[] = [
@@ -78,6 +79,7 @@ async function mutateCandidate(
     const updated = await updateMetadataCandidate(props.review.job.id, candidate.id, payload)
     if (version !== reviewVersion) return
     candidates.value = candidates.value.map((item) => item.id === updated.id ? updated : item)
+    emit('refresh')
   } catch {
     if (version === reviewVersion) error.value = '无法保存元数据审核修改。'
   } finally {
@@ -111,6 +113,7 @@ async function selectMain(itemId: string): Promise<void> {
       if (item.id === previousId) return { ...item, kind: 'UNKNOWN', review_status: 'REJECTED' }
       return item
     })
+    emit('refresh')
   } catch {
     if (version === reviewVersion) {
       selectedMain.value = previousId
@@ -134,6 +137,7 @@ async function changeKind(item: ImportItem, event: Event): Promise<void> {
     })
     if (version === reviewVersion) {
       items.value = items.value.map((candidate) => candidate.id === item.id ? updated : candidate)
+      emit('refresh')
     }
   } catch {
     if (version === reviewVersion) error.value = '无法保存成员分类。'

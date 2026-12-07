@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { downloadFile, uploadFile } from '../../api/files'
+import { listAuthors, type AuthorResponse } from '../../api/authors'
+import { fetchAllPages } from '../../api/pagination'
 import { getManuscript, type Manuscript } from '../../api/manuscripts'
 import {
   approveDocument as approveDocumentRequest,
@@ -33,6 +35,7 @@ const review = ref<ImportReview | null>(null)
 const reviewLoading = ref(false)
 const reviewDirty = ref(false)
 const manuscript = ref<Manuscript | null>(null)
+const authorOptions = ref<AuthorResponse[]>([])
 const documents = ref<ManuscriptDocument[]>([])
 const generation = ref<GenerationJob | null>(null)
 const selectedId = ref('')
@@ -82,6 +85,17 @@ async function loadReview(): Promise<void> {
   }
 }
 
+async function loadAuthorOptions(): Promise<void> {
+  try {
+    const result = await fetchAllPages((page, pageSize) => listAuthors({
+      page, page_size: pageSize, sort: 'display_name', order: 'asc',
+    }))
+    authorOptions.value = result.items
+  } catch {
+    error.value = '无法加载作者匹配选项。'
+  }
+}
+
 async function initializeDocuments(): Promise<void> {
   if (!job.value?.manuscript_id) return
   const key = `${job.value.id}:${job.value.manuscript_id}`
@@ -91,6 +105,7 @@ async function initializeDocuments(): Promise<void> {
     manuscript.value = await getManuscript(job.value.manuscript_id)
     currentVersionId.value = manuscript.value.current_version_id ?? ''
     if (!currentVersionId.value) throw new Error('missing current version')
+    generationSequence += 1
     generation.value = await generateDocuments(
       job.value.manuscript_id,
       currentVersionId.value,
@@ -158,7 +173,7 @@ async function refresh(): Promise<void> {
     const result = await getManuscriptImport(props.jobId)
     if (current !== sequence) return
     job.value = result
-    if (result.status === 'AWAITING_REVIEW') await loadReview()
+    if (result.status === 'AWAITING_REVIEW') await Promise.all([loadReview(), loadAuthorOptions()])
     else if (result.status === 'COMPLETED') await initializeDocuments()
     else review.value = null
   } catch {
@@ -170,10 +185,11 @@ async function refresh(): Promise<void> {
 
 async function refreshGeneration(): Promise<void> {
   if (!generation.value) return
+  const jobId = generation.value.id
   const current = ++generationSequence
   try {
-    const result = await getGenerationJob(generation.value.id)
-    if (current !== generationSequence) return
+    const result = await getGenerationJob(jobId)
+    if (current !== generationSequence || generation.value?.id !== jobId) return
     generation.value = result
     await loadDocuments()
   } catch {
@@ -182,6 +198,7 @@ async function refreshGeneration(): Promise<void> {
 }
 
 async function applyGeneration(result: GenerationJob): Promise<void> {
+  generationSequence += 1
   generation.value = result
   if (result.target_document_id) {
     documentSequence += 1
@@ -292,6 +309,25 @@ async function retry(): Promise<void> {
   }
 }
 
+watch(() => props.jobId, async (nextId, previousId) => {
+  if (nextId === previousId) return
+  sequence += 1
+  reviewSequence += 1
+  documentSequence += 1
+  generationSequence += 1
+  initializedKey = ''
+  job.value = null
+  review.value = null
+  manuscript.value = null
+  documents.value = []
+  generation.value = null
+  selectedId.value = ''
+  currentVersionId.value = ''
+  error.value = ''
+  reviewDirty.value = false
+  await refresh()
+})
+
 onMounted(() => {
   void refresh()
   timer = setInterval(() => {
@@ -340,7 +376,9 @@ onUnmounted(() => {
         <ImportReviewStep
           v-if="review"
           :review="review"
+          :authors="authorOptions"
           @confirmed="importConfirmed"
+          @refresh="loadReview"
           @dirty-change="reviewDirty = $event"
         />
         <p v-else>{{ reviewLoading ? '正在加载拆分审核内容…' : '拆分完成，等待加载审核内容。' }}</p>

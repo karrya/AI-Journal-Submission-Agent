@@ -130,6 +130,25 @@ describe('ImportReviewStep', () => {
     expect(adapter.mock.calls).toHaveLength(0)
   })
 
+  it('refreshes server blockers after a successful review mutation', async () => {
+    const calls: InternalAxiosRequestConfig[] = []
+    api.defaults.adapter = vi.fn<AxiosAdapter>(async (config) => {
+      calls.push(config)
+      if (config.url?.endsWith('/confirm')) return success(config, {
+        job_id: job.id, manuscript_id: 'm1', manuscript_version_id: 'v1', generation_job_id: 'g1',
+      })
+      return success(config, { ...title, review_status: 'ACCEPTED' })
+    })
+    const wrapper = mountReview(reviewFixture({ blocking_issues: ['缺少已确认的 title'] }))
+    await wrapper.get('[data-test="candidate-title-accepted"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('refresh')).toBeTruthy()
+    await wrapper.setProps({ review: reviewFixture({ blocking_issues: [] }) })
+    await wrapper.get('[data-test="confirm-archive-import"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((config) => config.url?.endsWith('/confirm'))).toBe(true)
+  })
+
   it('does not apply a late candidate response after review props change', async () => {
     let resolvePatch!: (value: AxiosResponse) => void
     const pending = new Promise<AxiosResponse>((resolve) => { resolvePatch = resolve })

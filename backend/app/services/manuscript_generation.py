@@ -2,13 +2,16 @@
 
 import hashlib
 import shutil
+from datetime import timedelta
 from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from pydantic import TypeAdapter
 
 from app.core.config import get_settings
+from app.core.errors import AppError
 from app.models import (
     Author,
     AuthorEmail,
@@ -29,6 +32,7 @@ from app.models import (
 )
 from app.schemas.manuscript_pipeline import (
     CreditAssignment,
+    DocumentContent,
     DocumentStatus,
     DocumentType,
     MaterialDraftInput,
@@ -43,11 +47,13 @@ from app.services.document_templates import (
     AuthorContext,
     DocumentContext,
     build_document,
+    validate_for_approval,
 )
 from app.services.files import FileService
 from app.services.manuscript_documents import content_hash, document_file_type
 from app.services.manuscript_model import ManuscriptModelClient, ManuscriptModelError
 from app.services.storage import StorageService
+from app.workers.worker_control import LeaseLost, WorkCancelled
 
 
 class ManuscriptGenerationService:
@@ -87,7 +93,18 @@ class ManuscriptGenerationService:
         if target is not None and target.document_type == DocumentType.MANUSCRIPT.value:
             source_id = target.content.get("source_file_id")
             if source_id and source_id != str(UUID(int=0)):
-                record = self.db.get(ManuscriptFile, source_id)
+                record = self.db.scalar(
+                    select(ManuscriptFile)
+                    .join(FileFamily, FileFamily.id == ManuscriptFile.file_family_id)
+                    .where(
+                        ManuscriptFile.id == source_id,
+                        ManuscriptFile.manuscript_id == target.manuscript_id,
+                        ManuscriptFile.manuscript_version_id == target.manuscript_version_id,
+                        ManuscriptFile.deleted_at.is_(None),
+                        FileFamily.file_type == "main_manuscript",
+                        FileFamily.deleted_at.is_(None),
+                    )
+                )
                 if record is not None:
                     return record
         item = self.db.scalar(
@@ -294,12 +311,54 @@ class ManuscriptGenerationService:
             }
         ]
 
+    def _validate_target(
+        self, job: ManuscriptGenerationJob, document: ManuscriptDocument
+    ) -> None:
+        if job.target_document_id is None:
+            return
+        if (
+            job.target_document_id != document.id
+            or job.target_logical_version != document.logical_version
+            or job.target_content_hash != document.content_hash
+            or document.status == DocumentStatus.SUPERSEDED.value
+        ):
+            raise AppError(
+                409,
+                "DOCUMENT_VERSION_CONFLICT",
+                "目标任务的内容或逻辑版本已变化",
+            )
+        if job.rendition_kind == "FINAL":
+            content: DocumentContent = TypeAdapter(DocumentContent).validate_python(
+                document.content
+            )
+            if validate_for_approval(content):
+                raise AppError(
+                    409,
+                    "DOCUMENT_NOT_READY",
+                    "目标任务仍有未确认的修改",
+                )
+
+    def _heartbeat(self, job_id: str) -> None:
+        job = self.db.scalar(
+            select(ManuscriptGenerationJob)
+            .where(ManuscriptGenerationJob.id == job_id)
+            .with_for_update()
+        )
+        if job is None or job.worker_id != self.worker_id:
+            raise LeaseLost("generation lease is owned by another worker")
+        if job.cancel_requested or job.status == "CANCELLED":
+            raise WorkCancelled("generation cancelled")
+        job.lease_expires_at = utc_now() + timedelta(minutes=5)
+        self.db.commit()
+
     def _render_document(
         self,
         document: ManuscriptDocument,
         job: ManuscriptGenerationJob,
         context: DocumentContext,
     ) -> None:
+        self._heartbeat(job.id)
+        self._validate_target(job, document)
         kind = job.rendition_kind
         existing_pair = [
             self._existing_rendition(document.id, format, kind)
@@ -357,6 +416,9 @@ class ManuscriptGenerationService:
             draft,
             assets=assets,
         )
+        self._heartbeat(job.id)
+        self.db.refresh(document)
+        self._validate_target(job, document)
         user = self.db.get(User, job.created_by)
         if user is None:
             raise RenderingError("generation user is missing")
@@ -382,6 +444,7 @@ class ManuscriptGenerationService:
             kind=kind,
             sha256=rendered.pdf_sha256,
         )
+        self._heartbeat(job.id)
         self._clear_transient_issues(document)
         if kind == "FINAL":
             document.status = DocumentStatus.APPROVED.value
@@ -440,9 +503,16 @@ class ManuscriptGenerationService:
             raise ValueError("generation job does not exist")
         if job.status in {"COMPLETED", "CANCELLED"} or job.cancel_requested:
             return
+        if (
+            job.status == "PROCESSING"
+            and job.worker_id is not None
+            and job.worker_id != self.worker_id
+        ):
+            return
         job.status = "PROCESSING"
         job.current_step = "FINALIZING" if job.rendition_kind == "FINAL" else "GENERATING"
         job.worker_id = self.worker_id
+        job.lease_expires_at = utc_now() + timedelta(minutes=5)
         self.db.commit()
         failures = 0
         retryable = False
@@ -459,11 +529,12 @@ class ManuscriptGenerationService:
             else:
                 documents = []
                 for document_type in DocumentType:
+                    self._heartbeat(job.id)
                     document = self._ensure_document(job, document_type, context, source_path)
                     self.db.commit()
                     documents.append(document)
             for index, document in enumerate(documents, 1):
-                self.db.refresh(job)
+                self._heartbeat(job.id)
                 if job.cancel_requested:
                     job.status = "CANCELLED"
                     job.current_step = "CANCELLED"
@@ -471,11 +542,17 @@ class ManuscriptGenerationService:
                     break
                 try:
                     self._render_document(document, job, context)
+                except (WorkCancelled, LeaseLost):
+                    self.db.rollback()
+                    raise
                 except Exception as exc:
                     self.db.rollback()
                     failures += 1
                     if isinstance(exc, ManuscriptModelError):
                         retryable = retryable or exc.retryable
+                        code = exc.code
+                        message = str(exc)
+                    elif isinstance(exc, AppError):
                         code = exc.code
                         message = str(exc)
                     elif isinstance(exc, RenderingError):
@@ -488,12 +565,13 @@ class ManuscriptGenerationService:
                     last_code = code
                     current = self.db.get(ManuscriptDocument, document.id)
                     if current is not None:
-                        current.status = DocumentStatus.NEEDS_INPUT.value
-                        current.validation_issues = [
-                            *current.validation_issues,
-                            {"code": code, "message": message, "field_path": "", "blocking": True},
-                        ]
-                        self.db.commit()
+                        if current.status != DocumentStatus.SUPERSEDED.value:
+                            current.status = DocumentStatus.NEEDS_INPUT.value
+                            current.validation_issues = [
+                                *current.validation_issues,
+                                {"code": code, "message": message, "field_path": "", "blocking": True},
+                            ]
+                            self.db.commit()
                 job.progress = int(index / len(documents) * 100)
                 self.db.commit()
             if job.status != "CANCELLED":
@@ -519,16 +597,37 @@ class ManuscriptGenerationService:
                 allowed_fields={"status", "document_count"},
             )
             self.db.commit()
-        except Exception:
+        except LeaseLost:
+            self.db.rollback()
+            return
+        except WorkCancelled:
+            self.db.rollback()
+            job = self.db.get(ManuscriptGenerationJob, job_id)
+            if job is not None:
+                job.status = "CANCELLED"
+                job.current_step = "CANCELLED"
+                job.worker_id = None
+                job.lease_expires_at = None
+                job.completed_at = utc_now()
+                self.db.commit()
+            return
+        except Exception as exc:
             self.db.rollback()
             job = self.db.get(ManuscriptGenerationJob, job_id)
             if job is None:
                 raise RuntimeError("generation job disappeared") from None
             job.status = "FAILED"
             job.current_step = "GENERATION_FAILED"
-            job.last_error_code = "GENERATION_FAILED"
+            if isinstance(exc, ManuscriptModelError):
+                job.last_error_code = exc.code
+                job.retryable = exc.retryable
+            elif isinstance(exc, RenderingError):
+                job.last_error_code = "RENDERING_FAILED"
+                job.retryable = True
+            else:
+                job.last_error_code = "GENERATION_FAILED"
+                job.retryable = False
             job.last_error_message = "文档生成任务失败"
-            job.retryable = False
             job.worker_id = None
             job.lease_expires_at = None
             self.db.commit()

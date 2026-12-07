@@ -6,12 +6,18 @@ from uuid import uuid4
 import pytest
 
 from app.models import (
+    Author,
+    FileFamily,
+    Manuscript,
     ManuscriptDocument,
+    ManuscriptFile,
+    ManuscriptVersion,
     utc_now,
 )
 from app.schemas.manuscript_pipeline import (
     ConflictOfInterestContent,
     EthicsContent,
+    ManuscriptContent,
 )
 from app.workers.manuscript_worker import ManuscriptWorker
 from manuscript_pipeline_fakes import FakeDraftModel
@@ -103,7 +109,7 @@ def test_pending_approval_is_rejected(client, operator_context, committed_import
     document = create_document(db_session, committed_import, content)
     response = client.post(
         f"/api/v1/manuscript-documents/{document.id}/approve",
-        json={"expected_version": 1},
+        json={"expected_version": 1, "expected_content_hash": document.content_hash},
     )
     assert response.status_code == 409
     assert response.json()["code"] == "DOCUMENT_NOT_READY"
@@ -121,12 +127,12 @@ def test_regenerate_invalidates_stale_approval_and_approved_updates_create_child
 
     regenerated = client.post(
         f"/api/v1/manuscript-documents/{document.id}/regenerate",
-        json={"expected_version": 1},
+        json={"expected_version": 1, "expected_content_hash": document.content_hash},
     )
     assert regenerated.status_code == 202, regenerated.text
     stale = client.post(
         f"/api/v1/manuscript-documents/{document.id}/approve",
-        json={"expected_version": 1},
+        json={"expected_version": 1, "expected_content_hash": document.content_hash},
     )
     assert stale.status_code == 409
     assert stale.json()["code"] == "DOCUMENT_VERSION_CONFLICT"
@@ -135,9 +141,10 @@ def test_regenerate_invalidates_stale_approval_and_approved_updates_create_child
     assert [item["logical_version"] for item in history.json()["items"]] == [1, 2]
 
     child_id = regenerated.json()["target_document_id"]
+    child = db_session.get(ManuscriptDocument, child_id)
     approved = client.post(
         f"/api/v1/manuscript-documents/{child_id}/approve",
-        json={"expected_version": 2},
+        json={"expected_version": 2, "expected_content_hash": child.content_hash},
     )
     assert approved.status_code == 202, approved.text
     run_workers(db_session)
@@ -173,7 +180,7 @@ def test_explicit_not_applicable_can_be_approved_and_downloaded(
     document = create_document(db_session, committed_import, content)
     approved = client.post(
         f"/api/v1/manuscript-documents/{document.id}/approve",
-        json={"expected_version": 1},
+        json={"expected_version": 1, "expected_content_hash": document.content_hash},
     )
     assert approved.status_code == 202, approved.text
     run_workers(db_session)
@@ -204,11 +211,112 @@ def test_generation_cancellation_prevents_processing(
     client, operator_context, committed_import, db_session
 ):
     response = client.post(
-        f"/api/v1/manuscript-generation-jobs/{committed_import.generation_job_id}/cancel",
-        json={"expected_version": 1},
+        f"/api/v1/manuscript-generation-jobs/{committed_import.generation_job_id}/cancel"
     )
     assert response.status_code == 200, response.text
     assert response.json()["status"] == "CANCELLED"
     run_workers(db_session)
     documents = client.get(response.json()["documents_url"])
     assert documents.json()["items"] == []
+
+
+def create_victim_file(db_session, committed_import):
+    victim_owner = Author(display_name="Victim Owner", alternate_names=[])
+    db_session.add(victim_owner)
+    db_session.flush()
+    victim = Manuscript(
+        internal_number=f"VICTIM-{uuid4().hex}",
+        owner_author_id=victim_owner.id,
+        title="Victim manuscript",
+        abstract="Victim abstract",
+        keywords=[],
+        article_type="research",
+        language="en",
+    )
+    db_session.add(victim)
+    db_session.flush()
+    version = ManuscriptVersion(
+        manuscript_id=victim.id,
+        version_number=1,
+        metadata_snapshot={"title": "Victim manuscript", "authors": []},
+    )
+    db_session.add(version)
+    db_session.flush()
+    victim.current_version_id = version.id
+    db_session.flush()
+    family = FileFamily(
+        author_id=victim_owner.id,
+        manuscript_id=victim.id,
+        file_type="main_manuscript",
+        display_name="Victim main",
+    )
+    db_session.add(family)
+    db_session.flush()
+    file_id = str(uuid4())
+    record = ManuscriptFile(
+        id=file_id,
+        file_family_id=family.id,
+        manuscript_id=victim.id,
+        manuscript_version_id=version.id,
+        file_version=1,
+        original_filename="victim.docx",
+        stored_filename="victim.docx",
+        storage_path=f"tests/{file_id}.docx",
+        mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        extension=".docx",
+        size_bytes=1,
+        sha256="e" * 64,
+        scan_status="not_scanned",
+        integrity_status="normal",
+        status="active",
+        uploaded_by=None,
+    )
+    db_session.add(record)
+    db_session.commit()
+    return victim, version, record
+
+
+def test_document_list_rejects_cross_manuscript_version(
+    client, operator_context, committed_import, db_session
+):
+    victim, victim_version, _ = create_victim_file(db_session, committed_import)
+    victim_document = create_document(
+        db_session,
+        SimpleNamespace(manuscript_id=victim.id, version_id=victim_version.id),
+        ConflictOfInterestContent(
+            title="Victim COI",
+            statement="victim-content-marker",
+            confirmed_declaration="victim-content-marker",
+        ),
+    )
+    response = client.get(
+        f"/api/v1/manuscripts/{committed_import.manuscript_id}/versions/{victim_version.id}/documents"
+    )
+    assert response.status_code in {403, 404}
+    assert "victim-content-marker" not in response.text
+    assert victim_document.id not in response.text
+
+
+def test_main_source_update_rejects_other_manuscript_file(
+    client, operator_context, committed_import, db_session
+):
+    _, _, victim_file = create_victim_file(db_session, committed_import)
+    content = ManuscriptContent(
+        title="Own manuscript",
+        source_file_id=uuid4(),
+        language="en",
+    )
+    document = create_document(db_session, committed_import, content)
+    values = document.content
+    values["source_file_id"] = victim_file.id
+    response = client.put(
+        f"/api/v1/manuscript-documents/{document.id}",
+        json={
+            "content": values,
+            "expected_version": 1,
+            "expected_content_hash": document.content_hash,
+        },
+    )
+    assert response.status_code in {403, 404, 422}
+    db_session.expire_all()
+    assert db_session.get(ManuscriptDocument, document.id).content["source_file_id"] != victim_file.id

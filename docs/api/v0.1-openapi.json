@@ -14260,6 +14260,11 @@
             "type": "number",
             "title": "置信度"
           },
+          "safe_for_review": {
+            "type": "boolean",
+            "title": "是否允许在审核界面显示",
+            "default": false
+          },
           "matched_author_id": {
             "anyOf": [
               {

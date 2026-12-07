@@ -56,6 +56,7 @@ class ParsedDocument:
     image_count: int
     equation_count: int
     needs_ocr: bool = False
+    source_name: str = ""
 
     def section_named(self, name: str) -> ParsedSection:
         normalized = name.strip().casefold()
@@ -210,7 +211,9 @@ def _parse_pdf(path: Path) -> ParsedDocument:
             table_count=0,
             image_count=image_count,
             equation_count=0,
-            needs_ocr=page_count > 0 and not lines,
+            needs_ocr=page_count > 0 and (
+                not lines or len("\n".join(lines)) / page_count < 200
+            ),
         )
     except Exception as exc:
         raise DocumentExtractionError("PDF parsing failed") from exc
@@ -256,11 +259,11 @@ def _convert_legacy_doc(path: Path) -> ParsedDocument:
 def parse_document(path: Path, media_type: str) -> ParsedDocument:
     normalized = media_type.split(";", 1)[0].strip().lower()
     if normalized == DOCX_MIME or path.suffix.lower() == ".docx":
-        return _parse_docx(path)
+        return replace(_parse_docx(path), source_name=path.name)
     if normalized == "application/pdf" or path.suffix.lower() == ".pdf":
-        return _parse_pdf(path)
+        return replace(_parse_pdf(path), source_name=path.name)
     if normalized == "application/msword" or path.suffix.lower() == ".doc":
-        return _convert_legacy_doc(path)
+        return replace(_convert_legacy_doc(path), source_name=path.name)
     if normalized in {"text/plain", "text/markdown"} or path.suffix.lower() in {
         ".txt",
         ".md",
@@ -279,6 +282,7 @@ def parse_document(path: Path, media_type: str) -> ParsedDocument:
             table_count=0,
             image_count=0,
             equation_count=0,
+            source_name=path.name,
         )
     raise DocumentExtractionError("unsupported document type")
 
@@ -399,12 +403,32 @@ def _title_similarity(left: str, right: str) -> float:
     return difflib.SequenceMatcher(None, left, right).ratio()
 
 
+def _base_name(document: ParsedDocument) -> str:
+    name = unicodedata.normalize("NFC", document.source_name).casefold()
+    for _ in range(2):
+        for suffix in (".docx", ".pdf", ".doc"):
+            if name.endswith(suffix):
+                name = name[: -len(suffix)]
+                break
+    return name
+
+
 def compare_documents(left: ParsedDocument, right: ParsedDocument) -> DuplicateEvidence:
     title_similarity = _title_similarity(_normalized_title(left), _normalized_title(right))
     body_similarity = _cosine(_body_tokens(left), _body_tokens(right))
     same_hash = left.sha256 == right.sha256
     substantial = len(left.model_text) >= 100 and len(right.model_text) >= 100
-    duplicate = same_hash or (
+    same_base = bool(_base_name(left)) and _base_name(left) == _base_name(right)
+    left_doc = left.source_name.lower().endswith((".docx", ".doc"))
+    right_doc = right.source_name.lower().endswith((".docx", ".doc"))
+    left_pdf = left.source_name.lower().endswith(".pdf")
+    right_pdf = right.source_name.lower().endswith(".pdf")
+    scanned_duplicate = (
+        same_base
+        and ((left_doc and right_pdf) or (right_doc and left_pdf))
+        and (left.needs_ocr or right.needs_ocr)
+    )
+    duplicate = same_hash or scanned_duplicate or (
         substantial
         and (
             (title_similarity >= 0.9 and body_similarity >= 0.85)

@@ -109,6 +109,7 @@ def upgrade() -> None:
         sa.Column("value_hash", sa.CHAR(64), nullable=False),
         sa.Column("source_anchor", sa.JSON(), nullable=False),
         sa.Column("confidence", sa.Float(), nullable=False),
+        sa.Column("safe_for_review", sa.Boolean(), nullable=False),
         sa.Column("matched_author_id", sa.CHAR(36), sa.ForeignKey("authors.id", ondelete="RESTRICT"), nullable=True),
         sa.Column("review_status", sa.VARCHAR(32), nullable=False),
         sa.Column("reviewed_by", sa.CHAR(36), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=True),

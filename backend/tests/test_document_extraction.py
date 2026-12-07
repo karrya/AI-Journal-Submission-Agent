@@ -92,6 +92,24 @@ def test_duplicate_detection_uses_content_not_filenames(tmp_path):
     assert compare_documents(docx, different).is_duplicate is False
 
 
+def test_same_base_scanned_pdf_is_a_duplicate_but_readable_unrelated_pdf_is_not(tmp_path):
+    lines = [
+        "Same study",
+        "Abstract: a shared title with a long body.",
+        "1 Introduction",
+        "domain-specific-body " * 50,
+    ]
+    docx = parse_document(make_text_docx(tmp_path / "same.docx", lines), DOCX_MIME)
+    scanned = parse_document(make_pdf(tmp_path / "same.pdf", [[]]), PDF_MIME)
+    assert compare_documents(docx, scanned).is_duplicate is True
+
+    unrelated = parse_document(
+        make_pdf(tmp_path / "same.pdf", [["Different title", "Unrelated body " * 100]]),
+        PDF_MIME,
+    )
+    assert compare_documents(docx, unrelated).is_duplicate is False
+
+
 def test_plain_text_is_parseable(tmp_path):
     source = tmp_path / "notes.txt"
     source.write_text("Synthetic title\nAbstract: plain text", encoding="utf-8")

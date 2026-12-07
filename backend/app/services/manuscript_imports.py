@@ -286,7 +286,7 @@ class ManuscriptImportService(ManuscriptService):
             candidates=[
                 MetadataCandidateReviewResponse.model_validate(candidate)
                 for candidate in candidates
-                if not item_map[candidate.item_id].sensitive
+                if not item_map[candidate.item_id].sensitive or candidate.safe_for_review
             ],
             requires_main_selection=bool(job.review_summary.get("requires_main_selection")),
             blocking_issues=issues,

@@ -194,6 +194,7 @@ class ManuscriptWorker:
         value,
         anchor: str,
         confidence: float,
+        safe_for_review: bool = False,
     ) -> None:
         if value is None or value == "":
             return
@@ -218,6 +219,7 @@ class ManuscriptWorker:
                 value_hash=value_hash,
                 source_anchor={"key": anchor},
                 confidence=confidence,
+                safe_for_review=safe_for_review,
             )
         )
 
@@ -232,7 +234,7 @@ class ManuscriptWorker:
         if document.title and not _looks_like_metadata(document):
             self._candidate(
                 job, item, field_path="title", value=document.title,
-                anchor=anchors[0], confidence=0.92,
+                anchor=anchors[0], confidence=0.92, safe_for_review=True,
             )
         for section in document.sections:
             normalized = section.heading.strip().casefold()
@@ -240,7 +242,7 @@ class ManuscriptWorker:
             if normalized == "abstract" or normalized == "摘要":
                 self._candidate(
                     job, item, field_path="abstract", value=section.text,
-                    anchor=anchor, confidence=0.96,
+                    anchor=anchor, confidence=0.96, safe_for_review=True,
                 )
             if normalized in {"keywords", "keyword", "关键词"}:
                 keywords = [
@@ -250,7 +252,7 @@ class ManuscriptWorker:
                 ]
                 self._candidate(
                     job, item, field_path="keywords", value=keywords,
-                    anchor=anchor, confidence=0.96,
+                    anchor=anchor, confidence=0.96, safe_for_review=True,
                 )
 
     def _local_metadata_candidates(
@@ -274,7 +276,8 @@ class ManuscriptWorker:
             )
             anchor = _anchor_key(source.anchor) if source else anchors[0]
             self._candidate(
-                job, item, field_path=field, value=value, anchor=anchor, confidence=confidence
+                job, item, field_path=field, value=value, anchor=anchor, confidence=confidence,
+                safe_for_review=True,
             )
 
         for index, line in enumerate(lines):

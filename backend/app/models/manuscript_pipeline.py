@@ -124,6 +124,7 @@ class ManuscriptMetadataCandidate(UUIDPrimaryKeyMixin, CreatedUpdatedMixin, Base
     value_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     source_anchor: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    safe_for_review: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     matched_author_id: Mapped[str | None] = mapped_column(
         CHAR(36), ForeignKey("authors.id", ondelete="RESTRICT"), nullable=True
     )

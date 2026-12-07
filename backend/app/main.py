@@ -420,6 +420,7 @@ _OPENAPI_FIELD_TITLES = {
     "blocking_issues": "阻塞问题列表",
     "blocking": "是否阻塞正式导出",
     "sensitive_message": "敏感信息提示",
+    "safe_for_review": "是否允许在审核界面显示",
     "member_name": "压缩包成员路径",
     "sensitive": "是否包含敏感信息",
     "kind": "类型",

@@ -154,6 +154,7 @@ class MetadataCandidateReviewResponse(OutputModel):
     original_value_json: JsonValue
     source_anchor: dict
     confidence: float
+    safe_for_review: bool = False
     matched_author_id: UUID | None
     review_status: ReviewStatus
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { listAuthors, type AuthorResponse } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
@@ -19,6 +19,7 @@ import { fetchAllPages } from '../../api/pagination'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
 import AppModal from '../../components/AppModal.vue'
+import ArchiveUploadStep from '../../components/manuscripts/ArchiveUploadStep.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
 import { useAuthStore } from '../../stores/auth'
 import {
@@ -59,12 +60,31 @@ const showAuthorship = ref(false)
 const showVersion = ref(false)
 const versionModal = ref<InstanceType<typeof AppModal> | null>(null)
 const showUpload = ref(false)
+const showArchive = ref(false)
+const archiveJobId = ref('')
+const continueArchive = ref<HTMLButtonElement | null>(null)
+const archiveOwners = computed(() => {
+  if (!manuscript.value) return []
+  const owner = manuscript.value.authors.find(
+    (author) => author.author_id === manuscript.value?.owner_author_id,
+  )
+  return [{
+    id: manuscript.value.owner_author_id,
+    display_name: owner?.display_name ?? '所有者作者',
+  }]
+})
 const authorshipDirty = ref(false)
 const uploadDirty = ref(false)
 const uploadBusy = ref(false)
 const downloadingId = ref<string | null>(null)
 const fileError = ref('')
 let loadSequence = 0
+
+async function archiveUploaded(jobId: string): Promise<void> {
+  archiveJobId.value = jobId
+  await nextTick()
+  continueArchive.value?.click()
+}
 
 const metadata = reactive({
   title: '', abstract: '', keywords: '', article_type: '', subject_field: '', language: '',
@@ -386,6 +406,19 @@ watch(() => props.manuscriptId, () => {
         <p>{{ manuscript.internal_number }} · {{ displayText(MANUSCRIPT_STATUS_LABELS, manuscript.status) }}</p>
         <p v-if="currentVersion">当前版本：{{ currentVersion.version_number }}<span v-if="currentVersion.label"> · {{ currentVersion.label }}</span></p>
         <p v-else>暂无当前版本。</p>
+        <button v-if="canManage && manuscript.status !== 'archived'" class="action-button action-button--create" data-test="import-archive" type="button" @click="archiveJobId = ''; showArchive = true">导入压缩包</button>
+        <AppModal v-model="showArchive" title="导入压缩包" description="审核拆分结果后创建新稿件版本，不覆盖历史文件。" width="720px">
+          <ArchiveUploadStep
+            v-if="!archiveJobId"
+            :owners="archiveOwners"
+            :manuscript-id="manuscript.id"
+            :fixed-owner-id="manuscript.owner_author_id"
+            @uploaded="archiveUploaded($event.id)"
+          />
+          <RouterLink v-else custom :to="`/manuscripts/imports/${archiveJobId}`" v-slot="{ navigate }">
+            <button ref="continueArchive" class="action-button action-button--create" type="button" @click="showArchive = false; navigate()">进入导入工作台</button>
+          </RouterLink>
+        </AppModal>
       </header>
 
       <section aria-labelledby="working-metadata-title">

@@ -71,6 +71,13 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/manuscripts/imports/:jobId',
+    name: 'manuscript-import-pipeline',
+    component: () => import('../views/manuscripts/ManuscriptPipelineView.vue'),
+    props: (route) => ({ jobId: String(route.params.jobId) }),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/manuscripts/:manuscriptId',
     name: 'manuscript-detail',
     component: () => import('../views/manuscripts/ManuscriptDetailView.vue'),

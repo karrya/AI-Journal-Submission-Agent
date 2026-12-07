@@ -1,0 +1,169 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import { api } from '../../api/client'
+import { createAppRouter } from '../../router'
+import { useAuthStore, type User } from '../../stores/auth'
+import ManuscriptDetailView from './ManuscriptDetailView.vue'
+import ManuscriptListView from './ManuscriptListView.vue'
+
+const operator: User = {
+  id: 'u1', username: 'operator', display_name: 'Operator', roles: ['submission_operator'],
+  status: 'active', must_change_password: false, last_login_at: null,
+}
+const owner = {
+  id: 'a1', display_name: 'Owner One', alternate_names: [], status: 'active',
+  orcid: null, created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+}
+const now = '2026-12-07T00:00:00Z'
+const job = {
+  id: 'job-1', manuscript_id: null, owner_author_id: 'a1', status: 'PENDING', current_step: 'UPLOADED',
+  progress: 0, attempt_count: 0, retryable: false, created_at: now, updated_at: now,
+}
+const manuscript = {
+  id: 'm1', internal_number: 'MS-1', owner_author_id: 'a1', title: 'Working title',
+  abstract: 'Abstract', keywords: [], article_type: 'research', language: 'en', status: 'draft',
+  current_version_id: 'v1',
+  authors: [{ author_id: 'a1', display_name: 'Owner One', position: 1, is_corresponding: true }],
+  created_at: now, updated_at: now,
+}
+const snapshot = {
+  owner_author_id: 'a1', title: 'Working title', abstract: 'Abstract', keywords: [],
+  article_type: 'research', language: 'en', authors: manuscript.authors,
+}
+const version = { id: 'v1', manuscript_id: 'm1', version_number: 1, label: null, metadata_snapshot: snapshot, created_at: now, created_by: 'u1' }
+const emptyPage = { items: [], page: 1, page_size: 20, total: 0 }
+
+function success(config: InternalAxiosRequestConfig, data: unknown, status = 200): AxiosResponse {
+  return { data, status, statusText: String(status), headers: {}, config }
+}
+
+async function setArchive(wrapper: VueWrapper, name = 'varying-name.zip'): Promise<void> {
+  const input = wrapper.get('[data-test="archive-file"]')
+  Object.defineProperty(input.element, 'files', {
+    value: [new File(['zip'], name, { type: 'application/zip' })], configurable: true,
+  })
+  await input.trigger('change')
+}
+
+describe('Manuscript archive upload workflow', () => {
+  let wrappers: VueWrapper[]
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useAuthStore().setSession(operator, 'csrf')
+    wrappers = []
+  })
+
+  afterEach(() => {
+    wrappers.forEach((wrapper) => wrapper.unmount())
+    vi.restoreAllMocks()
+  })
+
+  function track(wrapper: VueWrapper): VueWrapper {
+    wrappers.push(wrapper)
+    return wrapper
+  }
+
+  it('uploads an archive with progress and enters the review workflow', async () => {
+    const calls: InternalAxiosRequestConfig[] = []
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      calls.push(config)
+      if (config.url === '/authors') return success(config, { ...emptyPage, items: [owner], total: 1 })
+      if (config.method === 'post' && config.url === '/manuscript-imports') {
+        config.onUploadProgress?.({ loaded: 1, total: 2, bytes: 1, lengthComputable: true })
+        return success(config, job, 202)
+      }
+      if (config.url === '/manuscript-imports/job-1') return success(config, job)
+      return success(config, emptyPage)
+    })
+    api.defaults.adapter = adapter
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/manuscripts')
+    await router.isReady()
+    const wrapper = track(mount(ManuscriptListView, {
+      global: { plugins: [router], stubs: { teleport: true, transition: false } },
+    }))
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="add-manuscript"]').exists()).toBe(true)
+    await wrapper.get('[data-test="open-archive-import"]').trigger('click')
+    await flushPromises()
+    await setArchive(wrapper)
+    await wrapper.get('[data-test="archive-owner"]').setValue('a1')
+    await wrapper.get('form.archive-form').trigger('submit')
+    await flushPromises()
+
+    await vi.waitFor(() => { expect(router.currentRoute.value.fullPath).toBe('/manuscripts/imports/job-1') })
+    const request = calls.find((config) => config.method === 'post' && config.url === '/manuscript-imports')
+    expect(request?.data.get('owner_author_id')).toBe('a1')
+    expect(request?.data.get('archive').name).toBe('varying-name.zip')
+  })
+
+  it('prevents duplicate submissions and exposes upload progress', async () => {
+    let resolveImport!: (value: AxiosResponse) => void
+    const pending = new Promise<AxiosResponse>((resolve) => { resolveImport = resolve })
+    let importCalls = 0
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/authors') return success(config, { ...emptyPage, items: [owner], total: 1 })
+      if (config.method === 'post' && config.url === '/manuscript-imports') {
+        importCalls += 1
+        config.onUploadProgress?.({ loaded: 1, total: 2, bytes: 1, lengthComputable: true })
+        return pending
+      }
+      if (config.url === '/manuscript-imports/job-1') return success(config, job)
+      return success(config, emptyPage)
+    })
+    api.defaults.adapter = adapter
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/manuscripts')
+    await router.isReady()
+    const wrapper = track(mount(ManuscriptListView, {
+      global: { plugins: [router], stubs: { teleport: true, transition: false } },
+    }))
+    await flushPromises()
+    await wrapper.get('[data-test="open-archive-import"]').trigger('click')
+    await flushPromises()
+    await setArchive(wrapper, 'different.rar')
+    await wrapper.get('[data-test="archive-owner"]').setValue('a1')
+    await wrapper.get('form.archive-form').trigger('submit')
+    await wrapper.get('form.archive-form').trigger('submit')
+
+    expect(importCalls).toBe(1)
+    expect(wrapper.get('[data-test="archive-upload-progress"]').attributes('value')).toBe('50')
+    resolveImport(success({} as InternalAxiosRequestConfig, job, 202))
+    await flushPromises()
+    await vi.waitFor(() => { expect(router.currentRoute.value.fullPath).toBe('/manuscripts/imports/job-1') })
+  })
+
+  it('imports an archive from an existing manuscript detail', async () => {
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/manuscripts/m1') return success(config, manuscript)
+      if (config.url === '/manuscripts/m1/versions') return success(config, { items: [version], page: 1, page_size: 20, total: 1 })
+      if (config.url === '/manuscripts/m1/versions/v1') return success(config, version)
+      if (config.url === '/manuscripts/m1/versions/v1/files') return success(config, emptyPage)
+      if (config.url === '/authors') return success(config, { ...emptyPage, items: [owner], total: 1 })
+      if (config.method === 'post' && config.url === '/manuscript-imports') return success(config, job, 202)
+      if (config.url === '/manuscript-imports/job-1') return success(config, job)
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    api.defaults.adapter = adapter
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/manuscripts/m1')
+    await router.isReady()
+    const wrapper = track(mount(ManuscriptDetailView, {
+      props: { manuscriptId: 'm1' },
+      global: { plugins: [router], stubs: { teleport: true, transition: false } },
+    }))
+    await flushPromises()
+    await wrapper.get('[data-test="import-archive"]').trigger('click')
+    await setArchive(wrapper, 'source.7z')
+    await wrapper.get('form.archive-form').trigger('submit')
+    await flushPromises()
+
+    await vi.waitFor(() => { expect(router.currentRoute.value.fullPath).toBe('/manuscripts/imports/job-1') })
+    const request = adapter.mock.calls.find(([config]) => config.method === 'post' && config.url === '/manuscript-imports')?.[0]
+    expect(request?.data.get('manuscript_id')).toBe('m1')
+  })
+})

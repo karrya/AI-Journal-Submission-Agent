@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { listAuthors, type AuthorResponse, type SortOrder } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
@@ -15,6 +15,7 @@ import {
 import { fetchAllPages } from '../../api/pagination'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import AppModal from '../../components/AppModal.vue'
+import ArchiveUploadStep from '../../components/manuscripts/ArchiveUploadStep.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
 import { useAuthStore } from '../../stores/auth'
 import { displayText, MANUSCRIPT_STATUS_LABELS } from '../../utils/display'
@@ -39,6 +40,9 @@ const query = reactive({
 let loadSequence = 0
 
 const showCreate = ref(false)
+const showArchive = ref(false)
+const archiveJobId = ref('')
+const continueButton = ref<HTMLButtonElement | null>(null)
 const createStep = ref<1 | 2 | 3>(1)
 const createModal = ref<InstanceType<typeof AppModal> | null>(null)
 const creating = ref(false)
@@ -98,11 +102,7 @@ function changePage(page: number): void {
   void load()
 }
 
-async function openCreate(): Promise<void> {
-  if (!canCreate.value) return
-  showCreate.value = true
-  createStep.value = 1
-  createError.value = ''
+async function ensureAuthorOptions(): Promise<void> {
   if (authorOptionsLoaded.value) return
   try {
     const result = await fetchAllPages((page, pageSize) => listAuthors({
@@ -113,6 +113,28 @@ async function openCreate(): Promise<void> {
   } catch (error) {
     createError.value = safeError(error, '无法加载已授权的所有者选项。')
   }
+}
+
+async function openCreate(): Promise<void> {
+  if (!canCreate.value) return
+  showCreate.value = true
+  createStep.value = 1
+  createError.value = ''
+  await ensureAuthorOptions()
+}
+
+async function openArchive(): Promise<void> {
+  if (!canCreate.value) return
+  archiveJobId.value = ''
+  showArchive.value = true
+  createError.value = ''
+  await ensureAuthorOptions()
+}
+
+async function archiveUploaded(jobId: string): Promise<void> {
+  archiveJobId.value = jobId
+  await nextTick()
+  continueButton.value?.click()
 }
 
 function ownerChanged(): void {
@@ -214,8 +236,19 @@ onMounted(() => void load())
         </select>
       </label>
       <button class="action-button action-button--neutral" type="button" data-test="apply-filters" @click="applyFilters">应用筛选</button>
-      <button v-if="canCreate" class="action-button action-button--create" type="button" data-test="add-manuscript" @click="openCreate">新建稿件</button>
+      <button v-if="canCreate" class="action-button action-button--create" type="button" data-test="add-manuscript" @click="openCreate">手工新建</button>
+      <button v-if="canCreate" class="action-button action-button--create" type="button" data-test="open-archive-import" @click="openArchive">上传压缩包新建稿件</button>
     </div>
+
+    <AppModal v-model="showArchive" title="上传压缩包新建稿件" description="自动拆分内容并生成元数据候选；确认前不会写入正式稿件。" width="720px">
+      <ArchiveUploadStep v-if="!archiveJobId" :owners="authorOptions" @uploaded="archiveUploaded($event.id)" />
+      <RouterLink v-else custom :to="`/manuscripts/imports/${archiveJobId}`" v-slot="{ navigate }">
+        <button ref="continueButton" class="action-button action-button--create" type="button" data-test="continue-archive-import" @click="showArchive = false; navigate()">
+          解析任务已创建，进入工作台
+        </button>
+      </RouterLink>
+      <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
+    </AppModal>
 
     <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
 

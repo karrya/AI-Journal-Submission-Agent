@@ -7,6 +7,8 @@ import { createAppRouter } from '../../router'
 import { useAuthStore, type User } from '../../stores/auth'
 import ManuscriptDetailView from './ManuscriptDetailView.vue'
 import ManuscriptListView from './ManuscriptListView.vue'
+import ManuscriptPipelineView from './ManuscriptPipelineView.vue'
+import { makeDocument } from '../../test/manuscriptDocuments'
 
 const operator: User = {
   id: 'u1', username: 'operator', display_name: 'Operator', roles: ['submission_operator'],
@@ -165,5 +167,46 @@ describe('Manuscript archive upload workflow', () => {
     await vi.waitFor(() => { expect(router.currentRoute.value.fullPath).toBe('/manuscripts/imports/job-1') })
     const request = adapter.mock.calls.find(([config]) => config.method === 'post' && config.url === '/manuscript-imports')?.[0]
     expect(request?.data.get('manuscript_id')).toBe('m1')
+  })
+
+  it('ignores a late document response after selecting a newer version', async () => {
+    const completed = { ...job, status: 'COMPLETED', manuscript_id: 'm1', current_step: 'COMPLETED' }
+    const first = makeDocument('MANUSCRIPT', 1)
+    const second = makeDocument('MANUSCRIPT', 2)
+    const generation = {
+      id: 'g1', manuscript_id: 'm1', manuscript_version_id: 'v1', status: 'COMPLETED',
+      current_step: 'AWAITING_APPROVAL', progress: 100, attempt_count: 1, retryable: false,
+      documents_url: '/manuscripts/m1/versions/v1/documents', target_document_id: null,
+      created_at: now, completed_at: now,
+    }
+    let resolveDocument!: (value: AxiosResponse) => void
+    const pending = new Promise<AxiosResponse>((resolve) => { resolveDocument = resolve })
+    const adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/manuscript-imports/job-1') return success(config, completed)
+      if (config.url === '/manuscripts/m1') return success(config, manuscript)
+      if (config.url?.endsWith('/documents/generate')) return success(config, generation, 202)
+      if (config.url?.endsWith('/documents')) return success(config, { items: [first, second] })
+      if (config.url === `/manuscript-documents/${first.id}`) return pending
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    api.defaults.adapter = adapter
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/manuscripts/imports/job-1')
+    await router.isReady()
+    track(mount(ManuscriptPipelineView, {
+      props: { jobId: 'job-1' },
+      attachTo: document.body,
+      global: { plugins: [router], stubs: { teleport: true, transition: false } },
+    }))
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test="document-version-select"]')).not.toBeNull()
+    })
+    const select = document.querySelector('[data-test="document-version-select"]') as HTMLSelectElement
+    select.value = second.id
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    resolveDocument(success({} as InternalAxiosRequestConfig, first))
+    await flushPromises()
+    expect(document.querySelector('[data-test="document-version"]')?.textContent).toContain('2')
   })
 })

@@ -165,6 +165,7 @@ EXPECTED_ROUTES = {
     ("GET", "/manuscripts/{manuscript_id}/versions/{version_id}/documents", "DocumentListResponse"),
     ("POST", "/manuscript-generation-jobs/{job_id}/cancel", "GenerationJobResponse"),
     ("POST", "/manuscript-generation-jobs/{job_id}/retry", "GenerationJobResponse"),
+    ("GET", "/manuscript-generation-jobs/{job_id}", "GenerationJobResponse"),
     ("GET", "/manuscript-documents/{document_id}", "ManuscriptDocumentResponse"),
     ("PUT", "/manuscript-documents/{document_id}", "ManuscriptDocumentResponse"),
     ("POST", "/manuscript-documents/{document_id}/approve", "GenerationJobResponse"),

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from uuid import UUID
 
 from pydantic import TypeAdapter
 from typing import Protocol
@@ -187,7 +188,9 @@ class ManuscriptDocumentService(ManuscriptService):
     def get_document(self, document_id: str) -> ManuscriptDocumentResponse:
         return self._document_response(self._get_document(document_id))
 
-    def list_documents(self, manuscript_id: str, version_id: str) -> DocumentListResponse:
+    def list_documents(
+        self, manuscript_id: str, version_id: str, *, include_history: bool = False
+    ) -> DocumentListResponse:
         self.get_owned_manuscript(manuscript_id, Permission.MANUSCRIPT_READ)
         records = self.db.scalars(
             select(ManuscriptDocument)
@@ -199,10 +202,19 @@ class ManuscriptDocumentService(ManuscriptService):
             current = latest.get(record.document_type)
             if current is None or record.logical_version > current.logical_version:
                 latest[record.document_type] = record
-        ordered = sorted(
-            latest.values(),
-            key=lambda item: list(DocumentType).index(DocumentType(item.document_type)),
-        )
+        if include_history:
+            ordered = sorted(
+                records,
+                key=lambda item: (
+                    list(DocumentType).index(DocumentType(item.document_type)),
+                    item.logical_version,
+                ),
+            )
+        else:
+            ordered = sorted(
+                latest.values(),
+                key=lambda item: list(DocumentType).index(DocumentType(item.document_type)),
+            )
         return DocumentListResponse(
             items=[self._document_response(record) for record in ordered]
         )
@@ -304,9 +316,11 @@ class ManuscriptDocumentService(ManuscriptService):
             if target is not document
             else DocumentStatus.NEEDS_INPUT.value if issues else DocumentStatus.READY.value
         )
-        self._queue_document(target, kind="DRAFT", prefix="update")
+        generation = self._queue_document(target, kind="DRAFT", prefix="update")
         self.db.commit()
-        return self._document_response(target)
+        return self._document_response(target).model_copy(
+            update={"generation_job_id": UUID(generation.id)}
+        )
 
     def regenerate(
         self, document_id: str, action: DocumentVersionAction

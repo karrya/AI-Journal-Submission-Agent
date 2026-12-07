@@ -84,6 +84,7 @@ export interface ManuscriptDocument {
   approved_at?: string | null
   created_at: string
   renditions: DocumentRendition[]
+  generation_job_id?: string | null
 }
 
 export interface GenerationJob {
@@ -142,6 +143,7 @@ export async function updateImportItem(jobId: string, itemId: string, payload: {
 
 export async function updateMetadataCandidate(jobId: string, candidateId: string, payload: {
   review_status?: 'ACCEPTED' | 'REJECTED' | 'EDITED'
+  matched_author_id?: string | null
   value?: unknown
 }): Promise<MetadataCandidate> {
   const response = await api.patch<MetadataCandidate>(`/manuscript-imports/${encodeURIComponent(jobId)}/candidates/${encodeURIComponent(candidateId)}`, payload)
@@ -173,8 +175,8 @@ export async function generateDocuments(manuscriptId: string, versionId: string,
   return response.data
 }
 
-export async function listDocuments(manuscriptId: string, versionId: string): Promise<ManuscriptDocument[]> {
-  const response = await api.get<{ items: ManuscriptDocument[] }>(`/manuscripts/${encodeURIComponent(manuscriptId)}/versions/${encodeURIComponent(versionId)}/documents`)
+export async function listDocuments(manuscriptId: string, versionId: string, includeHistory = true): Promise<ManuscriptDocument[]> {
+  const response = await api.get<{ items: ManuscriptDocument[] }>(`/manuscripts/${encodeURIComponent(manuscriptId)}/versions/${encodeURIComponent(versionId)}/documents`, { params: { include_history: includeHistory } })
   return response.data.items
 }
 
@@ -205,6 +207,11 @@ export async function regenerateDocument(documentId: string, payload: {
   expected_content_hash?: string
 }): Promise<GenerationJob> {
   const response = await api.post<GenerationJob>(`/manuscript-documents/${encodeURIComponent(documentId)}/regenerate`, payload)
+  return response.data
+}
+
+export async function getGenerationJob(jobId: string): Promise<GenerationJob> {
+  const response = await api.get<GenerationJob>(`/manuscript-generation-jobs/${encodeURIComponent(jobId)}`)
   return response.data
 }
 

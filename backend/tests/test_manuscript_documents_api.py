@@ -84,6 +84,9 @@ def test_generates_eight_documents_and_sixteen_renditions(
         json={"idempotency_key": "generate-eight-docs-01"},
     )
     assert repeat.json()["id"] == response.json()["id"]
+    generation = client.get(f"/api/v1/manuscript-generation-jobs/{response.json()['id']}")
+    assert generation.status_code == 200, generation.text
+    assert generation.json()["documents_url"] == response.json()["documents_url"]
 
     run_workers(db_session)
     documents = client.get(response.json()["documents_url"])
@@ -127,6 +130,9 @@ def test_regenerate_invalidates_stale_approval_and_approved_updates_create_child
     )
     assert stale.status_code == 409
     assert stale.json()["code"] == "DOCUMENT_VERSION_CONFLICT"
+    history = client.get(regenerated.json()["documents_url"], params={"include_history": True})
+    assert history.status_code == 200, history.text
+    assert [item["logical_version"] for item in history.json()["items"]] == [1, 2]
 
     child_id = regenerated.json()["target_document_id"]
     approved = client.post(

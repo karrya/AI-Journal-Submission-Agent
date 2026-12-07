@@ -3416,6 +3416,16 @@
               "format": "uuid",
               "title": "版本 ID"
             }
+          },
+          {
+            "name": "include_history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "是否包含历史版本"
+            }
           }
         ],
         "responses": {
@@ -3425,6 +3435,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocumentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-generation-jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "获取文档生成任务状态",
+        "operationId": "get_manuscript_generation_api_v1_manuscript_generation_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
                 }
               }
             }
@@ -13396,6 +13449,18 @@
             },
             "type": "array",
             "title": "文档格式文件列表"
+          },
+          "generation_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "文档生成任务 ID"
           }
         },
         "additionalProperties": false,

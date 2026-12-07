@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
@@ -55,10 +55,26 @@ def list_manuscript_documents(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     principal: Annotated[Principal, Depends(get_principal)],
+    include_history: Annotated[bool, Query()] = False,
 ) -> DocumentListResponse:
     return _service(request, db, principal).list_documents(
-        str(manuscript_id), str(version_id)
+        str(manuscript_id), str(version_id), include_history=include_history
     )
+
+
+@router.get(
+    "/manuscript-generation-jobs/{job_id}",
+    response_model=GenerationJobResponse,
+    response_model_exclude_none=True,
+)
+def get_manuscript_generation(
+    job_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> GenerationJobResponse:
+    service = _service(request, db, principal)
+    return service._generation_response(service.get_generation_job(str(job_id)))
 
 
 @router.post(

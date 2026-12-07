@@ -401,6 +401,7 @@ class ManuscriptDocumentResponse(OutputModel):
     approved_at: datetime | None
     created_at: datetime
     renditions: list[RenditionResponse] = Field(default_factory=list)
+    generation_job_id: UUID | None = None
 
 
 class DocumentListResponse(OutputModel):

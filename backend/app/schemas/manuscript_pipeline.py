@@ -181,6 +181,7 @@ class ReviewItemUpdate(InputModel):
 
 class ReviewCandidateUpdate(InputModel):
     review_status: Literal["ACCEPTED", "REJECTED", "EDITED"] | None = None
+    matched_author_id: UUID | None = None
     value: JsonValue | None = None
 
     @model_validator(mode="after")

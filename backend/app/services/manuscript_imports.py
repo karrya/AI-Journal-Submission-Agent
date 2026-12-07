@@ -326,6 +326,14 @@ class ManuscriptImportService(ManuscriptService):
         item = self.db.get(ManuscriptImportItem, candidate.item_id)
         if item is None or item.sensitive:
             raise AppError(422, "SENSITIVE_ITEM_LOCKED", "敏感候选不能修改")
+        if "matched_author_id" in payload.model_fields_set:
+            if payload.matched_author_id is not None:
+                _TransactionalAuthorService(
+                    self.db, self.user, self.request_id
+                ).require_readable_author(str(payload.matched_author_id))
+            candidate.matched_author_id = (
+                str(payload.matched_author_id) if payload.matched_author_id else None
+            )
         if "value" in payload.model_fields_set:
             candidate.value_json = payload.value
             candidate.value_hash = hashlib.sha256(

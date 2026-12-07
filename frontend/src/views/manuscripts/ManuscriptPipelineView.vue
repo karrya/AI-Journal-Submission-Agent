@@ -3,14 +3,21 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   cancelManuscriptImport,
   getManuscriptImport,
+  getImportReview,
   retryManuscriptImport,
   type ImportJob,
+  type ImportReview,
 } from '../../api/manuscriptPipeline'
+import ImportReviewStep from '../../components/manuscripts/ImportReviewStep.vue'
 
 const props = defineProps<{ jobId: string }>()
 const job = ref<ImportJob | null>(null)
 const busy = ref(false)
 const error = ref('')
+const review = ref<ImportReview | null>(null)
+const reviewLoading = ref(false)
+const reviewDirty = ref(false)
+let reviewSequence = 0
 let sequence = 0
 let timer: ReturnType<typeof setInterval> | undefined
 
@@ -20,13 +27,36 @@ const stage = computed<number>(() => {
   return 1
 })
 
+async function loadReview(): Promise<void> {
+  const current = ++reviewSequence
+  reviewLoading.value = true
+  try {
+    const result = await getImportReview(props.jobId)
+    if (current === reviewSequence) review.value = result
+  } catch {
+    if (current === reviewSequence) error.value = '无法加载拆分审核内容。'
+  } finally {
+    if (current === reviewSequence) reviewLoading.value = false
+  }
+}
+
+function importConfirmed(result: { manuscript_id: string }): void {
+  if (job.value) job.value = { ...job.value, status: 'COMPLETED', manuscript_id: result.manuscript_id }
+  review.value = null
+  reviewDirty.value = false
+}
+
 async function refresh(): Promise<void> {
   const current = ++sequence
   busy.value = true
   error.value = ''
   try {
     const result = await getManuscriptImport(props.jobId)
-    if (current === sequence) job.value = result
+    if (current === sequence) {
+      job.value = result
+      if (result.status === 'AWAITING_REVIEW') await loadReview()
+      else review.value = null
+    }
   } catch {
     if (current === sequence) error.value = '无法加载导入任务。'
   } finally {
@@ -94,9 +124,14 @@ onUnmounted(() => {
         <button v-if="job.status === 'FAILED'" type="button" class="action-button action-button--create" :disabled="!job.retryable" @click="retry">重试解析</button>
         <button v-if="!['COMPLETED', 'CANCELLED'].includes(job.status)" type="button" class="action-button action-button--neutral" @click="cancel">取消任务</button>
       </div>
-      <section v-if="job.status === 'AWAITING_REVIEW'" data-test="review-ready" class="stage-panel">
-        <h2>拆分与元数据已就绪</h2>
-        <p>下一步审核压缩包成员、来源和自动填充值。</p>
+      <section v-if="job.status === 'AWAITING_REVIEW'" data-test="review-ready" class="stage-panel" :data-review-dirty="reviewDirty">
+        <ImportReviewStep
+          v-if="review"
+          :review="review"
+          @confirmed="importConfirmed"
+          @dirty-change="reviewDirty = $event"
+        />
+        <p v-else>{{ reviewLoading ? '正在加载拆分审核内容…' : '拆分完成，等待加载审核内容。' }}</p>
       </section>
       <section v-else-if="job.status === 'COMPLETED'" data-test="generation-ready" class="stage-panel">
         <h2>正式稿件已创建</h2>

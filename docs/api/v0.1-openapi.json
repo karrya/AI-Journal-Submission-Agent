@@ -15867,6 +15867,18 @@
             ],
             "title": "审核状态"
           },
+          "matched_author_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "匹配作者 ID"
+          },
           "value": {
             "anyOf": [
               {

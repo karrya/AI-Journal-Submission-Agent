@@ -22,6 +22,24 @@ def value_hash(value):
     ).hexdigest()
 
 
+def create_author_candidate(db_session, job_id, item_id):
+    value = "author@example.org"
+    candidate = ManuscriptMetadataCandidate(
+        job_id=job_id,
+        item_id=item_id,
+        entity_type="author",
+        field_path="author.email",
+        value_json=value,
+        original_value_json=value,
+        value_hash=value_hash(value),
+        source_anchor={"key": "p1"},
+        confidence=0.99,
+    )
+    db_session.add(candidate)
+    db_session.commit()
+    return candidate.id
+
+
 @pytest.fixture
 def reviewed_job(db_session, owner, owner_permissions, operator, tmp_path):
     def create(manuscript_id=None):
@@ -224,3 +242,17 @@ def test_existing_manuscript_confirm_creates_new_version(
     updated = db_session.get(Manuscript, manuscript.id)
     assert updated.current_version_id != previous_version
     assert response.json()["manuscript_id"] == manuscript.id
+
+
+def test_candidate_author_match_is_explicitly_editable(
+    client, admin_context, reviewed_job, owner, db_session
+):
+    job = reviewed_job()
+    review = client.get(f"/api/v1/manuscript-imports/{job.id}/review").json()
+    item_id = review["items"][0]["id"]
+    response = client.patch(
+        f"/api/v1/manuscript-imports/{job.id}/candidates/{create_author_candidate(db_session, job.id, item_id)}",
+        json={"matched_author_id": owner.id, "review_status": "ACCEPTED"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["matched_author_id"] == owner.id

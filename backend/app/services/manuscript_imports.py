@@ -1,11 +1,12 @@
 """Controlled staging and lifecycle for asynchronous manuscript archive imports."""
 
 import hashlib
+import json
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import UploadFile
 from sqlalchemy import select
@@ -13,7 +14,34 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.models import ManuscriptImportJob, utc_now
+from app.models import (
+    Author,
+    AuthorEmail,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    ManuscriptImportJob,
+    ManuscriptMetadataCandidate,
+    utc_now,
+)
+from app.schemas.authors import AlternateName, AuthorCreate, EmailCreate
+from app.schemas.manuscript_pipeline import (
+    ConfirmImportResponse,
+    ImportItemKind,
+    ImportItemReviewResponse,
+    ImportJobResponse,
+    ImportReviewResponse,
+    MetadataCandidateReviewResponse,
+    ReviewCandidateUpdate,
+    ReviewItemUpdate,
+)
+from app.schemas.manuscripts import (
+    ManuscriptAuthorInput,
+    ManuscriptCreate,
+    ManuscriptUpdate,
+    ManuscriptVersionCreate,
+)
+from app.services.authors import AuthorService, EmailService, normalize_comparison
+from app.services.files import FileService
 from app.services.manuscripts import ManuscriptService
 from app.services.permissions import Permission
 
@@ -66,6 +94,21 @@ class ControlledArchiveStaging:
     @staticmethod
     def discard(reference: str) -> None:
         shutil.rmtree(reference, ignore_errors=True)
+
+
+class _TransactionalManuscriptService(ManuscriptService):
+    def _commit(self) -> None:
+        self.db.flush()
+
+
+class _TransactionalAuthorService(AuthorService):
+    def _commit(self) -> None:
+        self.db.flush()
+
+
+class _TransactionalEmailService(EmailService):
+    def _commit(self) -> None:
+        self.db.flush()
 
 
 class ManuscriptImportService(ManuscriptService):
@@ -207,3 +250,401 @@ class ManuscriptImportService(ManuscriptService):
         job.completed_at = None
         self.db.commit()
         return job
+
+    def get_review(self, job_id: str) -> ImportReviewResponse:
+        job = self.get_job(job_id)
+        items = self.db.scalars(
+            select(ManuscriptImportItem)
+            .where(ManuscriptImportItem.job_id == job.id)
+            .order_by(ManuscriptImportItem.member_name.asc())
+        ).all()
+        item_map = {item.id: item for item in items}
+        candidates = self.db.scalars(
+            select(ManuscriptMetadataCandidate)
+            .where(ManuscriptMetadataCandidate.job_id == job.id)
+            .order_by(ManuscriptMetadataCandidate.field_path.asc(), ManuscriptMetadataCandidate.created_at.asc())
+        ).all()
+        accepted_main = [
+            item for item in items
+            if item.kind == "MAIN_MANUSCRIPT" and item.review_status in {"ACCEPTED", "EDITED"}
+        ]
+        issues: list[str] = []
+        if len(accepted_main) != 1:
+            issues.append("请选择并确认唯一的主稿件")
+        accepted_fields = {
+            candidate.field_path
+            for candidate in candidates
+            if candidate.review_status in {"ACCEPTED", "EDITED"}
+            and not item_map[candidate.item_id].sensitive
+        }
+        for field in ("title", "abstract"):
+            if field not in accepted_fields and job.manuscript_id is None:
+                issues.append(f"缺少已确认的 {field}")
+        return ImportReviewResponse(
+            job=ImportJobResponse.model_validate(job),
+            items=[ImportItemReviewResponse.model_validate(item) for item in items],
+            candidates=[
+                MetadataCandidateReviewResponse.model_validate(candidate)
+                for candidate in candidates
+                if not item_map[candidate.item_id].sensitive
+            ],
+            requires_main_selection=bool(job.review_summary.get("requires_main_selection")),
+            blocking_issues=issues,
+            sensitive_message=(
+                "检测到敏感信息，已隔离；敏感文件不会导入"
+                if any(item.sensitive for item in items)
+                else None
+            ),
+        )
+
+    def update_item(
+        self, job_id: str, item_id: str, payload: ReviewItemUpdate
+    ) -> ManuscriptImportItem:
+        job = self._get_mutable_job(job_id)
+        if job.status != "AWAITING_REVIEW":
+            raise AppError(409, "INVALID_IMPORT_STATE", "当前任务不在审核阶段")
+        item = self.db.get(ManuscriptImportItem, item_id)
+        if item is None or item.job_id != job.id:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+        if item.sensitive and payload.kind not in {None, ImportItemKind.SENSITIVE_CREDENTIAL}:
+            raise AppError(422, "SENSITIVE_ITEM_LOCKED", "敏感文件只能保持隔离")
+        values = payload.model_dump(exclude_unset=True)
+        for field, value in values.items():
+            setattr(item, field, value.value if hasattr(value, "value") else value)
+        self.db.commit()
+        return item
+
+    def update_candidate(
+        self, job_id: str, candidate_id: str, payload: ReviewCandidateUpdate
+    ) -> ManuscriptMetadataCandidate:
+        job = self._get_mutable_job(job_id)
+        if job.status != "AWAITING_REVIEW":
+            raise AppError(409, "INVALID_IMPORT_STATE", "当前任务不在审核阶段")
+        candidate = self.db.get(ManuscriptMetadataCandidate, candidate_id)
+        if candidate is None or candidate.job_id != job.id:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+        item = self.db.get(ManuscriptImportItem, candidate.item_id)
+        if item is None or item.sensitive:
+            raise AppError(422, "SENSITIVE_ITEM_LOCKED", "敏感候选不能修改")
+        if "value" in payload.model_fields_set:
+            candidate.value_json = payload.value
+            candidate.value_hash = hashlib.sha256(
+                json.dumps(
+                    payload.value, ensure_ascii=False, sort_keys=True, allow_nan=False
+                ).encode()
+            ).hexdigest()
+        if payload.review_status is not None:
+            candidate.review_status = payload.review_status
+        elif "value" in payload.model_fields_set:
+            candidate.review_status = "EDITED"
+        candidate.reviewed_by = self.user.id
+        candidate.reviewed_at = utc_now()
+        if candidate.review_status in {"ACCEPTED", "EDITED"}:
+            alternatives = self.db.scalars(
+                select(ManuscriptMetadataCandidate).where(
+                    ManuscriptMetadataCandidate.job_id == job.id,
+                    ManuscriptMetadataCandidate.field_path == candidate.field_path,
+                    ManuscriptMetadataCandidate.id != candidate.id,
+                    ManuscriptMetadataCandidate.review_status.in_(["PENDING", "ACCEPTED", "EDITED"]),
+                )
+            ).all()
+            for alternative in alternatives:
+                alternative.review_status = "REJECTED"
+                alternative.reviewed_by = self.user.id
+                alternative.reviewed_at = utc_now()
+        self.db.commit()
+        return candidate
+
+    def _resolve_author(self, value: dict) -> Author:
+        reader = _TransactionalAuthorService(self.db, self.user, self.request_id)
+        author = None
+        if value.get("author_id"):
+            author = reader.require_readable_author(str(value["author_id"]))
+        elif value.get("orcid"):
+            author = self.db.scalar(select(Author).where(Author.orcid == value["orcid"]))
+        elif value.get("email"):
+            email = self.db.scalar(
+                select(AuthorEmail).where(
+                    AuthorEmail.normalized_email == normalize_comparison(str(value["email"])),
+                    AuthorEmail.deleted_at.is_(None),
+                )
+            )
+            author = self.db.get(Author, email.author_id) if email else None
+        elif value.get("display_name"):
+            author = self.db.scalar(
+                select(Author).where(Author.display_name == str(value["display_name"]))
+            )
+        if author is not None:
+            return reader.require_readable_author(author.id)
+        display_name = str(value.get("display_name") or "").strip()
+        if not display_name:
+            display_name = " ".join(
+                str(value.get(field) or "") for field in ("given_name", "family_name")
+            ).strip()
+        if not display_name:
+            raise AppError(422, "AUTHOR_DATA_INCOMPLETE", "新作者缺少显示姓名")
+        alternate_names = [
+            AlternateName.model_validate(
+                {"display_name": name} if isinstance(name, str) else name
+            )
+            for name in value.get("alternate_names", [])
+        ]
+        response = reader.create(
+            AuthorCreate(
+                given_name=value.get("given_name"),
+                middle_name=value.get("middle_name"),
+                family_name=value.get("family_name"),
+                display_name=display_name,
+                alternate_names=alternate_names,
+                orcid=value.get("orcid"),
+                notes=value.get("biography"),
+                confirm_identity_change=True,
+            )
+        )
+        author = self.db.get(Author, str(response.id))
+        if author is None:
+            raise RuntimeError("created author is missing")
+        if value.get("email"):
+            email_service = _TransactionalEmailService(self.db, self.user, self.request_id)
+            email_service.create(
+                author.id,
+                EmailCreate(
+                    email=value["email"],
+                    purpose="communication",
+                    is_primary=True,
+                    confirm_email_binding=True,
+                ),
+            )
+        return author
+
+    def _author_entries(
+        self, candidates: list[ManuscriptMetadataCandidate]
+    ) -> list[ManuscriptAuthorInput] | None:
+        structured = [
+            candidate.value_json
+            for candidate in candidates
+            if candidate.field_path == "authors"
+            and candidate.review_status in {"ACCEPTED", "EDITED"}
+        ]
+        if not structured:
+            return None
+        values = structured[-1]
+        if not isinstance(values, list):
+            raise AppError(422, "AUTHOR_DATA_INVALID", "作者候选必须是列表")
+        entries: list[ManuscriptAuthorInput] = []
+        seen: set[str] = set()
+        for position, value in enumerate(values, 1):
+            if not isinstance(value, dict):
+                raise AppError(422, "AUTHOR_DATA_INVALID", "作者候选格式无效")
+            author = self._resolve_author(value)
+            if author.id in seen:
+                continue
+            seen.add(author.id)
+            entries.append(
+                ManuscriptAuthorInput(
+                    author_id=UUID(author.id),
+                    position=position,
+                    is_corresponding=bool(value.get("is_corresponding")),
+                )
+            )
+        return entries or None
+
+    @staticmethod
+    def _file_type(item: ManuscriptImportItem) -> str:
+        return {
+            "MAIN_MANUSCRIPT": "main_manuscript",
+            "COVER_LETTER": "cover_letter",
+            "CONFLICT_OF_INTEREST": "conflict_of_interest",
+            "AUTHOR_CONTRIBUTION": "author_contribution",
+            "ETHICS_STATEMENT": "ethics_statement",
+            "ETHICS_EVIDENCE": "ethics_evidence",
+            "PERMISSION": "permission",
+            "PERMISSION_EVIDENCE": "permission_evidence",
+            "HIGHLIGHTS": "highlights",
+            "GRAPHICAL_ABSTRACT": "graphical_abstract",
+            "FIGURE": "figure",
+            "TABLE": "table",
+            "SUPPLEMENT": "supplement",
+        }.get(item.kind, "other")
+
+    def confirm_import(self, job_id: str) -> ConfirmImportResponse:
+        job = self.db.scalar(
+            select(ManuscriptImportJob)
+            .where(ManuscriptImportJob.id == job_id)
+            .with_for_update()
+        )
+        if job is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+        permission = (
+            Permission.MANUSCRIPT_UPDATE if job.manuscript_id else Permission.MANUSCRIPT_CREATE
+        )
+        self._require_manuscript_access(job.owner_author_id, permission)
+        if job.status == "COMPLETED" and job.manuscript_id:
+            generation = self.db.scalar(
+                select(ManuscriptGenerationJob).where(
+                    ManuscriptGenerationJob.manuscript_id == job.manuscript_id,
+                    ManuscriptGenerationJob.idempotency_key == f"import:{job.id}",
+                )
+            )
+            if generation is not None:
+                return ConfirmImportResponse(
+                    job_id=UUID(job.id),
+                    manuscript_id=UUID(job.manuscript_id),
+                    manuscript_version_id=UUID(generation.manuscript_version_id),
+                    generation_job_id=UUID(generation.id),
+                )
+        if job.status != "AWAITING_REVIEW":
+            raise AppError(409, "INVALID_IMPORT_STATE", "当前导入任务不能确认")
+        items = self.db.scalars(
+            select(ManuscriptImportItem).where(ManuscriptImportItem.job_id == job.id)
+        ).all()
+        main = [
+            item for item in items
+            if item.kind == "MAIN_MANUSCRIPT"
+            and item.review_status in {"ACCEPTED", "EDITED"}
+            and not item.sensitive
+        ]
+        if len(main) != 1:
+            raise AppError(409, "MAIN_MANUSCRIPT_REQUIRED", "请选择并确认唯一的主稿件")
+        candidates = self.db.scalars(
+            select(ManuscriptMetadataCandidate).where(ManuscriptMetadataCandidate.job_id == job.id)
+        ).all()
+        accepted = [
+            candidate for candidate in candidates
+            if candidate.review_status in {"ACCEPTED", "EDITED"}
+        ]
+        values = {candidate.field_path: candidate.value_json for candidate in accepted}
+        if not values.get("title") or not values.get("abstract"):
+            raise AppError(422, "REQUIRED_METADATA_MISSING", "标题和摘要必须确认")
+        file_service = FileService(self.db, self.user, self.request_id)
+        registered = []
+        commit_started = False
+        try:
+            authors = self._author_entries(accepted)
+            manuscript_service = _TransactionalManuscriptService(
+                self.db, self.user, self.request_id
+            )
+            if job.manuscript_id is None:
+                manuscript_response = manuscript_service.create(
+                    ManuscriptCreate.model_validate({
+                        "owner_author_id": job.owner_author_id,
+                        "title": values["title"],
+                        "abstract": values["abstract"],
+                        "keywords": values.get("keywords", []),
+                        "article_type": values.get("article_type") or "research",
+                        "language": values.get("language") or "en",
+                        "authors": authors,
+                        **{
+                            key: value for key, value in values.items()
+                            if key in {
+                                "subject_field", "funding_statement", "funding_number", "funding_name",
+                                "publication_statement", "acknowledgements", "author_contributions",
+                                "clinical_trial_number", "conflict_of_interest_statement",
+                                "ethics_statement", "data_availability_statement", "notes",
+                            }
+                        },
+                    })
+                )
+                manuscript_id = str(manuscript_response.id)
+                version_id = str(manuscript_response.current_version_id)
+            else:
+                manuscript_id = job.manuscript_id
+                manuscript_service.update(
+                    manuscript_id,
+                    ManuscriptUpdate.model_validate({
+                        **{
+                            key: value for key, value in values.items()
+                            if key in {
+                                "title", "abstract", "keywords", "article_type", "subject_field", "language",
+                                "funding_statement", "funding_number", "funding_name", "publication_statement",
+                                "acknowledgements", "author_contributions", "clinical_trial_number",
+                                "conflict_of_interest_statement", "ethics_statement",
+                                "data_availability_statement", "notes",
+                            }
+                        }
+                    }),
+                )
+                version = manuscript_service.create_version(
+                    manuscript_id,
+                    ManuscriptVersionCreate(
+                        label="压缩包导入", change_note="确认压缩包拆分与工作元数据"
+                    ),
+                )
+                version_id = str(version.id)
+            for item in items:
+                if (
+                    item.sensitive
+                    or item.review_status not in {"ACCEPTED", "EDITED"}
+                    or not item.parser_ref
+                ):
+                    continue
+                record = file_service.register_staged_member(
+                    manuscript_id=manuscript_id,
+                    version_id=version_id,
+                    source_path=Path(item.parser_ref),
+                    filename=item.display_name,
+                    declared_mime=item.mime_type,
+                    file_type=self._file_type(item),
+                    display_name=item.display_name,
+                )
+                item.source_file_id = record.id
+                registered.append(record)
+            generation = ManuscriptGenerationJob(
+                manuscript_id=manuscript_id,
+                manuscript_version_id=version_id,
+                idempotency_key=f"import:{job.id}",
+                status="PENDING",
+                current_step="QUEUED",
+                available_at=utc_now(),
+                created_by=self.user.id,
+            )
+            self.db.add(generation)
+            self.db.flush()
+            job.manuscript_id = manuscript_id
+            job.status = "COMPLETED"
+            job.current_step = "COMPLETED"
+            job.completed_at = utc_now()
+            job.retryable = False
+            job.review_summary = {**job.review_summary, "committed": True}
+            self.audit.record(
+                actor_user_id=self.user.id,
+                actor_type="user",
+                category="business",
+                action="manuscript.import.confirm",
+                target_type="manuscript_import_job",
+                target_id=job.id,
+                author_id=job.owner_author_id,
+                request_id=self.request_id,
+                result="success",
+                after={"status": job.status, "manuscript_id": manuscript_id},
+                allowed_fields={"status", "manuscript_id"},
+            )
+            commit_started = True
+            self.db.commit()
+            return ConfirmImportResponse(
+                job_id=UUID(job.id),
+                manuscript_id=UUID(manuscript_id),
+                manuscript_version_id=UUID(version_id),
+                generation_job_id=UUID(generation.id),
+            )
+        except Exception as exc:
+            if commit_started:
+                for record in registered:
+                    file_service._record_unknown(
+                        file_id=record.id,
+                        relative=Path(record.storage_path),
+                        sha256=record.sha256,
+                        event="unknown_commit",
+                    )
+            else:
+                self.db.rollback()
+                for record in registered:
+                    file_service._compensate_certain_rollback(
+                        file_id=record.id,
+                        relative=Path(record.storage_path),
+                        final=file_service.storage.resolve(record.storage_path),
+                        sha256=record.sha256,
+                    )
+            if isinstance(exc, AppError):
+                raise
+            raise AppError(500, "IMPORT_COMMIT_FAILED", "确认导入失败，未写入不完整稿件") from None

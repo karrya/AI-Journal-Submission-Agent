@@ -2,9 +2,10 @@
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, model_validator
 
 from app.schemas.common import InputModel, OutputModel
 
@@ -126,3 +127,73 @@ class MaterialDraftResult(OutputModel):
     document_type: DocumentType
     content: dict
     source_anchors: list[str] = Field(default_factory=list)
+
+
+class ImportItemReviewResponse(OutputModel):
+    id: UUID
+    member_name: str
+    display_name: str
+    sha256: str
+    mime_type: str
+    size_bytes: int
+    kind: ImportItemKind
+    confidence: float
+    review_status: ReviewStatus
+    sensitive: bool
+    duplicate_group: UUID | None
+    parsed_summary: dict
+    review_note: str | None
+
+
+class MetadataCandidateReviewResponse(OutputModel):
+    id: UUID
+    item_id: UUID
+    entity_type: str
+    field_path: str
+    value_json: JsonValue
+    original_value_json: JsonValue
+    source_anchor: dict
+    confidence: float
+    matched_author_id: UUID | None
+    review_status: ReviewStatus
+
+
+class ImportReviewResponse(OutputModel):
+    job: ImportJobResponse
+    items: list[ImportItemReviewResponse]
+    candidates: list[MetadataCandidateReviewResponse]
+    requires_main_selection: bool
+    blocking_issues: list[str]
+    sensitive_message: str | None
+
+
+class ReviewItemUpdate(InputModel):
+    kind: ImportItemKind | None = None
+    review_status: ReviewStatus | None = None
+    review_note: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("至少需要一个审核修改")
+        return self
+
+
+class ReviewCandidateUpdate(InputModel):
+    review_status: Literal["ACCEPTED", "REJECTED", "EDITED"] | None = None
+    value: JsonValue | None = None
+
+    @model_validator(mode="after")
+    def require_change(self):
+        if not self.model_fields_set:
+            raise ValueError("至少需要一个审核修改")
+        if "value" in self.model_fields_set and self.review_status is None:
+            self.review_status = "EDITED"
+        return self
+
+
+class ConfirmImportResponse(OutputModel):
+    job_id: UUID
+    manuscript_id: UUID
+    manuscript_version_id: UUID
+    generation_job_id: UUID

@@ -2986,6 +2986,314 @@
         }
       }
     },
+    "/api/v1/manuscript-imports/{job_id}/review": {
+      "get": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "获取压缩包拆分与元数据审核信息",
+        "operationId": "get_manuscript_import_review_api_v1_manuscript_imports__job_id__review_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}/items/{item_id}": {
+      "patch": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "审核压缩包成员分类",
+        "operationId": "update_manuscript_import_item_api_v1_manuscript_imports__job_id__items__item_id__patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "压缩包成员 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportItemReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}/candidates/{candidate_id}": {
+      "patch": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "审核稿件元数据候选",
+        "operationId": "update_manuscript_metadata_candidate_api_v1_manuscript_imports__job_id__candidates__candidate_id__patch",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "candidate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "元数据候选 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCandidateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetadataCandidateReviewResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-imports/{job_id}/confirm": {
+      "post": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "确认压缩包导入并创建文档生成任务",
+        "operationId": "confirm_manuscript_import_api_v1_manuscript_imports__job_id__confirm_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/versions/{version_id}/files": {
       "get": {
         "tags": [
@@ -9126,6 +9434,39 @@
         ],
         "title": "期刊身份确认请求"
       },
+      "ConfirmImportResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件导入任务 ID"
+          },
+          "manuscript_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件 ID"
+          },
+          "manuscript_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件版本 ID"
+          },
+          "generation_job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "文档生成任务 ID"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "manuscript_id",
+          "manuscript_version_id",
+          "generation_job_id"
+        ],
+        "title": "稿件压缩包确认导入响应"
+      },
       "CsrfResponse": {
         "properties": {
           "csrf_token": {
@@ -10017,6 +10358,117 @@
         ],
         "title": "期刊识别响应"
       },
+      "ImportItemKind": {
+        "type": "string",
+        "enum": [
+          "MAIN_MANUSCRIPT",
+          "AUTHOR_METADATA",
+          "COVER_LETTER",
+          "CONFLICT_OF_INTEREST",
+          "AUTHOR_CONTRIBUTION",
+          "ETHICS_STATEMENT",
+          "ETHICS_EVIDENCE",
+          "PERMISSION",
+          "PERMISSION_EVIDENCE",
+          "HIGHLIGHTS",
+          "GRAPHICAL_ABSTRACT",
+          "FIGURE",
+          "TABLE",
+          "SUPPLEMENT",
+          "SENSITIVE_CREDENTIAL",
+          "UNKNOWN"
+        ],
+        "title": "压缩包成员类型"
+      },
+      "ImportItemReviewResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "member_name": {
+            "type": "string",
+            "title": "压缩包成员路径"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "显示名称"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "SHA-256 校验值"
+          },
+          "mime_type": {
+            "type": "string",
+            "title": "MIME 类型"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "文件大小（字节）"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ImportItemKind"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "置信度"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "sensitive": {
+            "type": "boolean",
+            "title": "是否包含敏感信息"
+          },
+          "duplicate_group": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "重复文件组 ID"
+          },
+          "parsed_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "解析安全摘要"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "审核备注"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "member_name",
+          "display_name",
+          "sha256",
+          "mime_type",
+          "size_bytes",
+          "kind",
+          "confidence",
+          "review_status",
+          "sensitive",
+          "duplicate_group",
+          "parsed_summary",
+          "review_note"
+        ],
+        "title": "压缩包成员审核响应"
+      },
       "ImportJobResponse": {
         "properties": {
           "id": {
@@ -10100,6 +10552,60 @@
           "completed_at"
         ],
         "title": "稿件压缩包导入任务响应"
+      },
+      "ImportReviewResponse": {
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/ImportJobResponse"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportItemReviewResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/MetadataCandidateReviewResponse"
+            },
+            "type": "array",
+            "title": "候选列表"
+          },
+          "requires_main_selection": {
+            "type": "boolean",
+            "title": "是否需要选择主稿件"
+          },
+          "blocking_issues": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "阻塞问题列表"
+          },
+          "sensitive_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "敏感信息提示"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job",
+          "items",
+          "candidates",
+          "requires_main_selection",
+          "blocking_issues",
+          "sensitive_message"
+        ],
+        "title": "稿件导入审核响应"
       },
       "InstitutionCreate": {
         "properties": {
@@ -11355,6 +11861,7 @@
         "type": "object",
         "title": "期刊更新请求"
       },
+      "JsonValue": {},
       "LoginRequest": {
         "properties": {
           "username": {
@@ -12696,6 +13203,73 @@
           "created_by"
         ],
         "title": "稿件版本响应"
+      },
+      "MetadataCandidateReviewResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "压缩包成员 ID"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "实体类型"
+          },
+          "field_path": {
+            "type": "string",
+            "title": "元数据字段路径"
+          },
+          "value_json": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "original_value_json": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "source_anchor": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "来源位置"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "置信度"
+          },
+          "matched_author_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "匹配作者 ID"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "entity_type",
+          "field_path",
+          "value_json",
+          "original_value_json",
+          "source_anchor",
+          "confidence",
+          "matched_author_id",
+          "review_status"
+        ],
+        "title": "稿件元数据候选审核响应"
       },
       "Page_AuditLogResponse_": {
         "properties": {
@@ -14257,6 +14831,88 @@
           "created_at"
         ],
         "title": "注册任务响应"
+      },
+      "ReviewCandidateUpdate": {
+        "properties": {
+          "review_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "ACCEPTED",
+                  "REJECTED",
+                  "EDITED"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "审核状态"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "稿件元数据候选审核请求"
+      },
+      "ReviewItemUpdate": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "审核备注"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "压缩包成员审核请求"
+      },
+      "ReviewStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "ACCEPTED",
+          "REJECTED",
+          "EDITED"
+        ],
+        "title": "审核状态枚举"
       },
       "SubmissionPortalListResponse": {
         "properties": {

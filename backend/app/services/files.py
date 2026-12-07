@@ -374,6 +374,89 @@ class FileService(DomainService):
                 raise AppError(409, "CONFLICT", "资源唯一性冲突") from None
             raise
 
+    def register_staged_member(
+        self,
+        *,
+        manuscript_id: str,
+        version_id: str,
+        source_path: Path,
+        filename: str,
+        declared_mime: str,
+        file_type: str,
+        display_name: str,
+    ) -> ManuscriptFile:
+        """Register a reviewed member inside the caller's database transaction."""
+        file_id = str(uuid4())
+        temporary = self.storage.temporary_path(file_id)
+        final = None
+        try:
+            self.manuscripts.lock_current_version(
+                manuscript_id,
+                version_id,
+                Permission.MANUSCRIPT_READ,
+                Permission.MANUSCRIPT_FILE_MANAGE,
+            )
+            original_filename = self._original_filename(filename)
+            with source_path.open("rb") as source:
+                self.validator.store(source, temporary)
+            inspected = self.validator.inspect(temporary, original_filename, declared_mime)
+            family = self._family_for_upload(
+                manuscript_id=manuscript_id,
+                author_id=self.manuscripts.get_owned_manuscript(manuscript_id).owner_author_id,
+                family_id=None,
+                file_type=file_type,
+                display_name=display_name,
+            )
+            relative = self.storage.relative_path(
+                family.author_id, manuscript_id, version_id, file_id, inspected.extension
+            )
+            record = self.repository.add(
+                ManuscriptFile(
+                    id=file_id,
+                    file_family_id=family.id,
+                    manuscript_id=manuscript_id,
+                    manuscript_version_id=version_id,
+                    file_version=self.repository.next_file_version(family.id),
+                    original_filename=original_filename,
+                    stored_filename=f"{file_id}{inspected.extension}",
+                    storage_path=relative.as_posix(),
+                    mime_type=inspected.mime_type,
+                    extension=inspected.extension,
+                    size_bytes=inspected.size_bytes,
+                    sha256=inspected.sha256,
+                    scan_status="not_scanned",
+                    integrity_status="normal",
+                    status="active",
+                    uploaded_by=self.user.id,
+                )
+            )
+            self._audit(
+                action="file.import",
+                record=record,
+                author_id=family.author_id,
+                after={
+                    "file_family_id": family.id,
+                    "file_type": family.file_type,
+                    "display_name": family.display_name,
+                    "file_version": record.file_version,
+                    "original_filename": original_filename,
+                    "mime_type": inspected.mime_type,
+                    "extension": inspected.extension,
+                    "size_bytes": inspected.size_bytes,
+                    "sha256": inspected.sha256,
+                    "status": "active",
+                },
+            )
+            self.db.flush()
+            final = self.storage.resolve(relative)
+            self.storage.move_into_place(temporary, relative)
+            return record
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            if final is not None:
+                final.unlink(missing_ok=True)
+            raise
+
     def get(self, file_id: str) -> FileResponse:
         record = self.repository.get(file_id)
         if record is None:

@@ -8,7 +8,15 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
 from app.core.database import get_db
-from app.schemas.manuscript_pipeline import ImportJobResponse
+from app.schemas.manuscript_pipeline import (
+    ConfirmImportResponse,
+    ImportItemReviewResponse,
+    ImportJobResponse,
+    ImportReviewResponse,
+    MetadataCandidateReviewResponse,
+    ReviewCandidateUpdate,
+    ReviewItemUpdate,
+)
 from app.services.manuscript_imports import ManuscriptImportService
 
 router = APIRouter(prefix="/api/v1", tags=["manuscript-imports"])
@@ -85,3 +93,69 @@ def retry_manuscript_import(
 ) -> ImportJobResponse:
     job = _service(request, db, principal).retry(str(job_id))
     return ImportJobResponse.model_validate(job)
+
+
+@router.get(
+    "/manuscript-imports/{job_id}/review",
+    response_model=ImportReviewResponse,
+    response_model_exclude_none=True,
+)
+def get_manuscript_import_review(
+    job_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> ImportReviewResponse:
+    return _service(request, db, principal).get_review(str(job_id))
+
+
+@router.patch(
+    "/manuscript-imports/{job_id}/items/{item_id}",
+    response_model=ImportItemReviewResponse,
+    response_model_exclude_none=True,
+)
+def update_manuscript_import_item(
+    job_id: UUID,
+    item_id: UUID,
+    payload: ReviewItemUpdate,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> ImportItemReviewResponse:
+    item = _service(request, db, principal).update_item(
+        str(job_id), str(item_id), payload
+    )
+    return ImportItemReviewResponse.model_validate(item)
+
+
+@router.patch(
+    "/manuscript-imports/{job_id}/candidates/{candidate_id}",
+    response_model=MetadataCandidateReviewResponse,
+    response_model_exclude_none=True,
+)
+def update_manuscript_metadata_candidate(
+    job_id: UUID,
+    candidate_id: UUID,
+    payload: ReviewCandidateUpdate,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> MetadataCandidateReviewResponse:
+    candidate = _service(request, db, principal).update_candidate(
+        str(job_id), str(candidate_id), payload
+    )
+    return MetadataCandidateReviewResponse.model_validate(candidate)
+
+
+@router.post(
+    "/manuscript-imports/{job_id}/confirm",
+    response_model=ConfirmImportResponse,
+    status_code=201,
+)
+def confirm_manuscript_import(
+    job_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> ConfirmImportResponse:
+    return _service(request, db, principal).confirm_import(str(job_id))

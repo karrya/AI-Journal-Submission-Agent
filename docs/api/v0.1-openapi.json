@@ -3294,6 +3294,610 @@
         }
       }
     },
+    "/api/v1/manuscripts/{manuscript_id}/versions/{version_id}/documents/generate": {
+      "post": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "生成八类稿件文档",
+        "operationId": "generate_manuscript_documents_api_v1_manuscripts__manuscript_id__versions__version_id__documents_generate_post",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "版本 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentGenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受处理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscripts/{manuscript_id}/versions/{version_id}/documents": {
+      "get": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "获取稿件文档及格式列表",
+        "operationId": "list_manuscript_documents_api_v1_manuscripts__manuscript_id__versions__version_id__documents_get",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "版本 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-generation-jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "取消文档生成任务",
+        "operationId": "cancel_manuscript_generation_api_v1_manuscript_generation_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentVersionAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-generation-jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "重试文档生成任务",
+        "operationId": "retry_manuscript_generation_api_v1_manuscript_generation_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件导入任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-documents/{document_id}": {
+      "get": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "获取逻辑文档详情",
+        "operationId": "get_manuscript_document_api_v1_manuscript_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "逻辑文档 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManuscriptDocumentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "编辑并创建逻辑文档新版本",
+        "operationId": "update_manuscript_document_api_v1_manuscript_documents__document_id__put",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "逻辑文档 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManuscriptDocumentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-documents/{document_id}/approve": {
+      "post": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "批准文档并生成正式版",
+        "operationId": "approve_manuscript_document_api_v1_manuscript_documents__document_id__approve_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "逻辑文档 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentVersionAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受处理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/manuscript-documents/{document_id}/regenerate": {
+      "post": {
+        "tags": [
+          "manuscript-documents"
+        ],
+        "summary": "重新生成逻辑文档版本",
+        "operationId": "regenerate_manuscript_document_api_v1_manuscript_documents__document_id__regenerate_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "逻辑文档 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentVersionAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "已接受处理",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/versions/{version_id}/files": {
       "get": {
         "tags": [
@@ -9743,6 +10347,153 @@
         ],
         "title": "网络识别候选"
       },
+      "DocumentGenerationRequest": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "幂等键"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "稿件文档生成请求"
+      },
+      "DocumentIssue": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "代码"
+          },
+          "message": {
+            "type": "string",
+            "title": "消息"
+          },
+          "field_path": {
+            "type": "string",
+            "title": "元数据字段路径",
+            "default": ""
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "是否阻塞正式导出",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "文档校验问题"
+      },
+      "DocumentListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ManuscriptDocumentResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "逻辑文档列表响应"
+      },
+      "DocumentStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "NEEDS_INPUT",
+          "READY",
+          "APPROVED",
+          "SUPERSEDED"
+        ],
+        "title": "投稿文档状态"
+      },
+      "DocumentType": {
+        "type": "string",
+        "enum": [
+          "MANUSCRIPT",
+          "COVER_LETTER",
+          "CONFLICT_OF_INTEREST",
+          "AUTHOR_CONTRIBUTION",
+          "ETHICS",
+          "PERMISSION",
+          "HIGHLIGHTS",
+          "GRAPHICAL_ABSTRACT"
+        ],
+        "title": "投稿文档类型"
+      },
+      "DocumentUpdateRequest": {
+        "properties": {
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "结构化文档内容"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "预期逻辑版本"
+          },
+          "expected_content_hash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "预期内容 SHA-256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content",
+          "expected_version"
+        ],
+        "title": "逻辑文档内容更新请求"
+      },
+      "DocumentVersionAction": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "预期逻辑版本"
+          },
+          "expected_content_hash": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "预期内容 SHA-256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "逻辑文档版本操作请求"
+      },
       "EmailBindingConfirmation": {
         "properties": {
           "confirm_email_binding": {
@@ -10201,6 +10952,95 @@
           "uploaded_by"
         ],
         "title": "文件响应"
+      },
+      "GenerationJobResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "manuscript_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件 ID"
+          },
+          "manuscript_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件版本 ID"
+          },
+          "status": {
+            "type": "string",
+            "title": "状态"
+          },
+          "current_step": {
+            "type": "string",
+            "title": "当前注册步骤"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "进度"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "已尝试次数"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "是否可重试"
+          },
+          "documents_url": {
+            "type": "string",
+            "title": "文档列表地址"
+          },
+          "target_document_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "目标逻辑文档 ID"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "完成时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "manuscript_id",
+          "manuscript_version_id",
+          "status",
+          "current_step",
+          "progress",
+          "attempt_count",
+          "retryable",
+          "documents_url",
+          "target_document_id",
+          "created_at",
+          "completed_at"
+        ],
+        "title": "文档生成任务响应"
       },
       "HTTPValidationError": {
         "properties": {
@@ -12461,6 +13301,122 @@
           "language"
         ],
         "title": "稿件创建请求"
+      },
+      "ManuscriptDocumentResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "manuscript_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件 ID"
+          },
+          "manuscript_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "稿件版本 ID"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentType"
+          },
+          "logical_version": {
+            "type": "integer",
+            "title": "逻辑版本号"
+          },
+          "content": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "结构化文档内容"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "内容 SHA-256"
+          },
+          "template_version": {
+            "type": "string",
+            "title": "模板版本"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "validation_issues": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentIssue"
+            },
+            "type": "array",
+            "title": "文档校验问题"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "父文档 ID"
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "批准用户 ID"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "批准时间"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          },
+          "renditions": {
+            "items": {
+              "$ref": "#/components/schemas/RenditionResponse"
+            },
+            "type": "array",
+            "title": "文档格式文件列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "manuscript_id",
+          "manuscript_version_id",
+          "document_type",
+          "logical_version",
+          "content",
+          "content_hash",
+          "template_version",
+          "status",
+          "validation_issues",
+          "parent_id",
+          "approved_by",
+          "approved_at",
+          "created_at"
+        ],
+        "title": "逻辑文档响应"
       },
       "ManuscriptResponse": {
         "properties": {
@@ -14831,6 +15787,67 @@
           "created_at"
         ],
         "title": "注册任务响应"
+      },
+      "RenditionFormat": {
+        "type": "string",
+        "enum": [
+          "DOCX",
+          "PDF"
+        ],
+        "title": "文档格式"
+      },
+      "RenditionKind": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "FINAL"
+        ],
+        "title": "文档草稿或正式版类型"
+      },
+      "RenditionResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "文件 ID"
+          },
+          "format": {
+            "$ref": "#/components/schemas/RenditionFormat"
+          },
+          "rendition_kind": {
+            "$ref": "#/components/schemas/RenditionKind"
+          },
+          "renderer_version": {
+            "type": "string",
+            "title": "渲染器版本"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "SHA-256 校验值"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "format",
+          "rendition_kind",
+          "renderer_version",
+          "sha256",
+          "created_at"
+        ],
+        "title": "文档格式文件响应"
       },
       "ReviewCandidateUpdate": {
         "properties": {

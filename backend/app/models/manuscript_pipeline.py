@@ -152,6 +152,10 @@ class ManuscriptGenerationJob(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
 
     manuscript_id: Mapped[str] = mapped_column(CHAR(36), nullable=False)
     manuscript_version_id: Mapped[str] = mapped_column(CHAR(36), nullable=False)
+    target_document_id: Mapped[str | None] = mapped_column(
+        CHAR(36), ForeignKey("manuscript_documents.id", ondelete="RESTRICT"), nullable=True
+    )
+    rendition_kind: Mapped[str] = mapped_column(VARCHAR(8), default="DRAFT", nullable=False)
     idempotency_key: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
     status: Mapped[str] = mapped_column(VARCHAR(32), default="PENDING", nullable=False)
     current_step: Mapped[str] = mapped_column(VARCHAR(64), default="QUEUED", nullable=False)

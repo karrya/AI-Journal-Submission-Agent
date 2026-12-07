@@ -342,3 +342,65 @@ DocumentContent = Annotated[
     | GraphicalAbstractContent,
     Field(discriminator="document_type"),
 ]
+
+
+class DocumentGenerationRequest(InputModel):
+    idempotency_key: str = Field(min_length=16, max_length=128)
+
+
+class DocumentUpdateRequest(InputModel):
+    content: dict
+    expected_version: int = Field(ge=1)
+    expected_content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class DocumentVersionAction(InputModel):
+    expected_version: int = Field(ge=1)
+    expected_content_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+class GenerationJobResponse(OutputModel):
+    id: UUID
+    manuscript_id: UUID
+    manuscript_version_id: UUID
+    status: str
+    current_step: str
+    progress: int
+    attempt_count: int
+    retryable: bool
+    documents_url: str
+    target_document_id: UUID | None
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class RenditionResponse(OutputModel):
+    id: UUID
+    file_id: UUID
+    format: RenditionFormat
+    rendition_kind: RenditionKind
+    renderer_version: str
+    sha256: str
+    created_at: datetime
+
+
+class ManuscriptDocumentResponse(OutputModel):
+    id: UUID
+    manuscript_id: UUID
+    manuscript_version_id: UUID
+    document_type: DocumentType
+    logical_version: int
+    content: dict
+    content_hash: str
+    template_version: str
+    status: DocumentStatus
+    validation_issues: list[DocumentIssue]
+    parent_id: UUID | None
+    approved_by: UUID | None
+    approved_at: datetime | None
+    created_at: datetime
+    renditions: list[RenditionResponse] = Field(default_factory=list)
+
+
+class DocumentListResponse(OutputModel):
+    items: list[ManuscriptDocumentResponse]

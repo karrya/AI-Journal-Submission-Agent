@@ -165,6 +165,21 @@ def upgrade() -> None:
     )
     op.create_index("ix_manuscript_documents_version", "manuscript_documents", ["manuscript_version_id", "document_type"])
 
+    op.add_column(
+        "manuscript_generation_jobs",
+        sa.Column(
+            "target_document_id",
+            sa.CHAR(36),
+            sa.ForeignKey("manuscript_documents.id", ondelete="RESTRICT"),
+            nullable=True,
+        ),
+    )
+    op.add_column(
+        "manuscript_generation_jobs",
+        sa.Column("rendition_kind", sa.VARCHAR(8), nullable=False, server_default="DRAFT"),
+    )
+    op.alter_column("manuscript_generation_jobs", "rendition_kind", server_default=None)
+
     op.create_table(
         "manuscript_document_renditions",
         _id(),
@@ -184,6 +199,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("manuscript_document_renditions")
+    op.drop_column("manuscript_generation_jobs", "target_document_id")
     op.drop_table("manuscript_documents")
     op.drop_table("manuscript_generation_jobs")
     op.drop_table("manuscript_metadata_candidates")

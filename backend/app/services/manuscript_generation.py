@@ -1,0 +1,537 @@
+"""Generate, render, and persist manuscript document renditions outside web requests."""
+
+import hashlib
+import shutil
+from pathlib import Path
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.models import (
+    Author,
+    AuthorEmail,
+    AuthorInstitution,
+    FileFamily,
+    Institution,
+    Manuscript,
+    ManuscriptAuthor,
+    ManuscriptDocument,
+    ManuscriptDocumentRendition,
+    ManuscriptFile,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    ManuscriptImportJob,
+    ManuscriptMetadataCandidate,
+    User,
+    utc_now,
+)
+from app.schemas.manuscript_pipeline import (
+    CreditAssignment,
+    DocumentStatus,
+    DocumentType,
+    MaterialDraftInput,
+    MaterialDraftResult,
+    PermissionEntry,
+    Reviewer,
+)
+from app.services.audit import AuditService
+from app.services.document_extraction import parse_document, redact_credentials
+from app.services.document_rendering import DocumentRenderer, RenderingError
+from app.services.document_templates import (
+    AuthorContext,
+    DocumentContext,
+    build_document,
+)
+from app.services.files import FileService
+from app.services.manuscript_documents import content_hash, document_file_type
+from app.services.manuscript_model import ManuscriptModelClient, ManuscriptModelError
+from app.services.storage import StorageService
+
+
+class ManuscriptGenerationService:
+    def __init__(
+        self,
+        db: Session,
+        *,
+        model: ManuscriptModelClient | None = None,
+        renderer: DocumentRenderer | None = None,
+        worker_id: str = "manuscript-worker",
+    ):
+        self.db = db
+        self.model = model or ManuscriptModelClient()
+        self.renderer = renderer or DocumentRenderer()
+        self.worker_id = worker_id
+        self.storage = StorageService()
+        self.audit = AuditService(db)
+
+    def _accepted_values(self, manuscript_id: str) -> dict:
+        import_job = self.db.scalar(
+            select(ManuscriptImportJob)
+            .where(ManuscriptImportJob.manuscript_id == manuscript_id)
+            .order_by(ManuscriptImportJob.created_at.desc())
+            .limit(1)
+        )
+        if import_job is None:
+            return {}
+        candidates = self.db.scalars(
+            select(ManuscriptMetadataCandidate).where(
+                ManuscriptMetadataCandidate.job_id == import_job.id,
+                ManuscriptMetadataCandidate.review_status.in_(["ACCEPTED", "EDITED"]),
+            )
+        ).all()
+        return {candidate.field_path: candidate.value_json for candidate in candidates}
+
+    def _main_file(self, manuscript: Manuscript, target: ManuscriptDocument | None) -> ManuscriptFile | None:
+        if target is not None and target.document_type == DocumentType.MANUSCRIPT.value:
+            source_id = target.content.get("source_file_id")
+            if source_id and source_id != str(UUID(int=0)):
+                record = self.db.get(ManuscriptFile, source_id)
+                if record is not None:
+                    return record
+        item = self.db.scalar(
+            select(ManuscriptImportItem)
+            .join(ManuscriptImportJob, ManuscriptImportJob.id == ManuscriptImportItem.job_id)
+            .where(
+                ManuscriptImportJob.manuscript_id == manuscript.id,
+                ManuscriptImportItem.kind == "MAIN_MANUSCRIPT",
+                ManuscriptImportItem.review_status.in_(["ACCEPTED", "EDITED"]),
+                ManuscriptImportItem.source_file_id.is_not(None),
+            )
+            .order_by(ManuscriptImportItem.updated_at.desc())
+        )
+        return self.db.get(ManuscriptFile, item.source_file_id) if item else None
+
+    def _source_path(self, record: ManuscriptFile | None) -> Path | None:
+        if record is None:
+            return None
+        path = self.storage.resolve(record.storage_path)
+        if self.storage.integrity(path, record.size_bytes, record.sha256) != "normal":
+            raise RenderingError("source manuscript integrity check failed")
+        return path
+
+    def _context(self, job: ManuscriptGenerationJob) -> DocumentContext:
+        manuscript = self.db.get(Manuscript, job.manuscript_id)
+        if manuscript is None:
+            raise RenderingError("manuscript is missing")
+        values = self._accepted_values(manuscript.id)
+        links = self.db.scalars(
+            select(ManuscriptAuthor)
+            .where(ManuscriptAuthor.manuscript_id == manuscript.id)
+            .order_by(ManuscriptAuthor.position.asc())
+        ).all()
+        authors: list[AuthorContext] = []
+        for link in links:
+            author = self.db.get(Author, link.author_id)
+            if author is None:
+                continue
+            email = self.db.scalar(
+                select(AuthorEmail)
+                .where(AuthorEmail.author_id == author.id, AuthorEmail.deleted_at.is_(None))
+                .order_by(AuthorEmail.is_primary.desc(), AuthorEmail.created_at.asc())
+            )
+            link_institution = self.db.scalar(
+                select(AuthorInstitution)
+                .where(AuthorInstitution.author_id == author.id)
+                .order_by(AuthorInstitution.is_current.desc(), AuthorInstitution.created_at.asc())
+            )
+            institution = (
+                self.db.get(Institution, link_institution.institution_id)
+                if link_institution is not None
+                else None
+            )
+            authors.append(
+                AuthorContext(
+                    author_id=author.id,
+                    display_name=author.display_name,
+                    email=email.normalized_email if email else "",
+                    affiliation=institution.name if institution else "",
+                    is_corresponding=link.is_corresponding,
+                )
+            )
+        main = self._main_file(manuscript, None)
+        return DocumentContext(
+            manuscript=manuscript,
+            authors=authors,
+            source_file_id=main.id if main else None,
+            target_journal=str(values.get("target_journal") or ""),
+            editor=str(values.get("editor") or ""),
+            reviewers=[
+                Reviewer.model_validate(value) for value in values.get("reviewers", [])
+            ],
+            omit_reviewers=bool(values.get("omit_reviewers")),
+            originality_confirmed=bool(values.get("originality_confirmed")),
+            credit_assignments=[
+                CreditAssignment.model_validate(value)
+                for value in values.get("credit_assignments", [])
+            ],
+            credit_confirmed=bool(values.get("credit_confirmed")),
+            ethics_not_applicable=bool(values.get("ethics_not_applicable")),
+            ethics_evidence_file_ids=[
+                UUID(value) for value in values.get("ethics_evidence_file_ids", [])
+            ],
+            permission_not_applicable=bool(values.get("permission_not_applicable")),
+            permission_statement=values.get("permission_statement"),
+            permission_entries=[
+                PermissionEntry.model_validate(value)
+                for value in values.get("permission_entries", [])
+            ],
+            graphical_image_id=(
+                UUID(values["graphical_image_id"])
+                if values.get("graphical_image_id")
+                else None
+            ),
+            graphical_layout_confirmed=bool(values.get("graphical_layout_confirmed")),
+        )
+
+    def _draft(
+        self,
+        document_type: DocumentType,
+        context: DocumentContext,
+        source_path: Path | None,
+    ) -> MaterialDraftResult | None:
+        if document_type in {DocumentType.MANUSCRIPT, DocumentType.CONFLICT_OF_INTEREST, DocumentType.ETHICS, DocumentType.PERMISSION}:
+            return None
+        if source_path is not None:
+            parsed = redact_credentials(parse_document(source_path, DOCX_MIME))
+            source_text = parsed.model_text
+            anchors = [
+                f"page:{section.anchor.page}" if section.anchor.page is not None else f"p:{section.anchor.paragraph_start}"
+                for section in parsed.document.sections
+            ] or ["document"]
+        else:
+            source_text = f"{context.manuscript.title}\n{context.manuscript.abstract}"
+            anchors = ["document"]
+        payload = MaterialDraftInput(
+            document_type=document_type,
+            source_text=source_text,
+            metadata={
+                "title": context.manuscript.title,
+                "article_type": context.manuscript.article_type,
+                "language": context.manuscript.language,
+            },
+            allowed_anchors=anchors,
+        )
+        try:
+            return self.model.draft_material(payload)
+        except ManuscriptModelError as exc:
+            if exc.code == "MODEL_NOT_CONFIGURED":
+                return None
+            raise
+
+    def _existing_rendition(
+        self, document_id: str, format: str, kind: str
+    ) -> ManuscriptDocumentRendition | None:
+        return self.db.scalar(
+            select(ManuscriptDocumentRendition).where(
+                ManuscriptDocumentRendition.document_id == document_id,
+                ManuscriptDocumentRendition.format == format,
+                ManuscriptDocumentRendition.rendition_kind == kind,
+            )
+        )
+
+    def _store_file(
+        self,
+        *,
+        document: ManuscriptDocument,
+        job: ManuscriptGenerationJob,
+        user: User,
+        source_path: Path,
+        filename: str,
+        declared_mime: str,
+        format: str,
+        kind: str,
+        sha256: str,
+    ) -> None:
+        existing = self._existing_rendition(document.id, format, kind)
+        if existing is not None:
+            if existing.sha256 != sha256:
+                raise RenderingError("existing rendition content differs")
+            existing.is_current = True
+            return
+        for rendition in self.db.scalars(
+            select(ManuscriptDocumentRendition).where(
+                ManuscriptDocumentRendition.document_id == document.id,
+                ManuscriptDocumentRendition.format == format,
+            )
+        ).all():
+            rendition.is_current = False
+        service = FileService(self.db, user, job.id)
+        record = service.register_staged_member(
+            manuscript_id=document.manuscript_id,
+            version_id=document.manuscript_version_id,
+            source_path=source_path,
+            filename=filename,
+            declared_mime=declared_mime,
+            file_type=document_file_type(DocumentType(document.document_type)),
+            display_name=filename,
+        )
+        self.db.add(
+            ManuscriptDocumentRendition(
+                document_id=document.id,
+                file_id=record.id,
+                format=format,
+                rendition_kind=kind,
+                is_current=True,
+                renderer_version="python-docx-1.2.0 / LibreOffice",
+                sha256=sha256,
+            )
+        )
+        self.db.flush()
+
+    @staticmethod
+    def _clear_transient_issues(document: ManuscriptDocument) -> None:
+        document.validation_issues = [
+            issue
+            for issue in document.validation_issues
+            if issue.get("code") not in {
+                "RENDERING_FAILED",
+                "DOCUMENT_GENERATION_FAILED",
+                "MODEL_RATE_LIMIT",
+                "MODEL_SERVER_ERROR",
+                "MODEL_UNAVAILABLE",
+            }
+        ]
+
+    def _render_document(
+        self,
+        document: ManuscriptDocument,
+        job: ManuscriptGenerationJob,
+        context: DocumentContext,
+    ) -> None:
+        kind = job.rendition_kind
+        existing_pair = [
+            self._existing_rendition(document.id, format, kind)
+            for format in ("DOCX", "PDF")
+        ]
+        if all(existing_pair):
+            renditions = [rendition for rendition in existing_pair if rendition is not None]
+            records = [self.db.get(ManuscriptFile, rendition.file_id) for rendition in renditions]
+            if all(
+                record is not None
+                and self.storage.integrity(
+                    self.storage.resolve(record.storage_path), record.size_bytes, record.sha256
+                ) == "normal"
+                for record in records
+            ):
+                self._clear_transient_issues(document)
+                if kind == "FINAL":
+                    document.status = DocumentStatus.APPROVED.value
+                    document.approved_by = job.created_by
+                    document.approved_at = utc_now()
+                self.db.commit()
+                return
+        main_file = self._main_file(context.manuscript, document)
+        source_path = self._source_path(main_file)
+        kind = job.rendition_kind
+        draft = kind == "DRAFT"
+        settings = get_settings()
+        root = Path(
+            settings.manuscript_staging_root
+            or Path(settings.storage_root) / "manuscript-staging"
+        )
+        destination = root / "generation" / job.id / document.id
+        if destination.exists():
+            shutil.rmtree(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        assets: dict[str, Path] = {}
+        if document.document_type == DocumentType.GRAPHICAL_ABSTRACT.value:
+            figure_rows = self.db.execute(
+                select(ManuscriptFile)
+                .join(FileFamily, FileFamily.id == ManuscriptFile.file_family_id)
+                .where(
+                    ManuscriptFile.manuscript_id == document.manuscript_id,
+                    ManuscriptFile.manuscript_version_id == document.manuscript_version_id,
+                    FileFamily.file_type == "figure",
+                )
+            ).scalars().all()
+            for record in figure_rows:
+                path = self._source_path(record)
+                if path is not None:
+                    assets[record.id] = path
+        rendered = self.renderer.render(
+            document,
+            source_path,
+            destination,
+            draft,
+            assets=assets,
+        )
+        user = self.db.get(User, job.created_by)
+        if user is None:
+            raise RenderingError("generation user is missing")
+        self._store_file(
+            document=document,
+            job=job,
+            user=user,
+            source_path=rendered.docx_path,
+            filename=rendered.docx_path.name,
+            declared_mime=DOCX_MIME,
+            format="DOCX",
+            kind=kind,
+            sha256=rendered.docx_sha256,
+        )
+        self._store_file(
+            document=document,
+            job=job,
+            user=user,
+            source_path=rendered.pdf_path,
+            filename=rendered.pdf_path.name,
+            declared_mime="application/pdf",
+            format="PDF",
+            kind=kind,
+            sha256=rendered.pdf_sha256,
+        )
+        self._clear_transient_issues(document)
+        if kind == "FINAL":
+            document.status = DocumentStatus.APPROVED.value
+            document.approved_by = user.id
+            document.approved_at = utc_now()
+        elif not document.validation_issues:
+            document.status = DocumentStatus.READY.value
+        self.db.commit()
+
+    def _ensure_document(
+        self,
+        job: ManuscriptGenerationJob,
+        document_type: DocumentType,
+        context: DocumentContext,
+        source_path: Path | None,
+    ) -> ManuscriptDocument:
+        existing = self.db.scalar(
+            select(ManuscriptDocument)
+            .where(
+                ManuscriptDocument.manuscript_version_id == job.manuscript_version_id,
+                ManuscriptDocument.document_type == document_type.value,
+            )
+            .order_by(ManuscriptDocument.logical_version.desc())
+        )
+        if existing is not None:
+            return existing
+        draft = self._draft(document_type, context, source_path)
+        built = build_document(document_type, context, draft)
+        content = built.content.model_dump(mode="json")
+        main_file = self._main_file(context.manuscript, None)
+        source_hash = (
+            main_file.sha256
+            if main_file is not None
+            else hashlib.sha256(context.manuscript.id.encode()).hexdigest()
+        )
+        document = ManuscriptDocument(
+            manuscript_id=job.manuscript_id,
+            manuscript_version_id=job.manuscript_version_id,
+            document_type=document_type.value,
+            logical_version=1,
+            content=content,
+            content_hash=content_hash(content),
+            template_version="generic-v1",
+            source_hash=source_hash,
+            status=built.status.value,
+            validation_issues=[issue.model_dump() for issue in built.issues],
+            created_by=job.created_by,
+        )
+        self.db.add(document)
+        self.db.flush()
+        return document
+
+    def process(self, job_id: str) -> None:
+        job = self.db.get(ManuscriptGenerationJob, job_id)
+        if job is None:
+            raise ValueError("generation job does not exist")
+        if job.status in {"COMPLETED", "CANCELLED"} or job.cancel_requested:
+            return
+        job.status = "PROCESSING"
+        job.current_step = "FINALIZING" if job.rendition_kind == "FINAL" else "GENERATING"
+        job.worker_id = self.worker_id
+        self.db.commit()
+        failures = 0
+        retryable = False
+        last_code = None
+        try:
+            context = self._context(job)
+            main_file = self._main_file(context.manuscript, None)
+            source_path = self._source_path(main_file)
+            if job.target_document_id is not None:
+                target = self.db.get(ManuscriptDocument, job.target_document_id)
+                if target is None:
+                    raise RenderingError("target document is missing")
+                documents = [target]
+            else:
+                documents = []
+                for document_type in DocumentType:
+                    document = self._ensure_document(job, document_type, context, source_path)
+                    self.db.commit()
+                    documents.append(document)
+            for index, document in enumerate(documents, 1):
+                self.db.refresh(job)
+                if job.cancel_requested:
+                    job.status = "CANCELLED"
+                    job.current_step = "CANCELLED"
+                    job.completed_at = utc_now()
+                    break
+                try:
+                    self._render_document(document, job, context)
+                except Exception as exc:
+                    self.db.rollback()
+                    failures += 1
+                    if isinstance(exc, ManuscriptModelError):
+                        retryable = retryable or exc.retryable
+                        code = exc.code
+                        message = str(exc)
+                    elif isinstance(exc, RenderingError):
+                        retryable = True
+                        code = "RENDERING_FAILED"
+                        message = str(exc)
+                    else:
+                        code = "DOCUMENT_GENERATION_FAILED"
+                        message = "文档生成失败"
+                    last_code = code
+                    current = self.db.get(ManuscriptDocument, document.id)
+                    if current is not None:
+                        current.status = DocumentStatus.NEEDS_INPUT.value
+                        current.validation_issues = [
+                            *current.validation_issues,
+                            {"code": code, "message": message, "field_path": "", "blocking": True},
+                        ]
+                        self.db.commit()
+                job.progress = int(index / len(documents) * 100)
+                self.db.commit()
+            if job.status != "CANCELLED":
+                job.status = "FAILED" if failures else "COMPLETED"
+                job.current_step = "PARTIAL_FAILURE" if failures else (
+                    "COMPLETED" if job.rendition_kind == "FINAL" else "AWAITING_APPROVAL"
+                )
+                job.retryable = retryable
+                job.last_error_code = last_code
+                job.completed_at = utc_now() if not failures else None
+            job.worker_id = None
+            job.lease_expires_at = None
+            self.audit.record(
+                actor_user_id=None,
+                actor_type="system",
+                category="business",
+                action="manuscript.document.generate",
+                target_type="manuscript_generation_job",
+                target_id=job.id,
+                request_id=job.id,
+                result="failure" if failures else "success",
+                after={"status": job.status, "document_count": len(documents)},
+                allowed_fields={"status", "document_count"},
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            job = self.db.get(ManuscriptGenerationJob, job_id)
+            if job is None:
+                raise RuntimeError("generation job disappeared") from None
+            job.status = "FAILED"
+            job.current_step = "GENERATION_FAILED"
+            job.last_error_code = "GENERATION_FAILED"
+            job.last_error_message = "文档生成任务失败"
+            job.retryable = False
+            job.worker_id = None
+            job.lease_expires_at = None
+            self.db.commit()
+
+
+DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

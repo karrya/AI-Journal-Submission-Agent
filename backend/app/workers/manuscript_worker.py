@@ -14,6 +14,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    ManuscriptGenerationJob,
     ManuscriptImportItem,
     ManuscriptImportJob,
     ManuscriptMetadataCandidate,
@@ -37,6 +38,8 @@ from app.services.document_extraction import (
     redact_credentials,
 )
 from app.services.manuscript_model import ManuscriptModelClient, ManuscriptModelError
+from app.services.document_rendering import DocumentRenderer
+from app.services.manuscript_generation import ManuscriptGenerationService
 
 _ALLOWED_METADATA_FIELDS = [
     "title",
@@ -141,12 +144,18 @@ class ManuscriptWorker:
         model: ManuscriptModelClient | None = None,
         worker_id: str = "manuscript-worker",
         archive_limits: ArchiveLimits | None = None,
+        renderer: DocumentRenderer | None = None,
+        generation: ManuscriptGenerationService | None = None,
     ):
         self.db = db
         self.model = model or ManuscriptModelClient()
         self.worker_id = worker_id
         self.archive_limits = archive_limits or ArchiveLimits()
         self.audit = AuditService(db)
+        self.renderer = renderer or DocumentRenderer()
+        self.generation = generation or ManuscriptGenerationService(
+            db, model=self.model, renderer=self.renderer, worker_id=worker_id
+        )
 
     def _item(
         self, job: ManuscriptImportJob, member
@@ -493,7 +502,7 @@ class ManuscriptWorker:
                 target_type="manuscript_import_job",
                 target_id=job.id,
                 author_id=job.owner_author_id,
-                request_id=f"manuscript-worker:{self.worker_id}",
+                request_id=job.id,
                 result="success",
                 after={
                     "status": job.status,
@@ -529,7 +538,7 @@ class ManuscriptWorker:
             job.available_at = utc_now() + timedelta(seconds=min(60, 2 ** job.attempt_count))
             self.db.commit()
 
-    def claim_next(self) -> bool:
+    def _claim_next_import(self) -> bool:
         now = utc_now()
         statement = (
             select(ManuscriptImportJob)
@@ -560,4 +569,48 @@ class ManuscriptWorker:
         job.lease_expires_at = now + timedelta(minutes=5)
         self.db.commit()
         self.process_import(job.id)
+        return True
+
+    def claim_next(self) -> bool:
+        if self._claim_next_import():
+            return True
+        return self._claim_next_generation()
+
+    def _claim_next_generation(self) -> bool:
+        now = utc_now()
+        statement = (
+            select(ManuscriptGenerationJob)
+            .where(
+                or_(
+                    ManuscriptGenerationJob.available_at.is_(None),
+                    ManuscriptGenerationJob.available_at <= now,
+                ),
+                ManuscriptGenerationJob.attempt_count < ManuscriptGenerationJob.max_attempts,
+                or_(
+                    ManuscriptGenerationJob.status == "PENDING",
+                    and_(
+                        ManuscriptGenerationJob.status == "FAILED",
+                        ManuscriptGenerationJob.retryable.is_(True),
+                    ),
+                    and_(
+                        ManuscriptGenerationJob.status == "PROCESSING",
+                        ManuscriptGenerationJob.lease_expires_at < now,
+                    ),
+                ),
+            )
+            .order_by(ManuscriptGenerationJob.created_at.asc(), ManuscriptGenerationJob.id.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        job = self.db.scalar(statement)
+        if job is None:
+            self.db.rollback()
+            return False
+        job.status = "PROCESSING"
+        job.current_step = "GENERATING"
+        job.attempt_count += 1
+        job.worker_id = self.worker_id
+        job.lease_expires_at = now + timedelta(minutes=5)
+        self.db.commit()
+        self.generation.process(job.id)
         return True

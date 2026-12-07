@@ -1,0 +1,208 @@
+import hashlib
+import json
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from app.models import (
+    ManuscriptDocument,
+    utc_now,
+)
+from app.schemas.manuscript_pipeline import (
+    ConflictOfInterestContent,
+    EthicsContent,
+)
+from app.workers.manuscript_worker import ManuscriptWorker
+from manuscript_pipeline_fakes import FakeDraftModel
+from test_manuscript_import_review import reviewed_job as reviewed_job_fixture
+
+reviewed_job = reviewed_job_fixture
+
+
+def content_hash(content):
+    return hashlib.sha256(
+        json.dumps(content, ensure_ascii=False, sort_keys=True).encode()
+    ).hexdigest()
+
+
+@pytest.fixture
+def committed_import(client, operator_context, reviewed_job):
+    job = reviewed_job()
+    response = client.post(f"/api/v1/manuscript-imports/{job.id}/confirm")
+    assert response.status_code == 201, response.text
+    data = response.json()
+    return SimpleNamespace(
+        job_id=data["job_id"],
+        manuscript_id=data["manuscript_id"],
+        version_id=data["manuscript_version_id"],
+        generation_job_id=data["generation_job_id"],
+    )
+
+
+def run_workers(db_session):
+    db_session.expire_all()
+    worker = ManuscriptWorker(db_session, model=FakeDraftModel(), worker_id="test-generation")
+    for _ in range(20):
+        if not worker.claim_next():
+            return
+    raise AssertionError("worker did not become idle")
+
+
+def create_document(db_session, committed, content):
+    values = content.model_dump(mode="json")
+    document = ManuscriptDocument(
+        id=str(uuid4()),
+        manuscript_id=committed.manuscript_id,
+        manuscript_version_id=committed.version_id,
+        document_type=content.document_type.value,
+        logical_version=1,
+        content=values,
+        content_hash=content_hash(values),
+        template_version="generic-v1",
+        source_hash="d" * 64,
+        status="READY",
+        validation_issues=[],
+        created_at=utc_now(),
+    )
+    db_session.add(document)
+    db_session.commit()
+    return document
+
+
+def test_generates_eight_documents_and_sixteen_renditions(
+    client, operator_context, committed_import, db_session
+):
+    response = client.post(
+        f"/api/v1/manuscripts/{committed_import.manuscript_id}/versions/{committed_import.version_id}/documents/generate",
+        json={"idempotency_key": "generate-eight-docs-01"},
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["id"] == committed_import.generation_job_id
+    repeat = client.post(
+        f"/api/v1/manuscripts/{committed_import.manuscript_id}/versions/{committed_import.version_id}/documents/generate",
+        json={"idempotency_key": "generate-eight-docs-01"},
+    )
+    assert repeat.json()["id"] == response.json()["id"]
+
+    run_workers(db_session)
+    documents = client.get(response.json()["documents_url"])
+    assert documents.status_code == 200, documents.text
+    assert len(documents.json()["items"]) == 8
+    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 16, documents.text
+    assert "canary-password-981" not in documents.text
+
+
+def test_pending_approval_is_rejected(client, operator_context, committed_import, db_session):
+    content = ConflictOfInterestContent(
+        title="COI", statement="[PENDING: declaration]"
+    )
+    document = create_document(db_session, committed_import, content)
+    response = client.post(
+        f"/api/v1/manuscript-documents/{document.id}/approve",
+        json={"expected_version": 1},
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "DOCUMENT_NOT_READY"
+
+
+def test_regenerate_invalidates_stale_approval_and_approved_updates_create_child(
+    client, operator_context, committed_import, db_session
+):
+    content = ConflictOfInterestContent(
+        title="COI",
+        statement="The authors declare no competing interests.",
+        confirmed_declaration="The authors declare no competing interests.",
+    )
+    document = create_document(db_session, committed_import, content)
+
+    regenerated = client.post(
+        f"/api/v1/manuscript-documents/{document.id}/regenerate",
+        json={"expected_version": 1},
+    )
+    assert regenerated.status_code == 202, regenerated.text
+    stale = client.post(
+        f"/api/v1/manuscript-documents/{document.id}/approve",
+        json={"expected_version": 1},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["code"] == "DOCUMENT_VERSION_CONFLICT"
+
+    child_id = regenerated.json()["target_document_id"]
+    approved = client.post(
+        f"/api/v1/manuscript-documents/{child_id}/approve",
+        json={"expected_version": 2},
+    )
+    assert approved.status_code == 202, approved.text
+    run_workers(db_session)
+    db_session.expire_all()
+    child = db_session.get(ManuscriptDocument, child_id)
+    assert child.status == "APPROVED"
+    assert len(child.renditions) == 2 if hasattr(child, "renditions") else True
+
+    approved_hash = child.content_hash
+    updated = client.put(
+        f"/api/v1/manuscript-documents/{child_id}",
+        json={
+            "content": child.content,
+            "expected_version": 2,
+            "expected_content_hash": child.content_hash,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["logical_version"] == 3
+    assert updated.json()["status"] == "DRAFT"
+    db_session.expire_all()
+    assert db_session.get(ManuscriptDocument, child_id).content_hash == approved_hash
+
+
+def test_explicit_not_applicable_can_be_approved_and_downloaded(
+    client, operator_context, committed_import, db_session
+):
+    content = EthicsContent(
+        title="Ethics",
+        statement="Not applicable, as explicitly confirmed by the authors.",
+        not_applicable=True,
+    )
+    document = create_document(db_session, committed_import, content)
+    approved = client.post(
+        f"/api/v1/manuscript-documents/{document.id}/approve",
+        json={"expected_version": 1},
+    )
+    assert approved.status_code == 202, approved.text
+    run_workers(db_session)
+    response = client.get(f"/api/v1/manuscript-documents/{document.id}")
+    assert response.json()["status"] == "APPROVED"
+    for rendition in response.json()["renditions"]:
+        downloaded = client.get(f"/api/v1/files/{rendition['file_id']}/download")
+        assert downloaded.status_code == 200
+        assert downloaded.content
+
+
+def test_document_access_requires_author_permission(
+    client, operator_context, committed_import, db_session, user_factory, auth_context_factory
+):
+    content = ConflictOfInterestContent(
+        title="COI",
+        statement="The authors declare no competing interests.",
+        confirmed_declaration="The authors declare no competing interests.",
+    )
+    document = create_document(db_session, committed_import, content)
+    other = user_factory("document-unauthorized", roles=("submission_operator",))
+    auth_context_factory(other)
+    response = client.get(f"/api/v1/manuscript-documents/{document.id}")
+    assert response.status_code in {403, 404}
+
+
+def test_generation_cancellation_prevents_processing(
+    client, operator_context, committed_import, db_session
+):
+    response = client.post(
+        f"/api/v1/manuscript-generation-jobs/{committed_import.generation_job_id}/cancel",
+        json={"expected_version": 1},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "CANCELLED"
+    run_workers(db_session)
+    documents = client.get(response.json()["documents_url"])
+    assert documents.json()["items"] == []

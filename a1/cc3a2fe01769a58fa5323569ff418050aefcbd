@@ -1,0 +1,29 @@
+backend/app/api/v1/readiness.py
+  s_a9a65ea080eb83::t_287bd38f6bc8eb 1,3-6,21-39
+scripts/dev_manuscript_worker.sh
+  s_a9a65ea080eb83::t_54da406bb236c0 1-5
+scripts/dev_services.sh
+  s_a9a65ea080eb83::t_2cfb14fd0c490d 9,13,29,82,105,111,125,148
+README.md
+  s_a9a65ea080eb83::t_4bb810349ce7ac 3,29,57
+docs/operations.md
+  s_a9a65ea080eb83::t_deae1bd8050f98 146,154-156
+docs/security.md
+  s_a9a65ea080eb83::t_263ae3588d9541 36-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "a1cc3a2fe01769a58fa5323569ff418050aefcbd",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

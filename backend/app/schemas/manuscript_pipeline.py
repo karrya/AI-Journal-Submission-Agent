@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field, JsonValue, model_validator
@@ -197,3 +197,148 @@ class ConfirmImportResponse(OutputModel):
     manuscript_id: UUID
     manuscript_version_id: UUID
     generation_job_id: UUID
+
+
+class PendingValue(InputModel):
+    value: str | None = None
+    reason: str
+
+
+class SourceReference(InputModel):
+    anchor: str
+
+
+class Reviewer(InputModel):
+    name: str = ""
+    affiliation: str = ""
+    email: str = ""
+    reason: str = ""
+
+
+class CreditRole(StrEnum):
+    CONCEPTUALIZATION = "Conceptualization"
+    DATA_CURATION = "Data curation"
+    FORMAL_ANALYSIS = "Formal analysis"
+    FUNDING_ACQUISITION = "Funding acquisition"
+    INVESTIGATION = "Investigation"
+    METHODOLOGY = "Methodology"
+    PROJECT_ADMINISTRATION = "Project administration"
+    RESOURCES = "Resources"
+    SOFTWARE = "Software"
+    SUPERVISION = "Supervision"
+    VALIDATION = "Validation"
+    VISUALIZATION = "Visualization"
+    WRITING_ORIGINAL_DRAFT = "Writing – original draft"
+    WRITING_REVIEW_EDITING = "Writing – review & editing"
+
+
+class CreditAssignment(InputModel):
+    author_id: UUID
+    author_name: str
+    roles: list[CreditRole] = Field(default_factory=list)
+
+
+class PermissionEntry(InputModel):
+    material: str
+    source: str = ""
+    rights_holder: str = ""
+    license_number: str = ""
+    evidence_file_id: UUID | None = None
+
+
+class GraphicalBlock(InputModel):
+    kind: Literal["text", "image", "flow"]
+    text: str = ""
+    position: int = Field(ge=1)
+    asset_id: UUID | None = None
+
+
+class DocumentIssue(OutputModel):
+    code: str
+    message: str
+    field_path: str = ""
+    blocking: bool = True
+
+
+class BaseDocumentContent(InputModel):
+    title: str = ""
+
+
+class ManuscriptContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.MANUSCRIPT] = DocumentType.MANUSCRIPT
+    source_file_id: UUID
+    language: str
+    declarations: dict = Field(default_factory=dict)
+
+
+class CoverLetterContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.COVER_LETTER] = DocumentType.COVER_LETTER
+    date: str
+    target_journal: str = ""
+    editor: str = ""
+    manuscript_title: str
+    highlights: list[str] = Field(default_factory=list)
+    reviewers: list[Reviewer] = Field(default_factory=list)
+    omit_reviewers: bool = False
+    originality_confirmed: bool = False
+    conflict_summary: str = ""
+    corresponding_author: str = ""
+
+
+class ConflictOfInterestContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.CONFLICT_OF_INTEREST] = DocumentType.CONFLICT_OF_INTEREST
+    confirmed_declaration: str | None = None
+    statement: str
+    per_author: dict[str, str] = Field(default_factory=dict)
+
+
+class AuthorContributionContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.AUTHOR_CONTRIBUTION] = DocumentType.AUTHOR_CONTRIBUTION
+    assignments: list[CreditAssignment] = Field(default_factory=list)
+    narrative: str
+    credit_confirmed: bool = False
+
+
+class EthicsContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.ETHICS] = DocumentType.ETHICS
+    statement: str
+    committee: str = ""
+    approval_number: str = ""
+    approval_date: str = ""
+    consent: str = ""
+    not_applicable: bool = False
+    evidence_file_ids: list[UUID] = Field(default_factory=list)
+
+
+class PermissionContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.PERMISSION] = DocumentType.PERMISSION
+    statement: str
+    entries: list[PermissionEntry] = Field(default_factory=list)
+    not_applicable: bool = False
+
+
+class HighlightsContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.HIGHLIGHTS] = DocumentType.HIGHLIGHTS
+    items: list[str] = Field(default_factory=list)
+    source_anchors: list[str] = Field(default_factory=list)
+
+
+class GraphicalAbstractContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.GRAPHICAL_ABSTRACT] = DocumentType.GRAPHICAL_ABSTRACT
+    caption: str
+    blocks: list[GraphicalBlock] = Field(default_factory=list)
+    landscape: bool = True
+    layout_confirmed: bool = False
+
+
+DocumentContent = Annotated[
+    ManuscriptContent
+    | CoverLetterContent
+    | ConflictOfInterestContent
+    | AuthorContributionContent
+    | EthicsContent
+    | PermissionContent
+    | HighlightsContent
+    | GraphicalAbstractContent,
+    Field(discriminator="document_type"),
+]

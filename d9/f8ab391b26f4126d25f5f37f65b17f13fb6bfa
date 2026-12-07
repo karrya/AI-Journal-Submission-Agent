@@ -1,0 +1,19 @@
+scripts/test_api.sh
+  s_a7de5200179cfd::t_759034eb9f862c 80-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "d9f8ab391b26f4126d25f5f37f65b17f13fb6bfa",
+  "prompts": {},
+  "sessions": {
+    "s_a7de5200179cfd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7a96201d-4b96-4c0e-b80b-b98813d86187",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

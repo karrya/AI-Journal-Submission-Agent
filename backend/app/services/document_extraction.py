@@ -330,6 +330,11 @@ def _redact_text(text: str) -> tuple[str, list[tuple[str, str]]]:
     return redacted, findings
 
 
+def redact_text_credentials(text: str) -> str:
+    """Redact secret values from an arbitrary string before an external call."""
+    return _redact_text(text)[0]
+
+
 def redact_credentials(document: ParsedDocument) -> RedactionResult:
     model_text, raw_findings = _redact_text(document.model_text)
     sections: list[ParsedSection] = []

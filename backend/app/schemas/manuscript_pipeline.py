@@ -4,7 +4,9 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from app.schemas.common import OutputModel
+from pydantic import Field, JsonValue
+
+from app.schemas.common import InputModel, OutputModel
 
 
 class DocumentType(StrEnum):
@@ -74,3 +76,53 @@ class ImportJobResponse(OutputModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+
+
+class ModelSection(InputModel):
+    heading: str
+    text: str
+    anchor: str
+
+
+class ClassificationInput(InputModel):
+    document_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    allowed_anchors: list[str] = Field(min_length=1)
+
+
+class ClassificationResult(OutputModel):
+    item_id: str
+    kind: ImportItemKind
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    source_anchor: str
+
+
+class MetadataCandidateDraft(OutputModel):
+    field_path: str = Field(min_length=1, max_length=255)
+    value: JsonValue
+    source_anchor: str
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+
+
+class MetadataExtractionInput(InputModel):
+    document_id: str
+    sections: list[ModelSection] = Field(min_length=1)
+    allowed_anchors: list[str] = Field(min_length=1)
+    allowed_fields: list[str] = Field(min_length=1)
+
+
+class MetadataExtractionResult(OutputModel):
+    candidates: list[MetadataCandidateDraft] = Field(default_factory=list)
+
+
+class MaterialDraftInput(InputModel):
+    document_type: DocumentType
+    source_text: str = Field(min_length=1)
+    metadata: dict = Field(default_factory=dict)
+    allowed_anchors: list[str] = Field(min_length=1)
+
+
+class MaterialDraftResult(OutputModel):
+    document_type: DocumentType
+    content: dict
+    source_anchors: list[str] = Field(default_factory=list)

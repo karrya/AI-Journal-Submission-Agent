@@ -61,6 +61,7 @@ class ManuscriptImportJob(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     available_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), default=utc_now)
     last_error_code: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     last_error_message: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    review_summary: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DATETIME(fsp=6), nullable=True)
 

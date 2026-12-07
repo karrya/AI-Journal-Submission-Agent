@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     kimi_model: str = "kimi-k3.1-pro"
     manuscript_model_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     manuscript_model_max_chars: int = Field(default=100_000, ge=1000, le=1_000_000)
+    manuscript_poll_interval: float = Field(default=1.0, gt=0, le=60)
     ai_registration_enabled: bool = False
     ai_registration_max_steps: int = Field(default=12, ge=1, le=30)
     ai_registration_timeout_seconds: int = Field(default=120, ge=1, le=600)

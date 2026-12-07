@@ -54,7 +54,10 @@ def _normalized_path(raw_name: str, *, directory: bool) -> str:
     return str(path)
 
 
-def _nested_signature(content: bytes) -> bool:
+def _nested_signature(content: bytes, normalized_name: str) -> bool:
+    is_ooxml = normalized_name.lower().endswith((".docx", ".xlsx", ".pptx"))
+    if is_ooxml and content.startswith(b"PK\x03\x04"):
+        return False
     return (
         content.startswith((b"PK\x03\x04", b"Rar!\x1a\x07", b"7z\xbc\xaf\x27\x1c", b"\x1f\x8b", b"BZh", b"\xfd7zXZ"))
         or (len(content) >= 262 and content[257:262] == b"ustar")
@@ -123,7 +126,7 @@ def extract_archive(
                         output.write(block)
                     output.flush()
                     os.fsync(output.fileno())
-                if _nested_signature(bytes(prefix)):
+                if _nested_signature(bytes(prefix), normalized):
                     raise ArchiveSafetyError("nested archive is not allowed")
                 members.append(
                     ExtractedMember(

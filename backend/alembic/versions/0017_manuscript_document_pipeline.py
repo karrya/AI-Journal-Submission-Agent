@@ -61,6 +61,7 @@ def upgrade() -> None:
         sa.Column("staging_ref", sa.VARCHAR(1024), nullable=False),
         sa.Column("idempotency_key", sa.VARCHAR(128), nullable=False),
         *_job_state(),
+        sa.Column("review_summary", sa.JSON(), nullable=False),
         sa.Column("started_at", mysql.DATETIME(fsp=6), nullable=True),
         sa.Column("completed_at", mysql.DATETIME(fsp=6), nullable=True),
         _created_at(), _updated_at(), _created_by(),

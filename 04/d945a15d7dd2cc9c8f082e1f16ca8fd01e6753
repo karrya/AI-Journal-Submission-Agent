@@ -1,0 +1,19 @@
+docs/acceptance-manuscript-pipeline.md
+  s_a9a65ea080eb83::t_cbe0db0d4444d7 54-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "04d945a15d7dd2cc9c8f082e1f16ca8fd01e6753",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+backend/app/schemas/manuscript_pipeline.py
+  s_a9a65ea080eb83::t_62f37ac234b06f 5,200-344
+backend/app/services/document_templates.py
+  s_a9a65ea080eb83::t_d05360e5524dd0 1-291
+backend/tests/test_document_templates.py
+  s_a9a65ea080eb83::t_4fd1563f21657c 1-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "53c9e02b32e0cb00d36bd4907236ea1a43083e38",
+  "prompts": {},
+  "sessions": {
+    "s_a9a65ea080eb83": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "affe6373-d0cf-4cbb-a5d0-2e2cd29ae5c3",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

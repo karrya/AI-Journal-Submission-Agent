@@ -46,8 +46,8 @@ function rendition(document: ManuscriptDocument, format: 'DOCX' | 'PDF'): Docume
 <template>
   <section aria-labelledby="document-grid-title">
     <div class="document-grid-heading">
-      <h2 id="document-grid-title">八类投稿文档</h2>
-      <span>每个逻辑版本分别保存 DOCX 和 PDF，历史版本不被覆盖。</span>
+      <h2 id="document-grid-title">投稿文档</h2>
+      <span>按导入材料生成所需文档，当前仅生成 DOCX；历史版本不被覆盖。</span>
     </div>
     <div v-if="latest.length === 0" class="empty-documents">文档正在生成，请稍候。</div>
     <div v-else class="document-grid">

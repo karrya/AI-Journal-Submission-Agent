@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.schemas.manuscript_pipeline import (
     ConfirmImportResponse,
     ImportItemReviewResponse,
+    ImportJobPage,
     ImportJobResponse,
     ImportReviewResponse,
     MetadataCandidateReviewResponse,
@@ -48,6 +49,24 @@ def create_manuscript_import(
         idempotency_key=idempotency_key,
     )
     return ImportJobResponse.model_validate(job)
+
+
+@router.get(
+    "/manuscript-imports",
+    response_model=ImportJobPage,
+    response_model_exclude_none=True,
+)
+def list_manuscript_imports(
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    active_only: bool = False,
+) -> ImportJobPage:
+    return _service(request, db, principal).list_job_page(
+        page=page, page_size=page_size, active_only=active_only
+    )
 
 
 @router.get(

@@ -58,6 +58,29 @@ def test_main_manuscript_preserves_complex_ooxml(tmp_path):
     )
 
 
+def test_docx_only_render_never_starts_libreoffice(tmp_path, monkeypatch):
+    source = make_complex_docx(tmp_path / "source.docx")
+    monkeypatch.setattr(
+        DocumentRenderer,
+        "_run_libreoffice",
+        lambda *args: pytest.fail("DOCX-only rendering must not start LibreOffice"),
+    )
+
+    result = DocumentRenderer(executable=None).render(
+        logical_document(DocumentType.MANUSCRIPT),
+        source,
+        tmp_path / "docx-only",
+        True,
+        include_pdf=False,
+    )
+
+    assert result.docx_path.is_file()
+    assert result.pdf_path is None
+    assert result.pdf_sha256 is None
+    assert result.metrics is None
+    assert not (tmp_path / "docx-only" / "pdf").exists()
+
+
 def test_stale_pdf_is_never_returned_after_libreoffice_failure(tmp_path, monkeypatch):
     source = make_complex_docx(tmp_path / "source.docx")
 

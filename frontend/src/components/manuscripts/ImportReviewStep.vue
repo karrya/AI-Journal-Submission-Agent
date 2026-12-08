@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import axios from 'axios'
+import { getSafeRequestId, type ApiErrorBody } from '../../api/client'
 import {
   confirmManuscriptImport,
   updateImportItem,
@@ -48,6 +50,31 @@ watch(() => props.review, (review) => {
   error.value = ''
   emit('dirty-change', false)
 }, { immediate: true })
+
+const REQUIRED_FIELDS = ['title', 'abstract'] as const
+
+function isRequiredField(fieldPath: string): boolean {
+  return fieldPath === 'title' || fieldPath === 'abstract'
+}
+
+function acceptedWithValue(candidate: MetadataCandidate): boolean {
+  if (!['ACCEPTED', 'EDITED'].includes(candidate.review_status)) return false
+  return typeof candidate.value_json === 'string'
+    ? candidate.value_json.trim().length > 0
+    : Boolean(candidate.value_json)
+}
+
+const missingRequiredFields = computed(() => REQUIRED_FIELDS.filter((field) => (
+  !candidates.value.some((candidate) => (
+    candidate.field_path === field && acceptedWithValue(candidate)
+  ))
+)))
+
+function candidateInvalid(candidate: MetadataCandidate): boolean {
+  return isRequiredField(candidate.field_path)
+    && missingRequiredFields.value.includes(candidate.field_path as 'title' | 'abstract')
+    && !acceptedWithValue(candidate)
+}
 
 const canConfirm = computed(() => (
   !confirming.value
@@ -157,8 +184,13 @@ async function confirm(): Promise<void> {
     const result = await confirmManuscriptImport(props.review.job.id)
     emit('confirmed', result)
     emit('dirty-change', false)
-  } catch {
-    error.value = '确认导入失败，请检查主稿件和必填元数据。'
+  } catch (caught) {
+    const body = axios.isAxiosError(caught)
+      ? caught.response?.data as ApiErrorBody | undefined
+      : undefined
+    const message = body?.message || '确认导入失败，请稍后重试。'
+    const requestId = getSafeRequestId(caught)
+    error.value = requestId ? `${message} 请求 ID：${requestId}` : message
   } finally {
     confirming.value = false
   }
@@ -176,19 +208,28 @@ async function confirm(): Promise<void> {
     <div class="review-columns">
       <section class="review-pane" aria-labelledby="archive-members-title">
         <h3 id="archive-members-title">压缩包文件</h3>
-        <label v-if="review.requires_main_selection || items.length" for="main-manuscript-select">主稿件</label>
-        <select
-          id="main-manuscript-select"
-          data-test="item-main-selection"
-          :value="selectedMain"
-          :disabled="pendingItems.size > 0"
-          @change="selectMain(($event.target as HTMLSelectElement).value)"
+        <div
+          v-if="review.requires_main_selection || items.length"
+          class="required-field"
+          :class="{ 'required-field--invalid': !selectedMain }"
+          data-test="main-manuscript-field"
         >
-          <option value="">请选择唯一主稿件</option>
-          <option v-for="item in items.filter((item) => !item.sensitive)" :key="item.id" :value="item.id">
-            {{ item.member_name }}
-          </option>
-        </select>
+          <label for="main-manuscript-select">主稿件<span class="required-marker" aria-label="必填">*</span></label>
+          <select
+            id="main-manuscript-select"
+            data-test="item-main-selection"
+            :value="selectedMain"
+            :disabled="pendingItems.size > 0"
+            :aria-invalid="!selectedMain || undefined"
+            @change="selectMain(($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">请选择唯一主稿件</option>
+            <option v-for="item in items.filter((item) => !item.sensitive)" :key="item.id" :value="item.id">
+              {{ item.member_name }}
+            </option>
+          </select>
+          <p v-if="!selectedMain" class="field-error">请选择唯一主稿件</p>
+        </div>
         <ul class="member-list">
           <li v-for="item in items" :key="item.id" :data-test="`review-item-${item.id}`">
             <div class="member-name">{{ item.member_name }}</div>
@@ -216,6 +257,8 @@ async function confirm(): Promise<void> {
           :candidate="candidate"
           :busy="pendingCandidates.has(candidate.id)"
           :authors="authors"
+          :required="isRequiredField(candidate.field_path)"
+          :invalid="candidateInvalid(candidate)"
           @update="mutateCandidate(candidate, $event)"
         />
       </section>
@@ -230,7 +273,7 @@ async function confirm(): Promise<void> {
         <p v-else class="ready-note">当前没有服务端阻塞问题。</p>
         <button
           type="button"
-          class="action-button action-button--create"
+          class="action-button action-button--create confirm-import-button"
           data-test="confirm-archive-import"
           :disabled="!canConfirm"
           @click="confirm"
@@ -254,11 +297,15 @@ async function confirm(): Promise<void> {
 .member-list select, #main-manuscript-select { width: 100%; min-height: 38px; margin-top: 7px; padding: 6px; background: #fff; border: 1px solid #bdc8d8; border-radius: 6px; }
 .member-list small, .duplicate-label { color: var(--ink-secondary); }
 .duplicate-label { display: block; margin-top: 5px; }
-.review-summary { align-self: start; }
+.review-summary { align-self: start; position: sticky; top: 16px; }
+.required-marker { margin-left: 4px; color: #c92332; font-weight: 700; }
+.required-field--invalid #main-manuscript-select { background: #fff3f2; border: 2px solid #c9333f; }
+.field-error { margin: 7px 0; color: #a71925; font-size: 13px; font-weight: 600; }
 .sensitive-note { padding: 10px; color: #735015; background: #fff8e9; border: 1px solid #e6d19f; border-radius: 7px; }
 .ready-note { color: #245c47; }
 .blocking-list { color: #8b2b2b; padding-left: 20px; }
 .review-error { padding: 10px; color: #8b2b2b; background: #fff3f2; border-radius: 7px; }
 .review-summary button { width: 100%; }
-@media(max-width: 1050px) { .review-columns { grid-template-columns: 1fr; } .review-heading { flex-direction: column; } }
+.review-summary .confirm-import-button { min-height: 50px; font-size: 16px; font-weight: 700; box-shadow: 0 6px 16px rgb(18 116 104 / 22%); }
+@media(max-width: 1050px) { .review-columns { grid-template-columns: 1fr; } .review-heading { flex-direction: column; } .review-summary { position: static; } }
 </style>

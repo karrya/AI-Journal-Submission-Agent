@@ -189,7 +189,9 @@ class KimiSearchProvider:
         try:
             return self._discover_search_pro(journal_name, issn, eissn)
         except ProviderError as exc:
-            if self.coding_provider is not None and "401" in str(exc):
+            if self.coding_provider is not None and any(
+                status in str(exc) for status in ("401", "404")
+            ):
                 return self.coding_provider.discover(journal_name, issn, eissn)
             raise
 

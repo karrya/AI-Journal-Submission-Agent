@@ -1,10 +1,12 @@
+import hashlib
 from types import SimpleNamespace
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
 
-from app.models import ManuscriptDocument, ManuscriptDocumentRendition, ManuscriptGenerationJob, utc_now
+from app.models import ManuscriptDocument, ManuscriptDocumentRendition, ManuscriptGenerationJob, ManuscriptImportItem, utc_now
 from app.schemas.manuscript_pipeline import ConflictOfInterestContent
 from app.workers.manuscript_worker import ManuscriptWorker
 from test_manuscript_documents_api import create_document
@@ -28,17 +30,17 @@ def committed_import(client, operator_context, reviewed_job):
 def test_renderer_failure_retries_only_missing_renditions(
     client, committed_import, db_session, monkeypatch
 ):
-    original = DocumentRenderer._run_libreoffice
+    original = DocumentRenderer.render
     calls = 0
 
-    def fail_once(self, docx_path, output_dir, profile):
+    def fail_once(self, *args, **kwargs):
         nonlocal calls
         calls += 1
         if calls == 1:
             raise RenderingError("temporary renderer failure")
-        return original(self, docx_path, output_dir, profile)
+        return original(self, *args, **kwargs)
 
-    monkeypatch.setattr(DocumentRenderer, "_run_libreoffice", fail_once)
+    monkeypatch.setattr(DocumentRenderer, "render", fail_once)
     worker = ManuscriptWorker(db_session, model=FakeDraftModel())
     assert worker.claim_next() is True
     job = db_session.get(ManuscriptGenerationJob, committed_import.generation_job_id)
@@ -57,7 +59,7 @@ def test_renderer_failure_retries_only_missing_renditions(
     documents = db_session.query(ManuscriptDocument).filter_by(
         manuscript_version_id=committed_import.manuscript_version_id
     ).all()
-    assert len(documents) == 8
+    assert len(documents) == 4
 
 
 def test_final_job_rejects_content_edited_after_approval(
@@ -203,3 +205,113 @@ def test_model_rate_limit_during_initial_drafting_remains_retryable(
     assert job.status == "FAILED"
     assert job.last_error_code == "MODEL_RATE_LIMIT"
     assert job.retryable is True
+
+
+def test_declaration_policy_uses_metadata_and_explicit_not_applicable_choices():
+    from app.services.manuscript_generation import required_document_types
+
+    context = SimpleNamespace(
+        manuscript=SimpleNamespace(
+            conflict_of_interest_statement="No competing interests.",
+            author_contributions="A: Writing.",
+            ethics_statement=None,
+        ),
+        credit_assignments=[],
+        ethics_not_applicable=True,
+        permission_not_applicable=True,
+        permission_statement=None,
+        permission_entries=[],
+    )
+
+    assert required_document_types(context, set()) == [
+        "MANUSCRIPT", "COVER_LETTER", "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION",
+        "ETHICS", "PERMISSION", "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
+    ]
+
+
+def test_generation_reports_current_document_type_during_drafting_and_rendering(
+    committed_import, db_session
+):
+    job_id = committed_import.generation_job_id
+    draft_steps = []
+    render_steps = []
+
+    class RecordingModel(FakeDraftModel):
+        def draft_material(self, payload):
+            draft_steps.append(
+                (payload.document_type.value, db_session.get(ManuscriptGenerationJob, job_id).current_step)
+            )
+            return super().draft_material(payload)
+
+    renderer = DocumentRenderer()
+    original_render = renderer.render
+
+    def record_render(document, *args, **kwargs):
+        render_steps.append(
+            (document.document_type, db_session.get(ManuscriptGenerationJob, job_id).current_step)
+        )
+        return original_render(document, *args, **kwargs)
+
+    renderer.render = record_render
+    worker = ManuscriptWorker(db_session, model=RecordingModel(), renderer=renderer)
+
+    assert worker.claim_next() is True
+
+    assert draft_steps == [
+        ("COVER_LETTER", "DRAFTING_COVER_LETTER"),
+        ("HIGHLIGHTS", "DRAFTING_HIGHLIGHTS"),
+        ("GRAPHICAL_ABSTRACT", "DRAFTING_GRAPHICAL_ABSTRACT"),
+    ]
+    assert len(render_steps) == 4
+    assert all(
+        step == f"RENDERING_{document_type}" for document_type, step in render_steps
+    )
+
+
+def test_generation_includes_accepted_declaration_materials_from_archive(
+    client, operator_context, reviewed_job, db_session
+):
+    job = reviewed_job()
+    main = db_session.scalar(
+        select(ManuscriptImportItem).where(
+            ManuscriptImportItem.job_id == job.id,
+            ManuscriptImportItem.kind == "MAIN_MANUSCRIPT",
+        )
+    )
+    assert main is not None
+    for kind in (
+        "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION", "ETHICS_STATEMENT", "PERMISSION",
+    ):
+        filename = f"{kind.lower()}.docx"
+        db_session.add(ManuscriptImportItem(
+            id=str(uuid4()),
+            job_id=job.id,
+            member_name=filename,
+            normalized_name=filename,
+            normalized_name_hash=hashlib.sha256(filename.encode()).hexdigest(),
+            display_name=filename,
+            sha256=main.sha256,
+            mime_type=main.mime_type,
+            size_bytes=main.size_bytes,
+            kind=kind,
+            confidence=0.99,
+            review_status="ACCEPTED",
+            parser_ref=main.parser_ref,
+            parsed_summary={},
+        ))
+    db_session.commit()
+    confirmed = client.post(f"/api/v1/manuscript-imports/{job.id}/confirm")
+    assert confirmed.status_code == 201, confirmed.text
+
+    worker = ManuscriptWorker(db_session, model=FakeDraftModel())
+    for _ in range(20):
+        if not worker.claim_next():
+            break
+
+    documents = db_session.query(ManuscriptDocument).filter_by(
+        manuscript_version_id=confirmed.json()["manuscript_version_id"]
+    ).all()
+    assert {document.document_type for document in documents} == {
+        "MANUSCRIPT", "COVER_LETTER", "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION",
+        "ETHICS", "PERMISSION", "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
+    }

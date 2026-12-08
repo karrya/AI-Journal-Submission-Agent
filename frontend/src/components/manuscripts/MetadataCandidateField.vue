@@ -2,11 +2,13 @@
 import { computed, ref, watch } from 'vue'
 import type { MetadataCandidate } from '../../api/manuscriptPipeline'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   candidate: MetadataCandidate
   busy: boolean
   authors?: Array<{ id: string; display_name: string }>
-}>()
+  required?: boolean
+  invalid?: boolean
+}>(), { authors: () => [], required: false, invalid: false })
 const emit = defineEmits<{
   update: [payload: {
     review_status: 'ACCEPTED' | 'REJECTED' | 'EDITED'
@@ -17,6 +19,10 @@ const emit = defineEmits<{
 const editing = ref(false)
 const editedValue = ref('')
 const slug = computed(() => props.candidate.field_path.replace(/[^a-zA-Z0-9_-]/g, '-'))
+const fieldLabel = computed(() => {
+  const labels: Record<string, string> = { title: '标题', abstract: '摘要' }
+  return labels[props.candidate.field_path] ?? props.candidate.field_path
+})
 
 watch(() => props.candidate.id, () => { editing.value = false })
 
@@ -47,19 +53,25 @@ const originalDiffers = computed(() => (
 </script>
 
 <template>
-  <article class="metadata-candidate" :data-test="`candidate-${slug}`">
+  <article
+    class="metadata-candidate"
+    :class="{ 'metadata-candidate--invalid': invalid }"
+    :data-test="`candidate-${slug}`"
+  >
     <div class="candidate-heading">
-      <strong>{{ candidate.field_path }}</strong>
+      <strong>{{ fieldLabel }}<span v-if="required" class="required-marker" aria-label="必填">*</span></strong>
       <span>{{ source }} · 置信度 {{ Math.round(candidate.confidence * 100) }}%</span>
     </div>
     <textarea
       v-if="editing"
       v-model="editedValue"
       :data-test="`candidate-${slug}-value`"
-      :aria-label="`${candidate.field_path} 候选值`"
+      :aria-label="`${fieldLabel}候选值`"
+      :aria-invalid="invalid || undefined"
       rows="3"
     />
     <p v-else class="candidate-value">{{ display(candidate.value_json) || '—' }}</p>
+    <p v-if="invalid" class="field-error">请填写并接受{{ fieldLabel }}</p>
     <p v-if="originalDiffers" class="candidate-original">原值：{{ display(candidate.original_value_json) }}</p>
     <p v-if="candidate.matched_author_id" class="candidate-match">匹配作者：{{ candidate.matched_author_id }}</p>
     <label v-if="candidate.entity_type === 'author' || candidate.field_path.startsWith('author')" class="author-match">
@@ -91,6 +103,9 @@ const originalDiffers = computed(() => (
 
 <style scoped>
 .metadata-candidate { padding: 13px 0; border-bottom: 1px solid var(--line); }
+.metadata-candidate--invalid { padding: 13px; background: #fff3f2; border: 2px solid #c9333f; border-radius: 8px; }
+.required-marker { margin-left: 4px; color: #c92332; font-weight: 700; }
+.field-error { margin: 8px 0; color: #a71925; font-size: 13px; font-weight: 600; }
 .candidate-heading { display: flex; justify-content: space-between; gap: 10px; }
 .candidate-heading span, .candidate-original, .candidate-match, .review-status { color: var(--ink-secondary); font-size: 12px; }
 .candidate-value { white-space: pre-wrap; overflow-wrap: anywhere; }

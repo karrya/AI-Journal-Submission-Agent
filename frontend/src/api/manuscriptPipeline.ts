@@ -10,6 +10,7 @@ export interface ImportJob {
   id: string
   manuscript_id: string | null
   owner_author_id: string
+  original_filename: string
   status: string
   current_step: string
   progress: number
@@ -119,6 +120,17 @@ export async function createManuscriptImport(options: ArchiveUploadOptions): Pro
   const response = await api.post<ImportJob>('/manuscript-imports', form, {
     onUploadProgress: options.onUploadProgress,
   })
+  return response.data
+}
+
+export async function listManuscriptImports(params: {
+  page?: number
+  page_size?: number
+  active_only?: boolean
+} = {}): Promise<{ items: ImportJob[]; page: number; page_size: number; total: number }> {
+  const response = await api.get<{ items: ImportJob[]; page: number; page_size: number; total: number }>(
+    '/manuscript-imports', { params },
+  )
   return response.data
 }
 

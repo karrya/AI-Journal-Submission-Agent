@@ -149,6 +149,7 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("PATCH", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     RouteContract("DELETE", "/manuscripts/{manuscript_id}", "None"),
     RouteContract("POST", "/manuscript-imports", "ImportJobResponse"),
+    RouteContract("GET", "/manuscript-imports", "ImportJobPage"),
     RouteContract("GET", "/manuscript-imports/{job_id}", "ImportJobResponse"),
     RouteContract("POST", "/manuscript-imports/{job_id}/cancel", "ImportJobResponse"),
     RouteContract("POST", "/manuscript-imports/{job_id}/retry", "ImportJobResponse"),

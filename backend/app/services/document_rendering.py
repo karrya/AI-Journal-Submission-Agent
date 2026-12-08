@@ -1,4 +1,4 @@
-"""DOCX templating and fresh, isolated LibreOffice PDF rendering."""
+"""DOCX templating with optional isolated LibreOffice PDF rendering."""
 
 import hashlib
 import os
@@ -54,10 +54,10 @@ class RenderMetrics:
 @dataclass(frozen=True)
 class RenderedDocument:
     docx_path: Path
-    pdf_path: Path
+    pdf_path: Path | None
     docx_sha256: str
-    pdf_sha256: str
-    metrics: RenderMetrics
+    pdf_sha256: str | None
+    metrics: RenderMetrics | None
 
 
 def _sha256(path: Path) -> str:
@@ -324,6 +324,7 @@ class DocumentRenderer:
         draft: bool,
         *,
         assets: dict[str, Path] | None = None,
+        include_pdf: bool = True,
     ) -> RenderedDocument:
         try:
             if destination.exists() and any(destination.iterdir()):
@@ -370,6 +371,16 @@ class DocumentRenderer:
                     _render_graphical(rendered, content, assets or {})
                 rendered.save(str(docx_path))
 
+            docx_sha256 = _sha256(docx_path)
+            if not include_pdf:
+                return RenderedDocument(
+                    docx_path=docx_path,
+                    pdf_path=None,
+                    docx_sha256=docx_sha256,
+                    pdf_sha256=None,
+                    metrics=None,
+                )
+
             pdf_dir = destination / "pdf"
             pdf_dir.mkdir(mode=0o700)
             profile = destination / "libreoffice-profile"
@@ -407,7 +418,7 @@ class DocumentRenderer:
             return RenderedDocument(
                 docx_path=docx_path,
                 pdf_path=pdf_path,
-                docx_sha256=_sha256(docx_path),
+                docx_sha256=docx_sha256,
                 pdf_sha256=_sha256(pdf_path),
                 metrics=metrics,
             )
@@ -423,5 +434,8 @@ def render_document(
     draft: bool,
     *,
     assets: dict[str, Path] | None = None,
+    include_pdf: bool = True,
 ) -> RenderedDocument:
-    return DocumentRenderer().render(document, source, destination, draft, assets=assets)
+    return DocumentRenderer().render(
+        document, source, destination, draft, assets=assets, include_pdf=include_pdf
+    )

@@ -150,8 +150,9 @@ def test_kimi_coding_messages_returns_verified_candidate_seeds():
     assert headers == {"Authorization": "Bearer secret"}
 
 
-def test_search_pro_401_falls_back_to_kimi_coding():
-    client = FakeClient({}, status=401)
+@pytest.mark.parametrize("status", [401, 404])
+def test_search_pro_auth_or_missing_endpoint_falls_back_to_kimi_coding(status):
+    client = FakeClient({}, status=status)
     fallback = FakeClient({
         "content": [{
             "type": "text",

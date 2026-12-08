@@ -16,6 +16,7 @@ from app.automation.registration_contracts import (
 )
 from app.automation.registration_executor import RegistrationAutomationExecutor
 from app.automation.registration_model import RegistrationModelClient
+from app.core.config import get_settings
 from app.automation.registration_preflight import (
     RegistrationAdapterRegistry,
     RegistrationPreflight,
@@ -463,6 +464,17 @@ def test_ai_stops_before_model_call_on_browser_challenge(challenge):
 
     assert result.checkpoint["current_step"] == f"HANDOFF_{challenge}"
     assert model.observations == []
+
+
+def test_model_uses_shared_kimi_temperature(monkeypatch):
+    settings = get_settings().model_copy(update={"kimi_temperature": 1})
+    monkeypatch.setattr("app.automation.registration_model.get_settings", lambda: settings)
+    http_client = FakeHttpClient()
+    client = RegistrationModelClient(http_client=http_client)
+
+    client.propose({"controls": []})
+
+    assert http_client.calls[0][1]["json"]["temperature"] == 1
 
 
 @pytest.mark.parametrize("status", [429, 500])

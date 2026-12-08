@@ -4,14 +4,22 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import select
 
 from app.models import (
     Author,
     FileFamily,
     Manuscript,
+    ManuscriptAuthor,
     ManuscriptDocument,
+    ManuscriptDocumentRendition,
     ManuscriptFile,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    ManuscriptImportJob,
+    ManuscriptMetadataCandidate,
     ManuscriptVersion,
+    OperationLog,
     utc_now,
 )
 from app.schemas.manuscript_pipeline import (
@@ -76,7 +84,7 @@ def create_document(db_session, committed, content):
     return document
 
 
-def test_generates_eight_documents_and_sixteen_renditions(
+def test_generates_only_supported_documents_and_renditions(
     client, operator_context, committed_import, db_session
 ):
     response = client.post(
@@ -97,9 +105,80 @@ def test_generates_eight_documents_and_sixteen_renditions(
     run_workers(db_session)
     documents = client.get(response.json()["documents_url"])
     assert documents.status_code == 200, documents.text
-    assert len(documents.json()["items"]) == 8
-    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 16, documents.text
+    assert len(documents.json()["items"]) == 4
+    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 4, documents.text
+    assert {
+        rendition["format"]
+        for item in documents.json()["items"] for rendition in item["renditions"]
+    } == {"DOCX"}
     assert "canary-password-981" not in documents.text
+
+
+def test_hard_delete_removes_database_graph_but_preserves_storage_and_audit(
+    client, operator_context, committed_import, db_session, test_storage_root
+):
+    run_workers(db_session)
+    manuscript_id = committed_import.manuscript_id
+    version_id = committed_import.version_id
+    import_job_id = committed_import.job_id
+    manuscript_record = db_session.get(Manuscript, manuscript_id)
+    assert manuscript_record is not None
+    owner_id = manuscript_record.owner_author_id
+    rendition_ids = list(db_session.scalars(
+        select(ManuscriptDocumentRendition.id)
+        .join(ManuscriptDocument, ManuscriptDocument.id == ManuscriptDocumentRendition.document_id)
+        .where(ManuscriptDocument.manuscript_id == manuscript_id)
+    ).all())
+    assert rendition_ids
+    physical_paths = [
+        test_storage_root / record.storage_path
+        for record in db_session.scalars(
+            select(ManuscriptFile).where(ManuscriptFile.manuscript_id == manuscript_id)
+        ).all()
+    ]
+    assert physical_paths
+
+    response = client.delete(f"/api/v1/manuscripts/{manuscript_id}")
+
+    assert response.status_code == 204, response.text
+    db_session.rollback()
+    db_session.expire_all()
+    assert db_session.get(Manuscript, manuscript_id) is None
+    assert db_session.get(ManuscriptVersion, version_id) is None
+    assert db_session.get(ManuscriptImportJob, import_job_id) is None
+    for model in (
+        ManuscriptAuthor, ManuscriptDocument, ManuscriptFile, ManuscriptGenerationJob,
+    ):
+        assert db_session.scalars(
+            select(model).where(model.manuscript_id == manuscript_id)
+        ).all() == []
+    for model in (ManuscriptImportItem, ManuscriptMetadataCandidate):
+        assert db_session.scalars(select(model).where(model.job_id == import_job_id)).all() == []
+    assert all(db_session.get(ManuscriptDocumentRendition, rendition_id) is None for rendition_id in rendition_ids)
+    assert db_session.scalars(
+        select(FileFamily).where(FileFamily.manuscript_id == manuscript_id)
+    ).all() == []
+    assert db_session.get(Author, owner_id) is not None
+    assert db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.target_type == "manuscript",
+            OperationLog.target_id == manuscript_id,
+            OperationLog.action == "manuscript.delete",
+        )
+    ) is not None
+    assert all(path.is_file() for path in physical_paths)
+    assert client.get(f"/api/v1/manuscripts/{manuscript_id}").status_code == 404
+
+
+def test_hard_delete_rejects_active_generation_without_removing_records(
+    client, operator_context, committed_import, db_session
+):
+    response = client.delete(f"/api/v1/manuscripts/{committed_import.manuscript_id}")
+
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "MANUSCRIPT_TASKS_ACTIVE"
+    assert db_session.get(Manuscript, committed_import.manuscript_id) is not None
+    assert db_session.get(ManuscriptGenerationJob, committed_import.generation_job_id) is not None
 
 
 def test_pending_approval_is_rejected(client, operator_context, committed_import, db_session):

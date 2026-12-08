@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     kimi_api_key: str | None = None
     kimi_base_url: str = "https://api.moonshot.ai/v1"
     kimi_model: str = "kimi-k3.1-pro"
+    kimi_temperature: float = Field(default=0, ge=0, le=2)
     manuscript_model_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
     manuscript_model_max_chars: int = Field(default=100_000, ge=1000, le=1_000_000)
     manuscript_poll_interval: float = Field(default=1.0, gt=0, le=60)

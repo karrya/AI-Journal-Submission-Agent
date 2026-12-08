@@ -478,7 +478,7 @@ def test_extended_metadata_updates_working_copy_and_only_new_snapshot(
         assert snapshot[field] == value
 
 
-def test_soft_delete_requires_update_but_not_read(
+def test_hard_delete_requires_update_but_not_read(
     client,
     db_session,
     manuscript,
@@ -495,14 +495,40 @@ def test_soft_delete_requires_update_but_not_read(
         permissions=["manuscript:update"],
     )
     auth_context_factory(user)
+    manuscript_id = manuscript.id
+    version_id = manuscript.current_version_id
     response = client.delete(f"/api/v1/manuscripts/{manuscript.id}")
     assert response.status_code == 204
     assert response.content == b""
+    db_session.rollback()
     db_session.expire_all()
-    deleted = db_session.get(Manuscript, manuscript.id)
-    assert deleted.deleted_at is not None
-    assert db_session.get(ManuscriptVersion, deleted.current_version_id) is not None
-    assert client.get(f"/api/v1/manuscripts/{manuscript.id}").status_code == 404
+    assert db_session.get(Manuscript, manuscript_id) is None
+    assert db_session.get(ManuscriptVersion, version_id) is None
+    assert client.get(f"/api/v1/manuscripts/{manuscript_id}").status_code == 404
+
+
+def test_hard_delete_rolls_back_already_deleted_children_on_failure(
+    db_session, manuscript, operator, monkeypatch
+):
+    manuscript_id = manuscript.id
+    version_id = manuscript.current_version_id
+    original_flush = db_session.flush
+    calls = 0
+
+    def fail_second_flush():
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("forced final flush failure")
+        return original_flush()
+
+    monkeypatch.setattr(db_session, "flush", fail_second_flush)
+    with pytest.raises(RuntimeError, match="forced final flush failure"):
+        ManuscriptService(db_session, operator, "delete-rollback").delete(manuscript_id)
+
+    db_session.rollback()
+    assert db_session.get(Manuscript, manuscript_id) is not None
+    assert db_session.get(ManuscriptVersion, version_id) is not None
 
 
 def test_authorship_get_and_atomic_replacement_use_minimal_audits(

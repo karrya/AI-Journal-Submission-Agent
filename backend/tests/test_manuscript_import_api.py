@@ -7,6 +7,57 @@ from app.core.config import get_settings
 from app.models import ManuscriptImportJob
 
 
+def test_archive_job_list_returns_only_actionable_jobs_with_filename(
+    client, operator_context, owner_permissions, owner, db_session, zip_bytes
+):
+    statuses = [
+        "PENDING", "PROCESSING", "AWAITING_REVIEW", "FAILED", "COMPLETED", "CANCELLED",
+    ]
+    for index, status in enumerate(statuses):
+        created = upload_archive(
+            client,
+            owner,
+            zip_bytes,
+            key=f"archive-list-{index:04d}",
+            filename=f"{status.lower()}.zip",
+        )
+        assert created.status_code == 202, created.text
+        job = db_session.get(ManuscriptImportJob, created.json()["id"])
+        job.status = status
+        db_session.commit()
+
+    response = client.get(
+        "/api/v1/manuscript-imports",
+        params={"active_only": True, "page": 1, "page_size": 20},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 4
+    assert {item["status"] for item in body["items"]} == {
+        "PENDING", "PROCESSING", "AWAITING_REVIEW", "FAILED",
+    }
+    assert {item["original_filename"] for item in body["items"]} == {
+        "pending.zip", "processing.zip", "awaiting_review.zip", "failed.zip",
+    }
+    assert "staging" not in response.text
+
+
+def test_archive_job_list_excludes_unauthorized_author_jobs(
+    client, operator_context, owner_permissions, owner, user_factory,
+    auth_context_factory, zip_bytes,
+):
+    created = upload_archive(client, owner, zip_bytes, key="archive-list-denied")
+    assert created.status_code == 202, created.text
+    other = user_factory("archive-list-unauthorized", roles=("submission_operator",))
+    auth_context_factory(other)
+
+    response = client.get("/api/v1/manuscript-imports")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"items": [], "page": 1, "page_size": 20, "total": 0}
+
+
 @pytest.fixture
 def zip_bytes():
     buffer = io.BytesIO()

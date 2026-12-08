@@ -28,20 +28,28 @@ def test_readiness_rejects_staging_equal_to_formal_storage(monkeypatch):
     assert manuscript_pipeline_readiness()["staging"] == "invalid"
 
 
-def test_manuscript_worker_script_runs_worker_module(tmp_path):
+def test_manuscript_worker_script_runs_worker_module_from_backend(tmp_path):
     script = copy_project_script("dev_manuscript_worker.sh", tmp_path)
+    (tmp_path / "backend").mkdir()
     capture = tmp_path / "worker-arguments"
     write_executable(
         tmp_path / ".venv" / "bin" / "python",
-        '#!/bin/sh\nprintf "%s\\n" "$@" > "$CAPTURE_FILE"\n',
+        '#!/bin/sh\nprintf "%s\\n" "$PWD" "$PYTHONPATH" "$PATH" "$@" > "$CAPTURE_FILE"\n',
     )
     import os
     import subprocess
     environment = os.environ.copy()
     environment["CAPTURE_FILE"] = str(capture)
+    environment["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
     result = subprocess.run(
         ["bash", str(script)], cwd=tmp_path, env=environment,
         capture_output=True, text=True, timeout=10, check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert capture.read_text().splitlines() == ["-m", "app.workers.run_manuscript_worker"]
+    assert capture.read_text().splitlines() == [
+        str(tmp_path / "backend"),
+        ".",
+        "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "-m",
+        "app.workers.run_manuscript_worker",
+    ]

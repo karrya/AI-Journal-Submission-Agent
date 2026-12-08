@@ -4,11 +4,26 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
-from app.models import Manuscript, ManuscriptAuthor, ManuscriptVersion, User, utc_now
+from app.models import (
+    FileFamily,
+    Manuscript,
+    ManuscriptAuthor,
+    ManuscriptDocument,
+    ManuscriptDocumentRendition,
+    ManuscriptFile,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    ManuscriptImportJob,
+    ManuscriptMetadataCandidate,
+    ManuscriptVersion,
+    User,
+    utc_now,
+)
 from app.repositories.manuscripts import ManuscriptRepository
 from app.schemas.manuscripts import (
     ManuscriptAuthorInput,
@@ -517,7 +532,81 @@ class ManuscriptService(DomainService):
             manuscript = self.get_owned_manuscript(
                 manuscript_id, Permission.MANUSCRIPT_UPDATE, lock=True
             )
-            manuscript.deleted_at = utc_now()
+            active_generation = self.db.scalar(
+                select(ManuscriptGenerationJob.id).where(
+                    ManuscriptGenerationJob.manuscript_id == manuscript.id,
+                    ManuscriptGenerationJob.status.in_(["PENDING", "PROCESSING"]),
+                ).limit(1)
+            )
+            active_import = self.db.scalar(
+                select(ManuscriptImportJob.id).where(
+                    ManuscriptImportJob.manuscript_id == manuscript.id,
+                    ManuscriptImportJob.status.in_(["PENDING", "PROCESSING"]),
+                ).limit(1)
+            )
+            if active_generation or active_import:
+                raise AppError(
+                    409,
+                    "MANUSCRIPT_TASKS_ACTIVE",
+                    "稿件仍有进行中的导入或生成任务，请先取消后再删除",
+                )
+
+            document_ids = select(ManuscriptDocument.id).where(
+                ManuscriptDocument.manuscript_id == manuscript.id
+            )
+            import_job_ids = select(ManuscriptImportJob.id).where(
+                ManuscriptImportJob.manuscript_id == manuscript.id
+            )
+            manuscript.current_version_id = None
+            self._flush()
+            self.db.execute(
+                delete(ManuscriptGenerationJob).where(
+                    ManuscriptGenerationJob.manuscript_id == manuscript.id
+                )
+            )
+            self.db.execute(
+                delete(ManuscriptMetadataCandidate).where(
+                    ManuscriptMetadataCandidate.job_id.in_(import_job_ids)
+                )
+            )
+            self.db.execute(
+                delete(ManuscriptImportItem).where(
+                    ManuscriptImportItem.job_id.in_(import_job_ids)
+                )
+            )
+            self.db.execute(
+                delete(ManuscriptImportJob).where(
+                    ManuscriptImportJob.manuscript_id == manuscript.id
+                )
+            )
+            self.db.execute(
+                delete(ManuscriptDocumentRendition).where(
+                    ManuscriptDocumentRendition.document_id.in_(document_ids)
+                )
+            )
+            self.db.execute(
+                update(ManuscriptDocument)
+                .where(ManuscriptDocument.manuscript_id == manuscript.id)
+                .values(parent_id=None)
+            )
+            self.db.execute(
+                delete(ManuscriptDocument).where(
+                    ManuscriptDocument.manuscript_id == manuscript.id
+                )
+            )
+            self.db.execute(
+                delete(ManuscriptFile).where(ManuscriptFile.manuscript_id == manuscript.id)
+            )
+            self.db.execute(
+                delete(FileFamily).where(FileFamily.manuscript_id == manuscript.id)
+            )
+            self.db.execute(
+                delete(ManuscriptAuthor).where(ManuscriptAuthor.manuscript_id == manuscript.id)
+            )
+            self.db.execute(
+                delete(ManuscriptVersion).where(ManuscriptVersion.manuscript_id == manuscript.id)
+            )
+            self.db.delete(manuscript)
             self._flush()
             self._audit(
                 action="manuscript.delete",

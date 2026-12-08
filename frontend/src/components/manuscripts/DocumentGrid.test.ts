@@ -10,6 +10,18 @@ describe('DocumentGrid', () => {
     expect(wrapper.findAll('[data-test$="-download-pdf"]')).toHaveLength(8)
   })
 
+  it('shows only returned documents and describes DOCX-only generation', () => {
+    const documents = eightDocumentFixtures()
+      .filter((document) => ['MANUSCRIPT', 'COVER_LETTER', 'HIGHLIGHTS', 'GRAPHICAL_ABSTRACT'].includes(document.document_type))
+      .map((document) => ({ ...document, renditions: document.renditions.filter((rendition) => rendition.format === 'DOCX') }))
+    const wrapper = mount(DocumentGrid, { props: { documents } })
+
+    expect(wrapper.get('#document-grid-title').text()).toBe('投稿文档')
+    expect(wrapper.text()).toContain('当前仅生成 DOCX')
+    expect(wrapper.findAll('[data-test^="document-card-"]')).toHaveLength(4)
+    expect(wrapper.findAll('[data-test$="-download-pdf"]').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+
   it('emits selection, download, regeneration and approval actions', async () => {
     const documents = eightDocumentFixtures()
     const wrapper = mount(DocumentGrid, { props: { documents } })

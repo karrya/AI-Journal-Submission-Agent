@@ -574,22 +574,18 @@ describe('ManuscriptDetailView', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:failed-click')
   })
 
-  it('downloads through the authorized endpoint rather than a storage path', async () => {
-    const createObjectURL = vi.fn(() => 'blob:authorized-download')
-    const revokeObjectURL = vi.fn()
+  it('opens an original-format preview from the uploaded file row', async () => {
+    const createObjectURL = vi.fn(() => 'blob:detail-preview')
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
     const wrapper = mountDetail()
     await flushPromises()
-    adapter.mockImplementationOnce(async (config) => success(config, new Blob(['authorized content'])))
-    await wrapper.get('[data-test="download-f1"]').trigger('click')
-    await flushPromises()
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    adapter.mockImplementationOnce(async (config) => success(config, new Blob(['%PDF-1.4'], { type: 'application/pdf' })))
 
-    const download = adapter.mock.calls.find(([config]) => config.url === '/files/f1/download')
-    expect(download?.[0]).toMatchObject({ method: 'get', responseType: 'blob' })
-    expect(createObjectURL).toHaveBeenCalledOnce()
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:authorized-download')
+    await wrapper.get('[data-test="preview-f1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="file-preview-pdf"]').attributes('src')).toBe('blob:detail-preview')
+    expect(adapter.mock.calls.some(([config]) => config.url === '/files/f1/download')).toBe(true)
   })
 })

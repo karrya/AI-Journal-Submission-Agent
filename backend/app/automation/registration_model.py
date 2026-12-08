@@ -40,6 +40,7 @@ class RegistrationModelClient:
         self.api_key = api_key if api_key is not None else settings.kimi_api_key
         self.base_url = (base_url or settings.kimi_base_url).rstrip("/")
         self.model = model or settings.kimi_model
+        self.temperature = settings.kimi_temperature
         self.http_client = http_client or httpx.Client(timeout=timeout)
         self.timeout = timeout
 
@@ -50,7 +51,7 @@ class RegistrationModelClient:
             )
         payload = {
             "model": self.model,
-            "temperature": 0,
+            "temperature": self.temperature,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": ACTION_INSTRUCTIONS},

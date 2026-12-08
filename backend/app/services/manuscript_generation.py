@@ -56,6 +56,45 @@ from app.services.storage import StorageService
 from app.workers.worker_control import LeaseLost, WorkCancelled
 
 
+def required_document_types(
+    context: DocumentContext, imported_item_kinds: set[str]
+) -> list[str]:
+    """Select useful documents before drafting or rendering placeholder declarations."""
+    manuscript = context.manuscript
+
+    def has_text(value: str | None) -> bool:
+        return bool(value and value.strip())
+
+    selected = {
+        DocumentType.MANUSCRIPT.value,
+        DocumentType.COVER_LETTER.value,
+        DocumentType.HIGHLIGHTS.value,
+        DocumentType.GRAPHICAL_ABSTRACT.value,
+    }
+    if has_text(manuscript.conflict_of_interest_statement) or "CONFLICT_OF_INTEREST" in imported_item_kinds:
+        selected.add(DocumentType.CONFLICT_OF_INTEREST.value)
+    if (
+        has_text(manuscript.author_contributions)
+        or bool(context.credit_assignments)
+        or "AUTHOR_CONTRIBUTION" in imported_item_kinds
+    ):
+        selected.add(DocumentType.AUTHOR_CONTRIBUTION.value)
+    if (
+        has_text(manuscript.ethics_statement)
+        or context.ethics_not_applicable
+        or {"ETHICS_STATEMENT", "ETHICS_EVIDENCE"}.intersection(imported_item_kinds)
+    ):
+        selected.add(DocumentType.ETHICS.value)
+    if (
+        has_text(context.permission_statement)
+        or bool(context.permission_entries)
+        or context.permission_not_applicable
+        or {"PERMISSION", "PERMISSION_EVIDENCE"}.intersection(imported_item_kinds)
+    ):
+        selected.add(DocumentType.PERMISSION.value)
+    return [document_type.value for document_type in DocumentType if document_type.value in selected]
+
+
 class ManuscriptGenerationService:
     def __init__(
         self,
@@ -88,6 +127,23 @@ class ManuscriptGenerationService:
             )
         ).all()
         return {candidate.field_path: candidate.value_json for candidate in candidates}
+
+    def _accepted_item_kinds(self, manuscript_id: str) -> set[str]:
+        import_job = self.db.scalar(
+            select(ManuscriptImportJob)
+            .where(ManuscriptImportJob.manuscript_id == manuscript_id)
+            .order_by(ManuscriptImportJob.created_at.desc())
+            .limit(1)
+        )
+        if import_job is None:
+            return set()
+        return set(self.db.scalars(
+            select(ManuscriptImportItem.kind).where(
+                ManuscriptImportItem.job_id == import_job.id,
+                ManuscriptImportItem.review_status.in_(["ACCEPTED", "EDITED"]),
+                ManuscriptImportItem.sensitive.is_(False),
+            )
+        ).all())
 
     def _main_file(self, manuscript: Manuscript, target: ManuscriptDocument | None) -> ManuscriptFile | None:
         if target is not None and target.document_type == DocumentType.MANUSCRIPT.value:
@@ -291,7 +347,7 @@ class ManuscriptGenerationService:
                 format=format,
                 rendition_kind=kind,
                 is_current=True,
-                renderer_version="python-docx-1.2.0 / LibreOffice",
+                renderer_version="python-docx-1.2.0",
                 sha256=sha256,
             )
         )
@@ -360,19 +416,14 @@ class ManuscriptGenerationService:
         self._heartbeat(job.id)
         self._validate_target(job, document)
         kind = job.rendition_kind
-        existing_pair = [
-            self._existing_rendition(document.id, format, kind)
-            for format in ("DOCX", "PDF")
-        ]
-        if all(existing_pair):
-            renditions = [rendition for rendition in existing_pair if rendition is not None]
-            records = [self.db.get(ManuscriptFile, rendition.file_id) for rendition in renditions]
-            if all(
+        existing_docx = self._existing_rendition(document.id, "DOCX", kind)
+        if existing_docx is not None:
+            record = self.db.get(ManuscriptFile, existing_docx.file_id)
+            if (
                 record is not None
                 and self.storage.integrity(
                     self.storage.resolve(record.storage_path), record.size_bytes, record.sha256
                 ) == "normal"
-                for record in records
             ):
                 self._clear_transient_issues(document)
                 if kind == "FINAL":
@@ -415,6 +466,7 @@ class ManuscriptGenerationService:
             destination,
             draft,
             assets=assets,
+            include_pdf=False,
         )
         self._heartbeat(job.id)
         self.db.refresh(document)
@@ -433,17 +485,18 @@ class ManuscriptGenerationService:
             kind=kind,
             sha256=rendered.docx_sha256,
         )
-        self._store_file(
-            document=document,
-            job=job,
-            user=user,
-            source_path=rendered.pdf_path,
-            filename=rendered.pdf_path.name,
-            declared_mime="application/pdf",
-            format="PDF",
-            kind=kind,
-            sha256=rendered.pdf_sha256,
-        )
+        if rendered.pdf_path is not None and rendered.pdf_sha256 is not None:
+            self._store_file(
+                document=document,
+                job=job,
+                user=user,
+                source_path=rendered.pdf_path,
+                filename=rendered.pdf_path.name,
+                declared_mime="application/pdf",
+                format="PDF",
+                kind=kind,
+                sha256=rendered.pdf_sha256,
+            )
         self._heartbeat(job.id)
         self._clear_transient_issues(document)
         if kind == "FINAL":
@@ -528,12 +581,19 @@ class ManuscriptGenerationService:
                 documents = [target]
             else:
                 documents = []
+                required_types = set(required_document_types(
+                    context, self._accepted_item_kinds(context.manuscript.id)
+                ))
                 for document_type in DocumentType:
+                    if document_type.value not in required_types:
+                        continue
+                    job.current_step = f"DRAFTING_{document_type.value}"
                     self._heartbeat(job.id)
                     document = self._ensure_document(job, document_type, context, source_path)
                     self.db.commit()
                     documents.append(document)
             for index, document in enumerate(documents, 1):
+                job.current_step = f"RENDERING_{document.document_type}"
                 self._heartbeat(job.id)
                 if job.cancel_requested:
                     job.status = "CANCELLED"

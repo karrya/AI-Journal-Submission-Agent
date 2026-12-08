@@ -2319,7 +2319,7 @@
         "tags": [
           "manuscripts"
         ],
-        "summary": "删除稿件",
+        "summary": "永久删除稿件及关联数据库记录",
         "operationId": "delete_manuscript_api_v1_manuscripts__manuscript_id__delete",
         "parameters": [
           {
@@ -2776,6 +2776,70 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "manuscript-imports"
+        ],
+        "summary": "List Manuscript Imports",
+        "operationId": "list_manuscript_imports_api_v1_manuscript_imports_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "页码"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "每页数量"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "仅返回待处理任务"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ImportJobResponse_"
                 }
               }
             }
@@ -3299,7 +3363,7 @@
         "tags": [
           "manuscript-documents"
         ],
-        "summary": "生成八类稿件文档",
+        "summary": "按导入材料生成所需稿件 DOCX 文档",
         "operationId": "generate_manuscript_documents_api_v1_manuscripts__manuscript_id__versions__version_id__documents_generate_post",
         "parameters": [
           {
@@ -11364,6 +11428,10 @@
             "format": "uuid",
             "title": "所有者作者 ID"
           },
+          "original_filename": {
+            "type": "string",
+            "title": "原始文件名"
+          },
           "status": {
             "type": "string",
             "title": "状态"
@@ -11413,6 +11481,7 @@
           "id",
           "manuscript_id",
           "owner_author_id",
+          "original_filename",
           "status",
           "current_step",
           "progress",
@@ -14490,6 +14559,42 @@
           "total"
         ],
         "title": "文件分页响应"
+      },
+      "Page_ImportJobResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportJobResponse"
+            },
+            "type": "array",
+            "title": "记录列表"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "页码"
+          },
+          "page_size": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "每页数量"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "总记录数"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "稿件压缩包导入任务分页响应"
       },
       "Page_InstitutionSummaryResponse_": {
         "properties": {

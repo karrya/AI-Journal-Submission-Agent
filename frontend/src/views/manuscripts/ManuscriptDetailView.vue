@@ -18,6 +18,7 @@ import {
 import { fetchAllPages } from '../../api/pagination'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
+import FilePreviewModal from '../../components/FilePreviewModal.vue'
 import AppModal from '../../components/AppModal.vue'
 import ArchiveUploadStep from '../../components/manuscripts/ArchiveUploadStep.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
@@ -77,6 +78,8 @@ const authorshipDirty = ref(false)
 const uploadDirty = ref(false)
 const uploadBusy = ref(false)
 const downloadingId = ref<string | null>(null)
+const previewFile = ref<ManuscriptFile | null>(null)
+const showPreview = ref(false)
 const fileError = ref('')
 let loadSequence = 0
 
@@ -166,6 +169,8 @@ function clearWorkspace(): void {
   showAuthorship.value = false
   showVersion.value = false
   showUpload.value = false
+  showPreview.value = false
+  previewFile.value = null
 }
 
 async function loadWorkspace(): Promise<void> {
@@ -345,6 +350,12 @@ async function saveVersion(): Promise<void> {
   } finally {
     versionBusy.value = false
   }
+}
+
+function preview(file: ManuscriptFile): void {
+  fileError.value = ''
+  previewFile.value = file
+  showPreview.value = true
 }
 
 async function download(file: ManuscriptFile): Promise<void> {
@@ -564,9 +575,20 @@ watch(() => props.manuscriptId, () => {
             <td>{{ file.display_name }}</td><td>{{ displayText(FILE_TYPE_LABELS, file.file_type) }}</td><td>{{ file.file_version }}</td>
             <td>{{ file.original_filename }}</td><td>{{ file.size_bytes }} 字节</td>
             <td>{{ displayText(FILE_INTEGRITY_LABELS, file.integrity_status) }}</td><td>{{ displayText(FILE_SCAN_LABELS, file.scan_status) }}</td>
-            <td><button class="action-button action-button--compact action-button--download" type="button" :data-test="`download-${file.id}`" :disabled="downloadingId !== null" @click="download(file)">下载</button></td>
+            <td>
+              <div class="form-actions">
+                <button class="action-button action-button--compact action-button--view" type="button" :data-test="`preview-${file.id}`" @click="preview(file)">预览</button>
+                <button class="action-button action-button--compact action-button--download" type="button" :data-test="`download-${file.id}`" :disabled="downloadingId !== null" @click="download(file)">下载</button>
+              </div>
+            </td>
           </tr></tbody>
         </table>
+        <FilePreviewModal
+          v-if="previewFile"
+          v-model="showPreview"
+          :file="previewFile"
+          @download="download"
+        />
       </section>
     </template>
   </section>

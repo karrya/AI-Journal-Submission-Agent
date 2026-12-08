@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import Field, JsonValue, model_validator
 
-from app.schemas.common import InputModel, OutputModel
+from app.schemas.common import InputModel, OutputModel, Page
 
 
 class DocumentType(StrEnum):
@@ -69,6 +69,7 @@ class ImportJobResponse(OutputModel):
     id: UUID
     manuscript_id: UUID | None
     owner_author_id: UUID
+    original_filename: str
     status: str
     current_step: str
     progress: int
@@ -77,6 +78,9 @@ class ImportJobResponse(OutputModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None
+
+
+ImportJobPage = Page[ImportJobResponse]
 
 
 class ModelSection(InputModel):

@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -28,6 +28,7 @@ from app.schemas.manuscript_pipeline import (
     ConfirmImportResponse,
     ImportItemKind,
     ImportItemReviewResponse,
+    ImportJobPage,
     ImportJobResponse,
     ImportReviewResponse,
     MetadataCandidateReviewResponse,
@@ -41,7 +42,9 @@ from app.schemas.manuscripts import (
     ManuscriptUpdate,
     ManuscriptVersionCreate,
 )
+from app.repositories.authorizations import AuthorizationRepository
 from app.services.authors import AuthorService, EmailService, normalize_comparison
+from app.services.file_validation import UnsupportedFileType
 from app.services.files import FileService
 from app.services.document_extraction import redact_text_credentials
 from app.services.manuscripts import ManuscriptService
@@ -210,6 +213,46 @@ class ManuscriptImportService(ManuscriptService):
         if job is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
         return job
+
+    def list_job_page(
+        self, *, page: int, page_size: int, active_only: bool
+    ) -> ImportJobPage:
+        if not self._role_allows(Permission.MANUSCRIPT_READ):
+            return ImportJobPage(items=[], page=page, page_size=page_size, total=0)
+        predicates: list[ColumnElement[bool]] = []
+        if active_only:
+            predicates.append(
+                ManuscriptImportJob.status.in_(
+                    ["PENDING", "PROCESSING", "AWAITING_REVIEW", "FAILED"]
+                )
+            )
+        if "system_admin" not in self._roles():
+            predicates.append(
+                AuthorizationRepository.active_grant_query(
+                    user_id=self.user.id,
+                    author_id=ManuscriptImportJob.owner_author_id,
+                    permission=Permission.MANUSCRIPT_READ.value,
+                    now_utc=utc_now(),
+                ).exists()
+            )
+        statement = select(ManuscriptImportJob).where(*predicates)
+        count_statement = select(ManuscriptImportJob.id).where(*predicates)
+        total = self.db.scalar(
+            select(func.count()).select_from(count_statement.subquery())
+        )
+        jobs = self.db.scalars(
+            statement.order_by(
+                ManuscriptImportJob.updated_at.desc(), ManuscriptImportJob.id.asc()
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all()
+        return ImportJobPage(
+            items=[ImportJobResponse.model_validate(job) for job in jobs],
+            page=page,
+            page_size=page_size,
+            total=total or 0,
+        )
 
     def get_job(self, job_id: str) -> ManuscriptImportJob:
         job = self._get_job_record(job_id)
@@ -632,15 +675,22 @@ class ManuscriptImportService(ManuscriptService):
                     or not item.parser_ref
                 ):
                     continue
-                record = file_service.register_staged_member(
-                    manuscript_id=manuscript_id,
-                    version_id=version_id,
-                    source_path=Path(item.parser_ref),
-                    filename=item.display_name,
-                    declared_mime=item.mime_type,
-                    file_type=self._file_type(item),
-                    display_name=item.display_name,
-                )
+                try:
+                    record = file_service.register_staged_member(
+                        manuscript_id=manuscript_id,
+                        version_id=version_id,
+                        source_path=Path(item.parser_ref),
+                        filename=item.display_name,
+                        declared_mime=item.mime_type,
+                        file_type=self._file_type(item),
+                        display_name=item.display_name,
+                    )
+                except UnsupportedFileType:
+                    raise AppError(
+                        415,
+                        "UNSUPPORTED_FILE_TYPE",
+                        f"文件 {item.display_name} 未通过安全校验，请改选或拒绝该文件",
+                    ) from None
                 item.source_file_id = record.id
                 registered.append(record)
             generation = ManuscriptGenerationJob(

@@ -24,6 +24,12 @@ const manuscript = {
   authors: [{ author_id: 'a1', display_name: 'Owner One', position: 1, is_corresponding: true }],
   created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
 }
+const activeImportJob = {
+  id: 'job-active', manuscript_id: null, owner_author_id: 'a1', original_filename: 'submission.zip',
+  status: 'PENDING', current_step: 'UPLOADED', progress: 40, attempt_count: 1,
+  retryable: false, created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+  completed_at: null,
+}
 const emptyPage = { items: [], page: 1, page_size: 20, total: 0 }
 const stubs = { RouterLink: { template: '<a><slot /></a>' }, teleport: true, transition: false }
 
@@ -35,6 +41,10 @@ describe('ManuscriptListView', () => {
     useAuthStore().setSession(operator, 'csrf')
     adapter = vi.fn<AxiosAdapter>()
     api.defaults.adapter = adapter
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('uses server pagination and allowlisted filters without exposing sensitive author fields', async () => {
@@ -163,5 +173,158 @@ describe('ManuscriptListView', () => {
 
     expect(wrapper.text()).toContain('无法加载稿件')
     expect(wrapper.text()).not.toContain('未找到稿件')
+  })
+
+  it('finds and resumes an archive import after leaving and reopening the manuscript list', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/manuscript-imports' && config.method === 'get') {
+        return success(config, {
+          ...emptyPage,
+          items: [{ ...activeImportJob, status: 'AWAITING_REVIEW', current_step: 'REVIEW_REQUIRED', progress: 100 }],
+          total: 1,
+        })
+      }
+      return success(config, emptyPage)
+    })
+    const linkStubs = {
+      ...stubs,
+      RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
+    }
+    const firstVisit = mount(ManuscriptListView, { global: { stubs: linkStubs } })
+    await flushPromises()
+    firstVisit.unmount()
+
+    const reopened = mount(ManuscriptListView, { global: { stubs: linkStubs } })
+    await flushPromises()
+
+    expect(reopened.text()).toContain('待处理导入任务')
+    expect(reopened.text()).toContain('submission.zip')
+    expect(reopened.text()).toContain('待复核')
+    const resume = reopened.get('[data-test="resume-import-job"]')
+    expect(resume.attributes('href')).toBe('/manuscripts/imports/job-active')
+    const listCalls = adapter.mock.calls.filter(([config]) => (
+      config.url === '/manuscript-imports' && config.method === 'get'
+    ))
+    expect(listCalls).toHaveLength(2)
+    expect(listCalls[1][0].params).toMatchObject({ active_only: true })
+  })
+
+  it('refreshes executing imports every five seconds and stops after unmount', async () => {
+    vi.useFakeTimers()
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/manuscript-imports' && config.method === 'get') {
+        return success(config, { ...emptyPage, items: [activeImportJob], total: 1 })
+      }
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(ManuscriptListView, { global: { stubs } })
+    await flushPromises()
+    const requestCount = () => adapter.mock.calls.filter(([config]) => (
+      config.url === '/manuscript-imports' && config.method === 'get'
+    )).length
+    expect(requestCount()).toBe(1)
+    expect(wrapper.get('[data-test="import-job-progress"]').attributes('value')).toBe('40')
+
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(requestCount()).toBe(2)
+
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(requestCount()).toBe(2)
+  })
+
+  it('hard-deletes a manuscript only after explicit confirmation', async () => {
+    let deleted = false
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/manuscripts/m1' && config.method === 'delete') {
+        deleted = true
+        return success(config, null, 204)
+      }
+      if (config.url === '/manuscripts') {
+        return success(config, deleted ? emptyPage : { ...emptyPage, items: [manuscript], total: 1 })
+      }
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(ManuscriptListView, { global: { stubs } })
+    await flushPromises()
+
+    await wrapper.get('[data-test="delete-m1"]').trigger('click')
+    expect(wrapper.text()).toContain('Visible manuscript')
+    expect(wrapper.text()).toContain('MS-1')
+    expect(wrapper.text()).toContain('不可恢复')
+    expect(wrapper.text()).toContain('磁盘文件保留')
+    const confirm = wrapper.get('[data-test="confirm-delete-m1"]')
+    expect(confirm.attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="manuscript-delete-confirm"]').setValue(true)
+    await wrapper.get('[data-test="confirm-delete-m1"]').trigger('click')
+    await flushPromises()
+
+    const request = adapter.mock.calls.find(([config]) => config.method === 'delete')
+    expect(request?.[0].url).toBe('/manuscripts/m1')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('未找到稿件')
+  })
+
+  it('keeps the delete dialog and manuscript when hard deletion fails', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'delete') throw new Error('database unavailable')
+      if (config.url === '/manuscripts') return success(config, { ...emptyPage, items: [manuscript], total: 1 })
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(ManuscriptListView, { global: { stubs } })
+    await flushPromises()
+    await wrapper.get('[data-test="delete-m1"]').trigger('click')
+    await wrapper.get('[data-test="manuscript-delete-confirm"]').setValue(true)
+    await wrapper.get('[data-test="confirm-delete-m1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('无法删除稿件')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Visible manuscript')
+  })
+
+  it('returns to the previous page after deleting the only item on a later page', async () => {
+    let deleted = false
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'delete') {
+        deleted = true
+        return success(config, null, 204)
+      }
+      if (config.url === '/manuscripts') {
+        const page = config.params?.page ?? 1
+        if (deleted) return success(config, { ...emptyPage, page: 1, total: 20 })
+        return success(config, {
+          ...emptyPage,
+          items: [{ ...manuscript, id: page === 1 ? 'm1' : 'm2', title: `Page ${page}` }],
+          page,
+          total: 21,
+        })
+      }
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(ManuscriptListView, { global: { stubs } })
+    await flushPromises()
+    await wrapper.get('[data-test="next-manuscripts"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="delete-m2"]').trigger('click')
+    await wrapper.get('[data-test="manuscript-delete-confirm"]').setValue(true)
+    await wrapper.get('[data-test="confirm-delete-m2"]').trigger('click')
+    await flushPromises()
+
+    const listRequests = adapter.mock.calls.filter(([config]) => config.url === '/manuscripts')
+    expect(listRequests.at(-1)?.[0].params).toMatchObject({ page: 1 })
+  })
+
+  it('hides hard deletion from users without manuscript management roles', async () => {
+    useAuthStore().setSession({ ...operator, roles: [] }, 'csrf')
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/manuscripts') return success(config, { ...emptyPage, items: [manuscript], total: 1 })
+      return success(config, emptyPage)
+    })
+    const wrapper = mount(ManuscriptListView, { global: { stubs } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="delete-m1"]').exists()).toBe(false)
   })
 })

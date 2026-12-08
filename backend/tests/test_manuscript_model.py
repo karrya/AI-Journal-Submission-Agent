@@ -3,12 +3,16 @@ import json
 import httpx
 import pytest
 
+from app.core.config import get_settings
 from app.services.manuscript_model import (
     ManuscriptModelClient,
     ManuscriptModelError,
 )
 from app.schemas.manuscript_pipeline import (
     ClassificationInput,
+    DocumentType,
+    ImportItemKind,
+    MaterialDraftInput,
     MetadataExtractionInput,
     ModelSection,
 )
@@ -42,6 +46,172 @@ def client_for(handler, **kwargs):
         http_client=httpx.Client(transport=transport),
         **kwargs,
     )
+
+
+def test_model_uses_shared_kimi_temperature(monkeypatch):
+    settings = get_settings().model_copy(update={"kimi_temperature": 1})
+    monkeypatch.setattr("app.services.manuscript_model.get_settings", lambda: settings)
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps({
+            "item_id": "item-1",
+            "kind": "MAIN_MANUSCRIPT",
+            "confidence": 0.9,
+            "source_anchor": "p1",
+        })
+        return httpx.Response(200, json=response_for(content))
+
+    client_for(handler).classify(classification_input())
+
+    assert json.loads(requests[0].content)["temperature"] == 1
+
+
+def test_classification_request_lists_allowed_kind_values():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps({
+            "item_id": "item-1",
+            "kind": "MAIN_MANUSCRIPT",
+            "confidence": 0.9,
+            "source_anchor": "p1",
+        })
+        return httpx.Response(200, json=response_for(content))
+
+    client_for(handler).classify(classification_input())
+
+    system = json.loads(requests[0].content)["messages"][0]["content"]
+    for kind in ImportItemKind:
+        assert kind.value in system
+
+
+def draft_content_for(document_type):
+    if document_type == DocumentType.COVER_LETTER:
+        return {"highlights": ["First finding", "Second finding", "Third finding"]}
+    if document_type == DocumentType.AUTHOR_CONTRIBUTION:
+        return {"assignments": [{"author_name": "Known Author", "roles": ["Methodology"]}]}
+    if document_type == DocumentType.HIGHLIGHTS:
+        return {"items": ["First finding", "Second finding", "Third finding"]}
+    return {
+        "caption": "Study overview",
+        "blocks": [
+            {"kind": "flow", "text": "Input", "position": 1},
+            {"kind": "flow", "text": "Method", "position": 2},
+            {"kind": "flow", "text": "Outcome", "position": 3},
+        ],
+    }
+
+
+def draft_payload(document_type):
+    return MaterialDraftInput(
+        document_type=document_type,
+        source_text="Synthetic manuscript",
+        metadata={},
+        allowed_anchors=["p1"],
+    )
+
+
+def draft_response(document_type, **overrides):
+    return {
+        "document_type": document_type.value,
+        "content": draft_content_for(document_type),
+        "source_anchors": ["p1"],
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize(
+    ("document_type", "required_field"),
+    [
+        (DocumentType.COVER_LETTER, '"highlights"'),
+        (DocumentType.AUTHOR_CONTRIBUTION, '"assignments"'),
+        (DocumentType.HIGHLIGHTS, '"items"'),
+        (DocumentType.GRAPHICAL_ABSTRACT, '"blocks"'),
+    ],
+)
+def test_draft_request_requires_typed_content_object(document_type, required_field):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps(draft_response(document_type))
+        return httpx.Response(200, json=response_for(content))
+
+    payload = draft_payload(document_type)
+    client_for(handler).draft_material(payload)
+
+    system = json.loads(requests[0].content)["messages"][0]["content"]
+    assert "one JSON object" in system
+    assert "content must be a JSON object" in system
+    assert required_field in system
+
+
+def test_draft_unwraps_single_item_response_array():
+    response = [draft_response(DocumentType.COVER_LETTER)]
+    client = client_for(
+        lambda request: httpx.Response(200, json=response_for(json.dumps(response)))
+    )
+
+    result = client.draft_material(draft_payload(DocumentType.COVER_LETTER))
+
+    assert result.document_type == DocumentType.COVER_LETTER
+
+
+def test_draft_repairs_string_content_once():
+    requests = []
+    responses = [
+        draft_response(DocumentType.COVER_LETTER, content=" prose instead of an object "),
+        draft_response(DocumentType.COVER_LETTER),
+    ]
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps(responses[len(requests) - 1])
+        return httpx.Response(200, json=response_for(content))
+
+    result = client_for(handler).draft_material(draft_payload(DocumentType.COVER_LETTER))
+
+    assert result.content == draft_content_for(DocumentType.COVER_LETTER)
+    assert len(requests) == 2
+    repair = json.loads(json.loads(requests[1].content)["messages"][1]["content"])
+    assert "original_response" in repair
+    assert repair["errors"]
+
+
+def test_draft_repairs_invalid_source_anchor_once():
+    requests = []
+    responses = [
+        draft_response(DocumentType.HIGHLIGHTS, source_anchors=["unknown"]),
+        draft_response(DocumentType.HIGHLIGHTS),
+    ]
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps(responses[len(requests) - 1])
+        return httpx.Response(200, json=response_for(content))
+
+    result = client_for(handler).draft_material(draft_payload(DocumentType.HIGHLIGHTS))
+
+    assert result.source_anchors == ["p1"]
+    assert len(requests) == 2
+
+
+def test_draft_stops_after_one_failed_repair():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps(draft_response(DocumentType.HIGHLIGHTS, content={}))
+        return httpx.Response(200, json=response_for(content))
+
+    with pytest.raises(ManuscriptModelError) as error:
+        client_for(handler).draft_material(draft_payload(DocumentType.HIGHLIGHTS))
+
+    assert error.value.code == "MODEL_INVALID_RESPONSE"
+    assert len(requests) == 2
 
 
 def test_metadata_response_requires_valid_existing_anchors():

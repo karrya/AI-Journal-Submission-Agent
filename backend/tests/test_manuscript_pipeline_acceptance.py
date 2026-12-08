@@ -4,7 +4,6 @@ import zipfile
 from pathlib import Path
 
 from docx import Document
-from pypdf import PdfReader
 
 from app.models import ManuscriptFile, OperationLog
 from app.schemas.manuscript_pipeline import ClassificationResult, ImportItemKind, MetadataExtractionResult
@@ -61,7 +60,7 @@ def accept_candidate(client, job_id, candidate):
     assert response.status_code == 200, response.text
 
 
-def test_archive_to_sixteen_renditions_with_secret_isolation_and_ooxml_preservation(
+def test_archive_to_needed_renditions_with_secret_isolation_and_ooxml_preservation(
     client, operator_context, owner, owner_permissions, db_session, tmp_path
 ):
     source = make_complex_docx(tmp_path / "source.docx")
@@ -115,8 +114,12 @@ def test_archive_to_sixteen_renditions_with_secret_isolation_and_ooxml_preservat
         f"/api/v1/manuscripts/{confirmed.json()['manuscript_id']}/versions/{confirmed.json()['manuscript_version_id']}/documents"
     )
     assert documents.status_code == 200, documents.text
-    assert len(documents.json()["items"]) == 8
-    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 16
+    assert len(documents.json()["items"]) == 4
+    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 4
+    assert {
+        rendition["format"]
+        for item in documents.json()["items"] for rendition in item["renditions"]
+    } == {"DOCX"}
     assert "canary-password-981" not in documents.text
 
     main_document = next(item for item in documents.json()["items"] if item["document_type"] == "MANUSCRIPT")
@@ -127,12 +130,6 @@ def test_archive_to_sixteen_renditions_with_secret_isolation_and_ooxml_preservat
     assert package_metrics(generated)["images"] == package_metrics(source)["images"]
     assert package_metrics(generated)["equations"] == package_metrics(source)["equations"]
     assert "canary-password-981" not in Document(generated).element.xml
-    pdf_rendition = next(item for item in main_document["renditions"] if item["format"] == "PDF")
-    pdf_record = db_session.get(ManuscriptFile, pdf_rendition["file_id"])
-    pdf_text = " ".join(
-        page.extract_text() or "" for page in PdfReader(StorageService().resolve(pdf_record.storage_path)).pages
-    )
-    assert "canary-password-981" not in pdf_text
     assert "canary-password-981" not in json.dumps([
         log.after_summary for log in db_session.query(OperationLog).all()
     ])

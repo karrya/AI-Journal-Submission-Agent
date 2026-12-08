@@ -154,6 +154,7 @@ EXPECTED_ROUTES = {
     ("PATCH", "/manuscripts/{manuscript_id}", "ManuscriptResponse"),
     ("DELETE", "/manuscripts/{manuscript_id}", "None"),
     ("POST", "/manuscript-imports", "ImportJobResponse"),
+    ("GET", "/manuscript-imports", "ImportJobPage"),
     ("GET", "/manuscript-imports/{job_id}", "ImportJobResponse"),
     ("POST", "/manuscript-imports/{job_id}/cancel", "ImportJobResponse"),
     ("POST", "/manuscript-imports/{job_id}/retry", "ImportJobResponse"),

@@ -31,6 +31,22 @@ export const MANUSCRIPT_STATUS_LABELS: Readonly<Record<string, string>> = {
   archived: '已归档',
 }
 
+export const IMPORT_JOB_STATUS_LABELS: Readonly<Record<string, string>> = {
+  PENDING: '等待执行',
+  PROCESSING: '解析中',
+  AWAITING_REVIEW: '待复核',
+  FAILED: '执行失败',
+}
+
+export const IMPORT_JOB_STEP_LABELS: Readonly<Record<string, string>> = {
+  UPLOADED: '已上传',
+  EXTRACTING: '解压中',
+  ANALYZING: '内容分析中',
+  REVIEW_REQUIRED: '等待人工复核',
+  RETRY_QUEUED: '等待重试',
+  ANALYSIS_FAILED: '分析失败',
+}
+
 export const MANUSCRIPT_LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   en: '英语',
   zh: '中文',

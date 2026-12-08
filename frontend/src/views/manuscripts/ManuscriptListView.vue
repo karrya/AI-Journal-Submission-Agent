@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { listAuthors, type AuthorResponse, type SortOrder } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
 import {
   createManuscript,
+  deleteManuscript,
   listManuscripts,
   type Manuscript,
   type ManuscriptAuthor,
@@ -13,12 +14,19 @@ import {
   type ManuscriptStatus,
 } from '../../api/manuscripts'
 import { fetchAllPages } from '../../api/pagination'
+import { listManuscriptImports, type ImportJob } from '../../api/manuscriptPipeline'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
+import AppConfirmDialog from '../../components/AppConfirmDialog.vue'
 import AppModal from '../../components/AppModal.vue'
 import ArchiveUploadStep from '../../components/manuscripts/ArchiveUploadStep.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
 import { useAuthStore } from '../../stores/auth'
-import { displayText, MANUSCRIPT_STATUS_LABELS } from '../../utils/display'
+import {
+  displayText,
+  IMPORT_JOB_STATUS_LABELS,
+  IMPORT_JOB_STEP_LABELS,
+  MANUSCRIPT_STATUS_LABELS,
+} from '../../utils/display'
 import { showSaveSuccess } from '../../utils/feedback'
 
 const auth = useAuthStore()
@@ -38,6 +46,10 @@ const query = reactive({
   order: 'desc' as SortOrder,
 })
 let loadSequence = 0
+const importJobs = ref<ImportJob[]>([])
+const importJobsError = ref('')
+let importLoadSequence = 0
+let importTimer: ReturnType<typeof setInterval> | undefined
 
 const showCreate = ref(false)
 const showArchive = ref(false)
@@ -63,6 +75,22 @@ const createGuard = useDirtyGuard(() => ({
   owner_id: ownerAuthorId.value,
   authors: createAuthors.value,
 }))
+const deleteTarget = ref<Manuscript | null>(null)
+const deleteConfirmed = ref(false)
+const deleting = ref(false)
+const deleteError = ref('')
+const deleteDialogOpen = computed({
+  get: () => deleteTarget.value !== null,
+  set: (open: boolean) => {
+    if (!open) deleteTarget.value = null
+  },
+})
+const deleteDescription = computed(() => {
+  const target = deleteTarget.value
+  return target
+    ? `稿件“${target.title}”（${target.internal_number}）的数据库记录删除后不可恢复；磁盘文件保留，作者和审计日志保留。`
+    : ''
+})
 
 function safeError(error: unknown, fallback: string): string {
   const requestId = getSafeRequestId(error)
@@ -88,6 +116,20 @@ async function load(): Promise<void> {
     errorMessage.value = safeError(error, '无法加载稿件。')
   } finally {
     if (sequence === loadSequence) loading.value = false
+  }
+}
+
+async function loadImportJobs(): Promise<void> {
+  const sequence = ++importLoadSequence
+  try {
+    const result = await listManuscriptImports({
+      page: 1, page_size: 100, active_only: true,
+    })
+    if (sequence !== importLoadSequence) return
+    importJobs.value = result.items
+    importJobsError.value = ''
+  } catch {
+    if (sequence === importLoadSequence) importJobsError.value = '无法加载导入任务。'
   }
 }
 
@@ -203,11 +245,47 @@ async function saveCreate(authorship: ManuscriptAuthorsUpdate): Promise<void> {
   }
 }
 
+function requestDelete(manuscript: Manuscript): void {
+  deleteTarget.value = manuscript
+  deleteConfirmed.value = false
+  deleteError.value = ''
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value
+  if (!target || deleting.value || !deleteConfirmed.value) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await deleteManuscript(target.id)
+    deleteTarget.value = null
+    if (manuscripts.value.length === 1 && query.page > 1) query.page -= 1
+    await load()
+  } catch (error) {
+    deleteError.value = safeError(error, '无法删除稿件。')
+  } finally {
+    deleting.value = false
+  }
+}
+
 function ownerName(manuscript: Manuscript): string {
   return manuscript.authors.find((author) => author.author_id === manuscript.owner_author_id)?.display_name ?? '—'
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  void load()
+  void loadImportJobs()
+  importTimer = setInterval(() => {
+    if (importJobs.value.some((job) => ['PENDING', 'PROCESSING'].includes(job.status))) {
+      void loadImportJobs()
+    }
+  }, 5000)
+})
+
+onUnmounted(() => {
+  importLoadSequence += 1
+  if (importTimer) clearInterval(importTimer)
+})
 </script>
 
 <template>
@@ -249,6 +327,24 @@ onMounted(() => void load())
       </RouterLink>
       <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
     </AppModal>
+
+    <section v-if="importJobs.length || importJobsError" class="import-jobs" data-test="import-jobs" aria-labelledby="import-jobs-title">
+      <h2 id="import-jobs-title">待处理导入任务</h2>
+      <p v-if="importJobsError" class="form-error" role="alert">{{ importJobsError }}</p>
+      <table v-if="importJobs.length">
+        <thead><tr><th>压缩包</th><th>状态</th><th>进度</th><th>更新时间</th><th>操作</th></tr></thead>
+        <tbody><tr v-for="job in importJobs" :key="job.id">
+          <td>{{ job.original_filename }}</td>
+          <td>{{ displayText(IMPORT_JOB_STATUS_LABELS, job.status) }} · {{ displayText(IMPORT_JOB_STEP_LABELS, job.current_step) }}</td>
+          <td>
+            <progress data-test="import-job-progress" max="100" :value="job.progress" :aria-label="`导入进度 ${job.progress}%`" />
+            {{ job.progress }}%
+          </td>
+          <td><time :datetime="job.updated_at">{{ job.updated_at }}</time></td>
+          <td><RouterLink class="action-button action-button--compact action-button--view" data-test="resume-import-job" :to="`/manuscripts/imports/${job.id}`">继续处理</RouterLink></td>
+        </tr></tbody>
+      </table>
+    </section>
 
     <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
 
@@ -322,9 +418,26 @@ onMounted(() => void load())
         <td>{{ ownerName(manuscript) }}</td>
         <td>{{ displayText(MANUSCRIPT_STATUS_LABELS, manuscript.status) }}</td>
         <td><time :datetime="manuscript.updated_at">{{ manuscript.updated_at }}</time></td>
-        <td><RouterLink class="action-button action-button--compact action-button--view" :to="`/manuscripts/${manuscript.id}`">打开工作区</RouterLink></td>
+        <td class="table-actions">
+          <RouterLink class="action-button action-button--compact action-button--view" :to="`/manuscripts/${manuscript.id}`">打开工作区</RouterLink>
+          <button v-if="canCreate" class="action-button action-button--compact action-button--danger" type="button" :data-test="`delete-${manuscript.id}`" :disabled="deleting" @click="requestDelete(manuscript)">删除</button>
+        </td>
       </tr></tbody>
     </table>
+    <AppConfirmDialog
+      v-model="deleteDialogOpen"
+      title="永久删除稿件"
+      :description="deleteDescription"
+      confirmation-text="我确认永久删除该稿件的数据库记录。"
+      confirm-label="永久删除"
+      :confirmed="deleteConfirmed"
+      :confirm-test="deleteTarget ? `confirm-delete-${deleteTarget.id}` : 'confirm-delete'"
+      confirmation-test="manuscript-delete-confirm"
+      :busy="deleting"
+      :error="deleteError"
+      @update:confirmed="deleteConfirmed = $event"
+      @confirm="confirmDelete"
+    />
     <nav class="pagination" aria-label="稿件分页">
       <button class="action-button action-button--compact action-button--neutral" type="button" :disabled="query.page === 1 || loading" @click="changePage(query.page - 1)">上一页</button>
       <span>第 {{ query.page }} 页 · 共 {{ total }} 条</span>

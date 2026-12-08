@@ -94,8 +94,7 @@ function save(): void {
     </div>
 
     <div v-else-if="type === 'COVER_LETTER'" class="editor-section form-grid">
-      <label>目标期刊<input v-model="content.target_journal" data-test="cover-target-journal"></label>
-      <label>编辑姓名<input v-model="content.editor"></label>
+      <p>目标期刊将在实际投稿时选择，可按不同期刊分别定制。</p>
       <label>通讯作者<input v-model="content.corresponding_author"></label>
       <label class="checkbox-field"><input v-model="content.originality_confirmed" data-test="cover-originality-confirmed" type="checkbox">确认原创且未一稿多投</label>
       <label class="checkbox-field"><input v-model="content.omit_reviewers" data-test="cover-omit-reviewers" type="checkbox">明确不提供推荐审稿人</label>

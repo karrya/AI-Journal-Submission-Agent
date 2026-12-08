@@ -100,6 +100,22 @@ def test_missing_pdf_output_is_rejected(tmp_path, monkeypatch):
         render_document(logical_document(DocumentType.MANUSCRIPT), source, tmp_path / "empty", True)
 
 
+def test_cover_letter_renders_without_journal_placeholders(tmp_path):
+    result = render_document(
+        logical_document(DocumentType.COVER_LETTER),
+        None,
+        tmp_path / "generic-cover",
+        True,
+        include_pdf=False,
+    )
+
+    paragraphs = [paragraph.text for paragraph in Document(result.docx_path).paragraphs]
+    assert "Dear Editor," in paragraphs
+    assert not any("Target journal" in paragraph for paragraph in paragraphs)
+    assert not any("editor name" in paragraph for paragraph in paragraphs)
+    assert not any("target journal" in paragraph for paragraph in paragraphs)
+
+
 def test_draft_watermark_pending_highlight_and_graphical_landscape(tmp_path):
     coi = render_document(
         logical_document(DocumentType.CONFLICT_OF_INTEREST), None, tmp_path / "coi", True

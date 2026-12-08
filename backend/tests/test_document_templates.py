@@ -63,6 +63,20 @@ def test_missing_legal_facts_remain_pending(manuscript_context):
     assert validate_for_approval(coi.content)
 
 
+def test_cover_letter_is_generic_until_actual_submission(manuscript_context):
+    imported_context = replace(
+        manuscript_context,
+        target_journal="Imported Journal",
+        editor="Imported Editor",
+    )
+
+    cover = build_document(DocumentType.COVER_LETTER, imported_context)
+
+    assert cover.content.target_journal == ""
+    assert cover.content.editor == ""
+    assert all(issue.code != "TARGET_JOURNAL_REQUIRED" for issue in cover.issues)
+
+
 def test_highlights_require_three_to_five_traceable_items(manuscript_context):
     draft = MaterialDraftResult(
         document_type=DocumentType.HIGHLIGHTS,

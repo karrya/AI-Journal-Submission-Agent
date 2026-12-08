@@ -46,17 +46,22 @@ describe('DocumentEditor', () => {
     expect(content.source_anchors).toHaveLength(4)
   })
 
-  it('confirms reviewer omission and originality in the cover letter', async () => {
+  it('keeps the cover letter generic and confirms reviewer omission and originality', async () => {
     const document = makeDocument('COVER_LETTER')
+    document.content.target_journal = ''
+    document.content.editor = ''
     document.content.omit_reviewers = false
     document.content.originality_confirmed = false
     const wrapper = mount(DocumentEditor, { props: { document } })
-    await wrapper.get('[data-test="cover-target-journal"]').setValue('Target Journal')
+    expect(wrapper.find('[data-test="cover-target-journal"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="cover-editor"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('目标期刊将在实际投稿时选择，可按不同期刊分别定制')
     await wrapper.get('[data-test="cover-originality-confirmed"]').setValue(true)
     await wrapper.get('[data-test="cover-omit-reviewers"]').setValue(true)
     await wrapper.get('[data-test="save-document"]').trigger('click')
     const content = wrapper.emitted('save')?.[0][0] as Record<string, unknown>
-    expect(content.target_journal).toBe('Target Journal')
+    expect(content.target_journal).toBe('')
+    expect(content.editor).toBe('')
     expect(content.originality_confirmed).toBe(true)
     expect(content.omit_reviewers).toBe(true)
   })

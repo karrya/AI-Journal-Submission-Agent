@@ -90,8 +90,8 @@ def _build_cover(context: DocumentContext, draft) -> CoverLetterContent:
     return CoverLetterContent(
         title=f"Cover Letter — {context.manuscript.title}",
         date=datetime.now(UTC).date().isoformat(),
-        target_journal=context.target_journal,
-        editor=context.editor,
+        target_journal="",
+        editor="",
         manuscript_title=context.manuscript.title,
         highlights=[str(item) for item in content.get("highlights", [])],
         reviewers=context.reviewers,
@@ -254,8 +254,6 @@ def validate_for_approval(content: DocumentContent) -> list[DocumentIssue]:
     if isinstance(content, ManuscriptContent) and content.source_file_id == UUID(int=0):
         issues.append(_issue("SOURCE_MANUSCRIPT_REQUIRED", "缺少主稿件源文件"))
     elif isinstance(content, CoverLetterContent):
-        if not content.target_journal:
-            issues.append(_issue("TARGET_JOURNAL_REQUIRED", "缺少目标期刊", "target_journal"))
         if not content.originality_confirmed:
             issues.append(_issue("ORIGINALITY_CONFIRMATION_REQUIRED", "请确认原创及未一稿多投声明"))
         if not content.reviewers and not content.omit_reviewers:

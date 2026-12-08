@@ -151,9 +151,8 @@ def _pending(value: str, label: str) -> str:
 
 def _render_cover(document: DocxDocument, content: CoverLetterContent) -> None:
     _add_text(document, content.date)
-    _add_text(document, f"Dear {_pending(content.editor, 'editor name')},")
+    _add_text(document, "Dear Editor,")
     _add_text(document, f"Manuscript: {content.manuscript_title}")
-    _add_text(document, f"Target journal: {_pending(content.target_journal, 'target journal')}")
     _add_text(document, "This submission presents the following manuscript-supported highlights:")
     for item in content.highlights or ["[PENDING: manuscript highlights]"]:
         _add_text(document, item, "List Bullet")

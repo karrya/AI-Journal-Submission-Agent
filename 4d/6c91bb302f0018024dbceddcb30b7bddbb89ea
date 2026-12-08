@@ -1,0 +1,109 @@
+docs/api/v0.1-openapi.json
+  s_eabd2f231e815f::t_e3c95cb12363c0 2322,2794-2857,3366,11431-11434,11484,14563-14598
+frontend/package-lock.json
+  s_eabd2f231e815f::t_70dc1e0db09458 10,2136-2144,2726-2731,2789-2794,3003-3023,3393-3398,3759-3764,3828-3848,3975-3980,4193-4207,4429-4434
+frontend/package.json
+  s_eabd2f231e815f::t_483dce3c3e81c8 13
+backend/app/api/v1/contract_manifest.py
+  s_ebe910d9b30677::t_b65216bc0c6a6b 152
+backend/app/api/v1/manuscript_imports.py
+  s_ebe910d9b30677::t_855bf172c3610f 6,14,54-71
+backend/app/automation/registration_model.py
+  s_ebe910d9b30677::t_bc23de0af1b03c 43,54
+backend/app/core/config.py
+  s_ebe910d9b30677::t_49b7b8221105d6 30
+backend/app/main.py
+  s_eabd2f231e815f::t_24a636d2d0b58a 62,117,295,520
+backend/app/schemas/manuscript_pipeline.py
+  s_ebe910d9b30677::t_09868d5f633a09 10,72,83-85
+backend/app/services/discovery_providers.py
+  s_ebe910d9b30677::t_88218f5506de60 192-194
+backend/app/services/document_rendering.py
+  s_eabd2f231e815f::t_8130b010d8dd91 1,57,59-60,327,374-383,421,437,439-441
+backend/app/services/manuscript_generation.py
+  s_eabd2f231e815f::t_22aa150f01aacb 59-97,131-147,350,419-422,469,488-499,584-586,588-590,596
+backend/app/services/manuscript_imports.py
+  s_ebe910d9b30677::t_a115a1657a427e 12,31,45,47,217-256,678-693
+backend/app/services/manuscript_model.py
+  s_ebe910d9b30677::t_53cd6ae0ec316f 10,14,23,25-39,91-152,168,190,278-290,292-304
+backend/app/services/manuscripts.py
+  s_eabd2f231e815f::t_c41334ebbae334 7,12-26,535-609
+backend/tests/test_contract_manifest.py
+  s_ebe910d9b30677::t_642fc17e8f727a 157
+backend/tests/test_discovery_providers.py
+  s_ebe910d9b30677::t_9c9db40d409d8c 153-155
+backend/tests/test_document_rendering.py
+  s_eabd2f231e815f::t_5b5274c54b0990 61-83
+backend/tests/test_manuscript_documents_api.py
+  s_eabd2f231e815f::t_2a75aac9b3e981 7,13,15,17-20,22,87,108-113,117-183
+backend/tests/test_manuscript_generation_worker.py
+  s_eabd2f231e815f::t_645857dbf7aa1e 1,4,9,33,36,41,43,62,208-317
+backend/tests/test_manuscript_import_api.py
+  s_ebe910d9b30677::t_88c168d508c9b2 10-60
+backend/tests/test_manuscript_import_confirmation_errors.py
+  s_ebe910d9b30677::t_a344cf9d2f4ee1 1-22
+backend/tests/test_manuscript_model.py
+  s_ebe910d9b30677::t_b87444c9941614 6,13-15,51-216
+backend/tests/test_manuscript_pipeline_acceptance.py
+  s_eabd2f231e815f::t_5ec7b0325ff958 63,117-122
+backend/tests/test_manuscript_pipeline_readiness.py
+  s_ebe910d9b30677::t_95bad413f6f1b4 31,33,37,43,49-55
+backend/tests/test_manuscripts_api.py
+  s_eabd2f231e815f::t_b268815e1655d3 481,498-499,503,505-531
+backend/tests/test_registration_ai.py
+  s_ebe910d9b30677::t_3ea6ed35c3e489 19,469-479
+frontend/src/api/manuscriptPipeline.ts
+  s_ebe910d9b30677::t_31dbe162acc84e 13,126-136
+frontend/src/components/FilePreviewModal.test.ts
+  s_eabd2f231e815f::t_017ba634e54d1d 1-129
+frontend/src/components/FilePreviewModal.vue
+  s_eabd2f231e815f::t_57c56ad73b86b6 1-185
+frontend/src/components/manuscripts/DocumentApprovalPanel.vue
+  s_eabd2f231e815f::t_f4ec949c099dfb 16
+frontend/src/components/manuscripts/DocumentGrid.test.ts
+  s_eabd2f231e815f::t_96d13f9e524b39 13-24
+frontend/src/components/manuscripts/DocumentGrid.vue
+  s_eabd2f231e815f::t_0e478da22d9b48 49-50
+frontend/src/components/manuscripts/ImportReviewRequired.test.ts
+  s_ebe910d9b30677::t_ef8481fd4e1e3e 1-97
+frontend/src/components/manuscripts/ImportReviewStep.vue
+  s_ebe910d9b30677::t_002010de5597c9 3-4,54-78,187-193,211-215,217-232,260-261,276,300-303,309-310
+frontend/src/components/manuscripts/MetadataCandidateField.vue
+  s_ebe910d9b30677::t_faa87c42ab786c 5,9-11,22-25,56-60,62,69-70,74,106-108
+frontend/src/utils/display.ts
+  s_ebe910d9b30677::t_0159f4985e6d32 34-49
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_eabd2f231e815f::t_564a8e256be319 577-578,580,583-585,588-589
+frontend/src/views/manuscripts/ManuscriptDetailView.vue
+  s_eabd2f231e815f::t_e33a7e4d7baff1 21,81-82,172-173,355-360,578-583,586-591
+frontend/src/views/manuscripts/ManuscriptListView.test.ts
+  s_eabd2f231e815f::t_a1d40a62373d36 27-32,46-49,177-329
+frontend/src/views/manuscripts/ManuscriptListView.vue
+  s_eabd2f231e815f::t_9396084fb7a894 2,8,17,19,24-29,49-52,78-93,122-135,248-270,275-288,331-348,421-424,427-440
+scripts/dev_manuscript_worker.sh
+  s_ebe910d9b30677::t_bd02c4c42696cd 4-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612081211.86",
+  "base_commit_sha": "4d6c91bb302f0018024dbceddcb30b7bddbb89ea",
+  "prompts": {},
+  "sessions": {
+    "s_eabd2f231e815f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "458c3b0c-9a3b-4d42-87c1-be18c093ca2d",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_ebe910d9b30677": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6d9a623-7003-4425-960a-5695ef825a78",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

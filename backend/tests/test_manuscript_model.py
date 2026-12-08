@@ -149,6 +149,24 @@ def test_draft_request_requires_typed_content_object(document_type, required_fie
     assert required_field in system
 
 
+def test_draft_input_limit_includes_anchored_sections():
+    requests = []
+    payload = draft_payload(DocumentType.HIGHLIGHTS)
+    payload.source_text = "short"
+    payload.sections = [ModelSection(heading="Results", text="x" * 100, anchor="p1")]
+
+    def handler(request):
+        requests.append(request)
+        content = json.dumps(draft_response(DocumentType.HIGHLIGHTS))
+        return httpx.Response(200, json=response_for(content))
+
+    with pytest.raises(ManuscriptModelError) as error:
+        client_for(handler, max_chars=20).draft_material(payload)
+
+    assert error.value.code == "MODEL_INPUT_TOO_LARGE"
+    assert requests == []
+
+
 def test_draft_unwraps_single_item_response_array():
     response = [draft_response(DocumentType.COVER_LETTER)]
     client = client_for(
@@ -195,8 +213,41 @@ def test_draft_repairs_invalid_source_anchor_once():
 
     result = client_for(handler).draft_material(draft_payload(DocumentType.HIGHLIGHTS))
 
-    assert result.source_anchors == ["p1"]
+    assert result.source_anchors == ["p1", "", ""]
     assert len(requests) == 2
+
+
+def test_highlights_allow_blank_source_entries_without_repair():
+    requests = []
+    payload = draft_payload(DocumentType.HIGHLIGHTS)
+    payload.allowed_anchors = ["p1", "p2"]
+
+    def handler(request):
+        requests.append(request)
+        response = draft_response(DocumentType.HIGHLIGHTS, source_anchors=["p1", "", "p2"])
+        return httpx.Response(200, json=response_for(json.dumps(response)))
+
+    result = client_for(handler).draft_material(payload)
+
+    assert result.source_anchors == ["p1", "", "p2"]
+    assert len(requests) == 1
+    system = json.loads(requests[0].content)["messages"][0]["content"]
+    assert "empty string" in system
+    assert "directly supports" in system
+
+
+def test_highlights_pad_missing_sources_with_unlocated_entries():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        response = draft_response(DocumentType.HIGHLIGHTS, source_anchors=[])
+        return httpx.Response(200, json=response_for(json.dumps(response)))
+
+    result = client_for(handler).draft_material(draft_payload(DocumentType.HIGHLIGHTS))
+
+    assert result.source_anchors == ["", "", ""]
+    assert len(requests) == 1
 
 
 def test_draft_stops_after_one_failed_repair():

@@ -26,7 +26,7 @@ _DRAFT_INSTRUCTIONS = """Draft the requested academic submission material from u
 _DRAFT_CONTENT_INSTRUCTIONS = {
     "COVER_LETTER": "For COVER_LETTER, content must contain \"highlights\": an array of 3-5 concise manuscript-supported highlight strings.",
     "AUTHOR_CONTRIBUTION": "For AUTHOR_CONTRIBUTION, content must contain \"assignments\": an array of objects with \"author_name\" and \"roles\". Use only exact author names found in the manuscript and valid CRediT roles; do not invent people or roles.",
-    "HIGHLIGHTS": "For HIGHLIGHTS, content must contain \"items\": an array of 3-5 concise manuscript-supported highlight strings.",
+    "HIGHLIGHTS": "For HIGHLIGHTS, content must contain \"items\": an array of 3-5 concise manuscript-supported highlight strings. The source_anchors array must be exactly parallel to items. Each entry must be an anchor from the supplied sections that directly supports the corresponding item, or an empty string when no section reliably supports it. Never invent anchors or attach an unrelated section.",
     "GRAPHICAL_ABSTRACT": "For GRAPHICAL_ABSTRACT, content must contain \"caption\": a string and \"blocks\": an array of 3-5 objects. Each block needs \"kind\" (text or flow), \"text\" and a consecutive integer \"position\". Omit asset_id.",
 }
 _DRAFT_REPAIR_INSTRUCTIONS = """Repair the invalid model response supplied in the request. Return one corrected JSON object with document_type, content and source_anchors, never an array. Preserve only manuscript-supported facts, use the allowed anchors, and fix every listed validation error without adding people, approvals, permissions or credentials."""
@@ -104,7 +104,7 @@ def _decode_draft_result(payload: MaterialDraftInput, content: str) -> MaterialD
     result = MaterialDraftResult.model_validate(parsed)
     if result.document_type != payload.document_type:
         raise ValueError("document_type does not match the requested type")
-    if any(anchor not in payload.allowed_anchors for anchor in result.source_anchors):
+    if any(anchor and anchor not in payload.allowed_anchors for anchor in result.source_anchors):
         raise ValueError("source_anchors contains an anchor outside the allowed list")
     if payload.document_type == DocumentType.COVER_LETTER:
         _require_string_list(result.content, "highlights", minimum=3, maximum=5)
@@ -121,7 +121,9 @@ def _decode_draft_result(payload: MaterialDraftInput, content: str) -> MaterialD
         ):
             raise ValueError("content.assignments entries require author_name and string roles")
     elif payload.document_type == DocumentType.HIGHLIGHTS:
-        _require_string_list(result.content, "items", minimum=3, maximum=5)
+        items = _require_string_list(result.content, "items", minimum=3, maximum=5)
+        anchors = result.source_anchors[:len(items)]
+        result.source_anchors = anchors + [""] * (len(items) - len(anchors))
     elif payload.document_type == DocumentType.GRAPHICAL_ABSTRACT:
         if not isinstance(result.content.get("caption"), str):
             raise ValueError("content.caption must be a string")
@@ -271,7 +273,8 @@ class ManuscriptModelClient:
         return MetadataExtractionResult(candidates=candidates)
 
     def draft_material(self, payload: MaterialDraftInput) -> MaterialDraftResult:
-        if len(payload.source_text) > self.max_chars:
+        input_size = len(payload.source_text) + sum(len(section.text) for section in payload.sections)
+        if input_size > self.max_chars:
             raise ManuscriptModelError(
                 "MODEL_INPUT_TOO_LARGE", "起草输入超过限制，未静默截断", retryable=False
             )

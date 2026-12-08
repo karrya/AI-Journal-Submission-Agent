@@ -268,8 +268,6 @@ def validate_for_approval(content: DocumentContent) -> list[DocumentIssue]:
     elif isinstance(content, HighlightsContent):
         if not 3 <= len(content.items) <= 5:
             issues.append(_issue("HIGHLIGHT_COUNT_INVALID", "Highlights 必须为 3 至 5 条"))
-        if not content.source_anchors or len(content.source_anchors) < len(content.items):
-            issues.append(_issue("HIGHLIGHT_SOURCE_REQUIRED", "每条 Highlight 都需要正文来源"))
     elif isinstance(content, GraphicalAbstractContent):
         if not content.layout_confirmed:
             issues.append(_issue("GRAPHICAL_LAYOUT_CONFIRMATION_REQUIRED", "请确认图文摘要布局"))

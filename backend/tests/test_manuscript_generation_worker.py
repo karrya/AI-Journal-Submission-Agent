@@ -268,6 +268,25 @@ def test_generation_reports_current_document_type_during_drafting_and_rendering(
     )
 
 
+def test_highlights_draft_receives_anchor_text_sections(committed_import, db_session):
+    captured = {}
+
+    class SectionRecordingModel(FakeDraftModel):
+        def draft_material(self, payload):
+            if payload.document_type.value == "HIGHLIGHTS":
+                captured["payload"] = payload
+            return super().draft_material(payload)
+
+    worker = ManuscriptWorker(db_session, model=SectionRecordingModel())
+    assert worker.claim_next() is True
+
+    payload = captured["payload"]
+    assert payload.sections
+    assert {section.anchor for section in payload.sections} == set(payload.allowed_anchors)
+    assert all(section.text.strip() for section in payload.sections)
+    assert any("Synthetic" in section.text for section in payload.sections)
+
+
 def test_generation_includes_accepted_declaration_materials_from_archive(
     client, operator_context, reviewed_job, db_session
 ):

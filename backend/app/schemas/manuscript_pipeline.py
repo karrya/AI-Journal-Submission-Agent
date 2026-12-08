@@ -125,6 +125,7 @@ class MaterialDraftInput(InputModel):
     source_text: str = Field(min_length=1)
     metadata: dict = Field(default_factory=dict)
     allowed_anchors: list[str] = Field(min_length=1)
+    sections: list[ModelSection] = Field(default_factory=list)
 
 
 class MaterialDraftResult(OutputModel):

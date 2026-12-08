@@ -148,7 +148,7 @@ function save(): void {
     <div v-else-if="type === 'HIGHLIGHTS'" class="editor-section">
       <div v-for="(highlight, index) in highlights" :key="index" class="highlight-row">
         <input v-model="highlights[index]" :data-test="`highlight-${index}`" :aria-label="`Highlight ${index + 1}: ${highlight}`">
-        <input v-model="highlightAnchors[index]" :aria-label="`Highlight ${index + 1} 来源锚点`">
+        <input v-model="highlightAnchors[index]" :aria-label="`Highlight ${index + 1} 来源锚点`" placeholder="未定位到正文来源">
         <button type="button" class="action-button action-button--neutral" :aria-label="`删除 Highlight ${index + 1}`" @click="removeHighlight(index)">删除</button>
       </div>
       <button type="button" class="action-button action-button--neutral" data-test="add-highlight" :disabled="(content.items ?? []).length >= 5" @click="addHighlight">添加亮点</button>

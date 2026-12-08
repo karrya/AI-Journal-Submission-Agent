@@ -37,6 +37,7 @@ from app.schemas.manuscript_pipeline import (
     DocumentType,
     MaterialDraftInput,
     MaterialDraftResult,
+    ModelSection,
     PermissionEntry,
     Reviewer,
 )
@@ -266,16 +267,36 @@ class ManuscriptGenerationService:
     ) -> MaterialDraftResult | None:
         if document_type in {DocumentType.MANUSCRIPT, DocumentType.CONFLICT_OF_INTEREST, DocumentType.ETHICS, DocumentType.PERMISSION}:
             return None
+        parsed_sections: list[ModelSection] = []
         if source_path is not None:
             parsed = redact_credentials(parse_document(source_path, DOCX_MIME))
             source_text = parsed.model_text
-            anchors = [
-                f"page:{section.anchor.page}" if section.anchor.page is not None else f"p:{section.anchor.paragraph_start}"
+            parsed_sections = [
+                ModelSection(
+                    heading=section.heading,
+                    text=section.text,
+                    anchor=(
+                        f"page:{section.anchor.page}"
+                        if section.anchor.page is not None
+                        else f"p:{section.anchor.paragraph_start}"
+                    ),
+                )
                 for section in parsed.document.sections
-            ] or ["document"]
+                if section.text.strip()
+            ]
+            anchors = [section.anchor for section in parsed_sections] or ["document"]
         else:
             source_text = f"{context.manuscript.title}\n{context.manuscript.abstract}"
             anchors = ["document"]
+        if document_type == DocumentType.HIGHLIGHTS:
+            if not parsed_sections:
+                parsed_sections = [ModelSection(
+                    heading="Manuscript", text=source_text, anchor="document"
+                )]
+                anchors = ["document"]
+            source_text = "Use the supplied anchored manuscript sections as evidence."
+        else:
+            parsed_sections = []
         payload = MaterialDraftInput(
             document_type=document_type,
             source_text=source_text,
@@ -285,6 +306,7 @@ class ManuscriptGenerationService:
                 "language": context.manuscript.language,
             },
             allowed_anchors=anchors,
+            sections=parsed_sections,
         )
         try:
             return self.model.draft_material(payload)

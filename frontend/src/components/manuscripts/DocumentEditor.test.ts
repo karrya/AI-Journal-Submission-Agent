@@ -36,7 +36,9 @@ describe('DocumentEditor', () => {
 
   it('edits ordered highlights and adds a fourth item', async () => {
     const document = makeDocument('HIGHLIGHTS')
+    document.content.source_anchors = ['p1', '', 'p2']
     const wrapper = mount(DocumentEditor, { props: { document } })
+    expect(wrapper.get('input[aria-label="Highlight 2 来源锚点"]').attributes('placeholder')).toBe('未定位到正文来源')
     await wrapper.get('[data-test="highlight-0"]').setValue('Updated finding')
     await wrapper.get('[data-test="add-highlight"]').trigger('click')
     await wrapper.get('[data-test="highlight-3"]').setValue('Fourth finding')

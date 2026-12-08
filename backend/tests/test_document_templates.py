@@ -87,17 +87,14 @@ def test_highlights_require_three_to_five_traceable_items(manuscript_context):
     assert result.content.items == ["First result", "Second result", "Third result"]
     assert validate_for_approval(result.content) == []
 
-    unsupported = MaterialDraftResult(
+    unlocated = MaterialDraftResult(
         document_type=DocumentType.HIGHLIGHTS,
         content={"items": ["One", "Two", "Three"]},
         source_anchors=[],
     )
-    assert any(
-        issue.code == "HIGHLIGHT_SOURCE_REQUIRED"
-        for issue in build_document(
-            DocumentType.HIGHLIGHTS, manuscript_context, unsupported
-        ).issues
-    )
+    unlocated_result = build_document(DocumentType.HIGHLIGHTS, manuscript_context, unlocated)
+    assert all(issue.code != "HIGHLIGHT_SOURCE_REQUIRED" for issue in unlocated_result.issues)
+    assert validate_for_approval(unlocated_result.content) == []
 
 
 def test_credit_role_matrix_rejects_unknown_roles():

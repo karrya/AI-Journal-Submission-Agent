@@ -51,6 +51,7 @@ from app.services.document_templates import (
     validate_for_approval,
 )
 from app.services.files import FileService
+from app.services.generated_document_cleanup import prune_generated_document_group
 from app.services.manuscript_documents import content_hash, document_file_type
 from app.services.manuscript_model import ManuscriptModelClient, ManuscriptModelError
 from app.services.storage import StorageService
@@ -353,6 +354,16 @@ class ManuscriptGenerationService:
         ).all():
             rendition.is_current = False
         service = FileService(self.db, user, job.id)
+        family = self.db.scalar(
+            select(FileFamily)
+            .where(
+                FileFamily.manuscript_id == document.manuscript_id,
+                FileFamily.file_type == document_file_type(DocumentType(document.document_type)),
+                FileFamily.deleted_at.is_(None),
+            )
+            .order_by(FileFamily.created_at.asc(), FileFamily.id.asc())
+            .limit(1)
+        )
         record = service.register_staged_member(
             manuscript_id=document.manuscript_id,
             version_id=document.manuscript_version_id,
@@ -360,7 +371,8 @@ class ManuscriptGenerationService:
             filename=filename,
             declared_mime=declared_mime,
             file_type=document_file_type(DocumentType(document.document_type)),
-            display_name=filename,
+            display_name=family.display_name if family is not None else filename,
+            file_family_id=family.id if family is not None else None,
         )
         self.db.add(
             ManuscriptDocumentRendition(
@@ -452,7 +464,17 @@ class ManuscriptGenerationService:
                     document.status = DocumentStatus.APPROVED.value
                     document.approved_by = job.created_by
                     document.approved_at = utc_now()
+                obsolete_paths = prune_generated_document_group(
+                    self.db,
+                    self.storage,
+                    manuscript_version_id=document.manuscript_version_id,
+                    document_type=document.document_type,
+                    keep_document_id=document.id,
+                    apply=True,
+                ).paths
                 self.db.commit()
+                for obsolete_path in obsolete_paths:
+                    self.storage.remove(obsolete_path)
                 return
         main_file = self._main_file(context.manuscript, document)
         source_path = self._source_path(main_file)
@@ -527,7 +549,17 @@ class ManuscriptGenerationService:
             document.approved_at = utc_now()
         elif not document.validation_issues:
             document.status = DocumentStatus.READY.value
+        obsolete_paths = prune_generated_document_group(
+            self.db,
+            self.storage,
+            manuscript_version_id=document.manuscript_version_id,
+            document_type=document.document_type,
+            keep_document_id=document.id,
+            apply=True,
+        ).paths
         self.db.commit()
+        for obsolete_path in obsolete_paths:
+            self.storage.remove(obsolete_path)
 
     def _ensure_document(
         self,

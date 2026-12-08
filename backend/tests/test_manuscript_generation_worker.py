@@ -6,12 +6,13 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.models import ManuscriptDocument, ManuscriptDocumentRendition, ManuscriptGenerationJob, ManuscriptImportItem, utc_now
+from app.models import FileFamily, ManuscriptDocument, ManuscriptDocumentRendition, ManuscriptFile, ManuscriptGenerationJob, ManuscriptImportItem, utc_now
 from app.schemas.manuscript_pipeline import ConflictOfInterestContent
 from app.workers.manuscript_worker import ManuscriptWorker
 from test_manuscript_documents_api import create_document
 from app.services.document_rendering import DocumentRenderer, RenderingError
 from app.services.manuscript_model import ManuscriptModelError
+from app.services.storage import StorageService
 from manuscript_pipeline_fakes import FakeDraftModel
 from test_manuscript_import_review import reviewed_job as reviewed_job_fixture
 
@@ -266,6 +267,89 @@ def test_generation_reports_current_document_type_during_drafting_and_rendering(
     assert all(
         step == f"RENDERING_{document_type}" for document_type, step in render_steps
     )
+
+
+def test_regeneration_reuses_family_and_deletes_previous_generated_file(
+    client, committed_import, db_session
+):
+    worker = ManuscriptWorker(db_session, model=FakeDraftModel())
+    assert worker.claim_next() is True
+    original = db_session.scalar(
+        select(ManuscriptDocument).where(
+            ManuscriptDocument.manuscript_version_id == committed_import.version_id,
+            ManuscriptDocument.document_type == "HIGHLIGHTS",
+        )
+    )
+    assert original is not None
+    original_rendition = db_session.scalar(
+        select(ManuscriptDocumentRendition).where(
+            ManuscriptDocumentRendition.document_id == original.id,
+            ManuscriptDocumentRendition.format == "DOCX",
+        )
+    )
+    assert original_rendition is not None
+    original_file = db_session.get(ManuscriptFile, original_rendition.file_id)
+    assert original_file is not None
+    storage = StorageService()
+    original_path = storage.resolve(original_file.storage_path)
+    content = dict(original.content)
+    content["items"] = ["Updated finding one", "Updated finding two", "Updated finding three"]
+    updated = client.put(
+        f"/api/v1/manuscript-documents/{original.id}",
+        json={
+            "content": content,
+            "expected_version": original.logical_version,
+            "expected_content_hash": original.content_hash,
+        },
+    )
+    assert updated.status_code == 200, updated.text
+    db_session.rollback()
+    worker.generation.process(updated.json()["generation_job_id"])
+    queued = client.post(
+        f"/api/v1/manuscript-documents/{updated.json()['id']}/regenerate",
+        json={
+            "expected_version": updated.json()["logical_version"],
+            "expected_content_hash": updated.json()["content_hash"],
+        },
+    )
+    assert queued.status_code == 202, queued.text
+    latest_id = queued.json()["target_document_id"]
+    db_session.rollback()
+
+    worker.generation.process(queued.json()["id"])
+
+    generation = db_session.get(ManuscriptGenerationJob, queued.json()["id"])
+    latest_document = db_session.get(ManuscriptDocument, latest_id)
+    assert generation.status == "COMPLETED", (
+        generation.last_error_code,
+        generation.current_step,
+        latest_document.validation_issues,
+        [
+            (job.id, job.target_document_id, job.status)
+            for job in db_session.scalars(select(ManuscriptGenerationJob)).all()
+        ],
+    )
+    latest_file = db_session.get(ManuscriptFile, original_file.id)
+    remaining_documents = db_session.scalars(
+        select(ManuscriptDocument).where(
+            ManuscriptDocument.manuscript_version_id == committed_import.version_id,
+            ManuscriptDocument.document_type == "HIGHLIGHTS",
+        )
+    ).all()
+    remaining_files = db_session.scalars(
+        select(ManuscriptFile)
+        .join(FileFamily, FileFamily.id == ManuscriptFile.file_family_id)
+        .where(
+            ManuscriptFile.manuscript_version_id == committed_import.version_id,
+            FileFamily.file_type == "highlights",
+        )
+    ).all()
+    assert [document.id for document in remaining_documents] == [latest_id]
+    assert len(remaining_files) == 1
+    assert remaining_files[0].file_family_id == original_file.file_family_id
+    assert latest_file is None
+    assert not original_path.exists()
+    assert storage.resolve(remaining_files[0].storage_path).is_file()
 
 
 def test_highlights_draft_receives_anchor_text_sections(committed_import, db_session):

@@ -384,6 +384,7 @@ class FileService(DomainService):
         declared_mime: str,
         file_type: str,
         display_name: str,
+        file_family_id: str | None = None,
     ) -> ManuscriptFile:
         """Register a reviewed member inside the caller's database transaction."""
         file_id = str(uuid4())
@@ -403,7 +404,7 @@ class FileService(DomainService):
             family = self._family_for_upload(
                 manuscript_id=manuscript_id,
                 author_id=self.manuscripts.get_owned_manuscript(manuscript_id).owner_author_id,
-                family_id=None,
+                family_id=file_family_id,
                 file_type=file_type,
                 display_name=display_name,
             )

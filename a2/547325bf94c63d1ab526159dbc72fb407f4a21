@@ -1,0 +1,29 @@
+backend/app/services/files.py
+  s_eabd2f231e815f::t_4c835d3c7a57f3 387,407
+backend/app/services/generated_document_cleanup.py
+  s_eabd2f231e815f::t_9315bda0ed133e 1-213
+backend/app/services/manuscript_generation.py
+  s_eabd2f231e815f::t_810c908e1034cf 54,357-366,374-375,467-474,476-477,552-559,561-562
+backend/tests/test_generated_document_cleanup.py
+  s_eabd2f231e815f::t_05352e8c9a0287 1-148
+backend/tests/test_manuscript_generation_worker.py
+  s_eabd2f231e815f::t_c75083d19ac18e 9,15,272-354
+scripts/cleanup_generated_documents.py
+  s_eabd2f231e815f::t_339ada82cd68b5 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612081211.86",
+  "base_commit_sha": "a2547325bf94c63d1ab526159dbc72fb407f4a21",
+  "prompts": {},
+  "sessions": {
+    "s_eabd2f231e815f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "458c3b0c-9a3b-4d42-87c1-be18c093ca2d",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+docs/api/v0.1-openapi.json
+  s_29d0e06ff6da00::t_22af9b5cc5fe2a 257-331,9390-9571,10411-10436
+backend/app/api/v1/authors.py
+  s_29d0e06ff6da00::t_b3c2a58b2513a7 4,17,34,50-67
+backend/app/api/v1/contract_manifest.py
+  s_29d0e06ff6da00::t_6dd988174404ef 91-95
+backend/app/main.py
+  s_29d0e06ff6da00::t_25d273a874a95e 464-466
+backend/app/services/author_profile_imports.py
+  s_29d0e06ff6da00::t_f64fc06f75c4ed 1-50
+backend/tests/test_author_profile_import_api.py
+  s_29d0e06ff6da00::t_5c78a61ac77e69 1-128
+backend/tests/test_contract_manifest.py
+  s_29d0e06ff6da00::t_94552fd569514a 120-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "4114437b193340885a49e5235ce3345b96567da9",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

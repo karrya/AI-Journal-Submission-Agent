@@ -128,6 +128,28 @@ class AuthorResponse(OutputModel):
     updated_at: datetime
 
 
+class AuthorProfileImportDraft(OutputModel):
+    display_name: str | None = None
+    english_display_name: str | None = None
+    given_name: str | None = None
+    middle_name: str | None = None
+    family_name: str | None = None
+    orcid: str | None = None
+    phone_country_code: str | None = None
+    phone_number: str | None = None
+    affiliation_zh: str | None = None
+    affiliation_en: str | None = None
+    biography_zh: str | None = None
+    biography_en: str | None = None
+    primary_email: str | None = None
+    registration_password: str | None = None
+
+
+class AuthorProfileImportResponse(OutputModel):
+    draft: AuthorProfileImportDraft
+    warnings: list[str]
+
+
 class AuthorRegistrationPasswordSet(InputModel):
     password: str = Field(min_length=8, max_length=128)
 

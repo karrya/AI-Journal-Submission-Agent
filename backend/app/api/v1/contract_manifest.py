@@ -88,6 +88,11 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("PATCH", "/users/{user_id}", "ManagedUserResponse"),
     RouteContract("POST", "/users/{user_id}/reset-password", "None"),
     RouteContract("GET", "/authors", "AuthorPage"),
+    RouteContract(
+        "POST",
+        "/author-profile-imports/parse",
+        "AuthorProfileImportResponse",
+    ),
     RouteContract("POST", "/authors", "AuthorResponse"),
     RouteContract("GET", "/authors/{author_id}", "AuthorResponse"),
     RouteContract("PATCH", "/authors/{author_id}", "AuthorResponse"),

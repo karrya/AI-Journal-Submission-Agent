@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,7 @@ from app.schemas.authors import (
     AuthorInstitutionPage,
     AuthorInstitutionResponse,
     AuthorPage,
+    AuthorProfileImportResponse,
     AuthorRegistrationPasswordReveal,
     AuthorRegistrationPasswordSet,
     AuthorRegistrationPasswordStatus,
@@ -30,6 +31,7 @@ from app.schemas.authors import (
     InstitutionUpdate,
 )
 from app.schemas.common import InputModel
+from app.services.author_profile_imports import AuthorProfileImportService
 from app.services.authors import (
     AuthorInstitutionService,
     AuthorService,
@@ -43,6 +45,24 @@ Order = Literal["asc", "desc"]
 
 class EmailBindingConfirmation(InputModel):
     confirm_email_binding: Literal[True]
+
+
+@router.post(
+    "/author-profile-imports/parse",
+    response_model=AuthorProfileImportResponse,
+)
+def parse_author_profile_import(
+    request: Request,
+    response: Response,
+    file: Annotated[UploadFile, File()],
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+    author_id: Annotated[UUID | None, Form()] = None,
+) -> AuthorProfileImportResponse:
+    response.headers["Cache-Control"] = "no-store"
+    return AuthorProfileImportService(
+        db, principal.user, request.state.request_id
+    ).parse_upload(file, str(author_id) if author_id else None)
 
 
 @router.get("/authors", response_model=AuthorPage, response_model_exclude_none=True)

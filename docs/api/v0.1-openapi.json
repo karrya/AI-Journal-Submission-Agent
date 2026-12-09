@@ -254,6 +254,81 @@
         }
       }
     },
+    "/api/v1/author-profile-imports/parse": {
+      "post": {
+        "tags": [
+          "authors"
+        ],
+        "summary": "Parse Author Profile Import",
+        "operationId": "parse_author_profile_import_api_v1_author_profile_imports_parse_post",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_parse_author_profile_import_api_v1_author_profile_imports_parse_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfileImportResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/authors": {
       "get": {
         "tags": [
@@ -9312,6 +9387,188 @@
         "type": "object",
         "title": "作者机构关联更新请求"
       },
+      "AuthorProfileImportDraft": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "显示名称"
+          },
+          "english_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文署名"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "名"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中间名"
+          },
+          "family_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "姓"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "ORCID（开放研究者与贡献者标识）"
+          },
+          "phone_country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话国家代码"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话号码"
+          },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
+          "primary_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "主邮箱"
+          },
+          "registration_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "投稿平台注册密码"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "作者资料导入草稿"
+      },
+      "AuthorProfileImportResponse": {
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/AuthorProfileImportDraft"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "警告列表"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "draft",
+          "warnings"
+        ],
+        "title": "作者资料导入响应"
+      },
       "AuthorRegistrationPasswordReveal": {
         "properties": {
           "password": {
@@ -10150,6 +10407,32 @@
           "idempotency_key"
         ],
         "title": "稿件压缩包导入请求"
+      },
+      "Body_parse_author_profile_import_api_v1_author_profile_imports_parse_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "title": "文件"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "作者 ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "作者资料 Word 导入请求"
       },
       "Body_upload_file_api_v1_manuscripts__manuscript_id__versions__version_id__files_post": {
         "properties": {

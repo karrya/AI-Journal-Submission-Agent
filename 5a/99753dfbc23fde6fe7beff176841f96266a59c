@@ -1,0 +1,33 @@
+docs/api/v0.1-openapi.json
+  s_29d0e06ff6da00::t_f20f1dde8ca425 8917-8960,9469-9512,9662-9705
+backend/alembic/versions/0019_author_profile_text_fields.py
+  s_29d0e06ff6da00::t_94358ccc7e0cac 1-50
+backend/app/main.py
+  s_29d0e06ff6da00::t_a45f7778922bd2 171-174
+backend/app/models/authors.py
+  s_29d0e06ff6da00::t_5456d2defa4e3f 49-52
+backend/app/schemas/authors.py
+  s_29d0e06ff6da00::t_8bc479c969c301 81-84,99-102,123-126
+backend/tests/test_author_profile_migration.py
+  s_29d0e06ff6da00::t_7a3de0515225b7 1-68
+backend/tests/test_identity_models.py
+  s_29d0e06ff6da00::t_4627a38a37f6ab 5,78-89
+backend/tests/test_registration_schema.py
+  s_29d0e06ff6da00::t_32b20b2767d2b2 46,78-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "5a99753dfbc23fde6fe7beff176841f96266a59c",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

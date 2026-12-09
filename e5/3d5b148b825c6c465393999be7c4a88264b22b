@@ -1,0 +1,19 @@
+docs/superpowers/specs/2026-12-09-author-profile-import-design.md
+  s_29d0e06ff6da00::t_a4bde096cc1e6f 1-285
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "e53d5b148b825c6c465393999be7c4a88264b22b",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

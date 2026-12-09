@@ -1,0 +1,19 @@
+backend/tests/test_author_profile_parser.py
+  s_29d0e06ff6da00::t_5342bd290a5f92 1-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "e7e7b409e4f0829cb024188ca181f2150a732a84",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

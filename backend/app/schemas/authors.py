@@ -78,6 +78,10 @@ class AuthorCreate(InputModel):
     phone_number: str | None = Field(default=None, max_length=32)
     status: Literal["active", "inactive"] = "active"
     notes: str | None = None
+    affiliation_zh: str | None = None
+    affiliation_en: str | None = None
+    biography_zh: str | None = None
+    biography_en: str | None = None
     confirm_identity_change: Literal[True]
 
 
@@ -92,6 +96,10 @@ class AuthorUpdate(InputModel):
     phone_number: str | None = Field(default=None, max_length=32)
     status: Literal["active", "inactive"] | None = None
     notes: str | None = None
+    affiliation_zh: str | None = None
+    affiliation_en: str | None = None
+    biography_zh: str | None = None
+    biography_en: str | None = None
     confirm_identity_change: Literal[True]
 
     @model_validator(mode="after")
@@ -112,6 +120,10 @@ class AuthorResponse(OutputModel):
     phone_number: str | None = Field(default=None, max_length=32)
     status: Literal["active", "inactive"]
     notes: str | None = None
+    affiliation_zh: str | None = None
+    affiliation_en: str | None = None
+    biography_zh: str | None = None
+    biography_en: str | None = None
     created_at: datetime
     updated_at: datetime
 

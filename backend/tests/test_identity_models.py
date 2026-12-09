@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import JSON, CHAR, Computed, inspect, text
+from sqlalchemy import JSON, CHAR, TEXT, Computed, inspect, text
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
@@ -73,6 +73,18 @@ def test_uuid_datetime_and_json_columns_match_the_database_contract():
     assert AuthorAuthorization.__table__.c.valid_from.nullable is False
     assert AuthorAuthorization.__table__.c.valid_to.nullable is False
     assert "deleted_at" not in AuthorAuthorization.__table__.c
+
+
+def test_author_has_bilingual_affiliation_and_biography_text_columns():
+    for name in (
+        "affiliation_zh",
+        "affiliation_en",
+        "biography_zh",
+        "biography_en",
+    ):
+        column = Author.__table__.c[name]
+        assert isinstance(column.type, TEXT)
+        assert column.nullable is True
 
 
 def test_orcid_and_primary_email_uniqueness_are_database_constraints():

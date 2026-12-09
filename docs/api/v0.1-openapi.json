@@ -8914,6 +8914,50 @@
             ],
             "title": "备注"
           },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
           "confirm_identity_change": {
             "type": "boolean",
             "const": true,
@@ -9422,6 +9466,50 @@
             ],
             "title": "备注"
           },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -9570,6 +9658,50 @@
               }
             ],
             "title": "备注"
+          },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
           },
           "confirm_identity_change": {
             "type": "boolean",

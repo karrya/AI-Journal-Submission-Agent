@@ -43,7 +43,7 @@ def unique_column_sets(table):
 
 def test_registration_schema_is_at_current_head(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0019"
     table_names = set(inspect(db_engine).get_table_names())
     assert len(table_names - {"alembic_version"}) == 30
     assert {
@@ -73,6 +73,18 @@ def test_author_registration_password_column_exists(db_engine):
         for column in inspect(db_engine).get_columns("authors")
     }
     assert "registration_password_ciphertext" in columns
+
+
+def test_author_profile_text_columns_exist(db_engine):
+    columns = {
+        column["name"] for column in inspect(db_engine).get_columns("authors")
+    }
+    assert {
+        "affiliation_zh",
+        "affiliation_en",
+        "biography_zh",
+        "biography_en",
+    } <= columns
 
 
 def test_mailbox_authorization_columns_exist(db_engine):

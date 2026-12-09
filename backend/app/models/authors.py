@@ -46,6 +46,10 @@ class Author(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):
         TEXT, nullable=True
     )
     notes: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    affiliation_zh: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    affiliation_en: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    biography_zh: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    biography_en: Mapped[str | None] = mapped_column(TEXT, nullable=True)
 
 
 class AuthorEmail(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):

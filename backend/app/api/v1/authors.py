@@ -14,7 +14,10 @@ from app.schemas.authors import (
     AuthorInstitutionPage,
     AuthorInstitutionResponse,
     AuthorPage,
+    AuthorProfileCreate,
     AuthorProfileImportResponse,
+    AuthorProfileResponse,
+    AuthorProfileUpdate,
     AuthorRegistrationPasswordReveal,
     AuthorRegistrationPasswordSet,
     AuthorRegistrationPasswordStatus,
@@ -32,6 +35,7 @@ from app.schemas.authors import (
 )
 from app.schemas.common import InputModel
 from app.services.author_profile_imports import AuthorProfileImportService
+from app.services.author_profiles import AuthorProfileService
 from app.services.authors import (
     AuthorInstitutionService,
     AuthorService,
@@ -45,6 +49,56 @@ Order = Literal["asc", "desc"]
 
 class EmailBindingConfirmation(InputModel):
     confirm_email_binding: Literal[True]
+
+
+@router.post(
+    "/author-profiles",
+    response_model=AuthorProfileResponse,
+    response_model_exclude_none=True,
+    status_code=201,
+)
+def create_author_profile(
+    request: Request,
+    payload: AuthorProfileCreate,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> AuthorProfileResponse:
+    return AuthorProfileService(
+        db, principal.user, request.state.request_id
+    ).create(payload)
+
+
+@router.get(
+    "/author-profiles/{author_id}",
+    response_model=AuthorProfileResponse,
+    response_model_exclude_none=True,
+)
+def get_author_profile(
+    request: Request,
+    author_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> AuthorProfileResponse:
+    return AuthorProfileService(
+        db, principal.user, request.state.request_id
+    ).get(str(author_id))
+
+
+@router.put(
+    "/author-profiles/{author_id}",
+    response_model=AuthorProfileResponse,
+    response_model_exclude_none=True,
+)
+def update_author_profile(
+    request: Request,
+    author_id: UUID,
+    payload: AuthorProfileUpdate,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> AuthorProfileResponse:
+    return AuthorProfileService(
+        db, principal.user, request.state.request_id
+    ).update(str(author_id), payload)
 
 
 @router.post(

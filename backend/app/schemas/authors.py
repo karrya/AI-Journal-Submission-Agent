@@ -128,6 +128,59 @@ class AuthorResponse(OutputModel):
     updated_at: datetime
 
 
+class AuthorProfileFields(InputModel):
+    display_name: str = Field(min_length=1, max_length=255)
+    english_display_name: str = Field(min_length=1, max_length=255)
+    given_name: str = Field(min_length=1, max_length=128)
+    middle_name: str | None = Field(default=None, max_length=128)
+    family_name: str = Field(min_length=1, max_length=128)
+    orcid: Orcid | None = None
+    phone_country_code: str | None = Field(default=None, max_length=16)
+    phone_number: str | None = Field(default=None, max_length=32)
+    affiliation_zh: str | None = None
+    affiliation_en: str | None = None
+    biography_zh: str | None = None
+    biography_en: str | None = None
+    notes: str | None = None
+    status: Literal["active", "inactive"] = "active"
+    primary_email: EmailStr
+    email_authorized: bool = False
+
+    @field_validator(
+        "display_name", "english_display_name", "given_name", "family_name"
+    )
+    @classmethod
+    def require_nonblank_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("姓名不能为空")
+        return cleaned
+
+
+class AuthorProfileCreate(AuthorProfileFields):
+    registration_password: str = Field(min_length=8, max_length=128)
+    confirm_identity_change: Literal[True]
+    confirm_email_binding: Literal[True]
+
+
+class AuthorProfileUpdate(AuthorProfileFields):
+    registration_password: str | None = Field(
+        default=None, min_length=8, max_length=128
+    )
+    confirm_identity_change: Literal[True]
+    confirm_email_binding: Literal[True]
+
+
+class AuthorProfileResponse(AuthorResponse):
+    english_display_name: str | None = None
+    primary_email: str | None = None
+    email_verification_status: Literal["unverified", "verified"] | None = None
+    email_authorization_status: Literal[
+        "unconfirmed", "authorized", "revoked"
+    ] | None = None
+    registration_password_set: bool
+
+
 class AuthorProfileImportDraft(OutputModel):
     display_name: str | None = None
     english_display_name: str | None = None

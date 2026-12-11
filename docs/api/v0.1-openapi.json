@@ -254,6 +254,207 @@
         }
       }
     },
+    "/api/v1/author-profiles": {
+      "post": {
+        "tags": [
+          "authors"
+        ],
+        "summary": "Create Author Profile",
+        "operationId": "create_author_profile_api_v1_author_profiles_post",
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorProfileCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/author-profiles/{author_id}": {
+      "get": {
+        "tags": [
+          "authors"
+        ],
+        "summary": "Get Author Profile",
+        "operationId": "get_author_profile_api_v1_author_profiles__author_id__get",
+        "parameters": [
+          {
+            "name": "author_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "作者 ID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "authors"
+        ],
+        "summary": "Update Author Profile",
+        "operationId": "update_author_profile_api_v1_author_profiles__author_id__put",
+        "parameters": [
+          {
+            "name": "author_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "作者 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorProfileUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfileResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/author-profile-imports/parse": {
       "post": {
         "tags": [
@@ -9387,6 +9588,184 @@
         "type": "object",
         "title": "作者机构关联更新请求"
       },
+      "AuthorProfileCreate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "显示名称"
+          },
+          "english_display_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "英文署名"
+          },
+          "given_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "名"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中间名"
+          },
+          "family_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "姓"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "ORCID（开放研究者与贡献者标识）"
+          },
+          "phone_country_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话国家代码"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话号码"
+          },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "备注"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "状态",
+            "default": "active"
+          },
+          "primary_email": {
+            "type": "string",
+            "format": "email",
+            "title": "主邮箱"
+          },
+          "email_authorized": {
+            "type": "boolean",
+            "title": "是否授权邮箱用于注册",
+            "default": false
+          },
+          "registration_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "投稿平台注册密码"
+          },
+          "confirm_identity_change": {
+            "type": "boolean",
+            "const": true,
+            "title": "确认身份变更"
+          },
+          "confirm_email_binding": {
+            "type": "boolean",
+            "const": true,
+            "title": "确认邮箱绑定"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "english_display_name",
+          "given_name",
+          "family_name",
+          "primary_email",
+          "registration_password",
+          "confirm_identity_change",
+          "confirm_email_binding"
+        ],
+        "title": "完整作者资料创建请求"
+      },
       "AuthorProfileImportDraft": {
         "properties": {
           "display_name": {
@@ -9568,6 +9947,424 @@
           "warnings"
         ],
         "title": "作者资料导入响应"
+      },
+      "AuthorProfileResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "名"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中间名"
+          },
+          "family_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "姓"
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 255,
+            "title": "显示名称"
+          },
+          "alternate_names": {
+            "items": {
+              "$ref": "#/components/schemas/AlternateName"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "别名列表"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "ORCID（开放研究者与贡献者标识）"
+          },
+          "phone_country_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话国家代码"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话号码"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "状态"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "备注"
+          },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "创建时间"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "更新时间"
+          },
+          "english_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文署名"
+          },
+          "primary_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "主邮箱"
+          },
+          "email_verification_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unverified",
+                  "verified"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮箱验证状态"
+          },
+          "email_authorization_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unconfirmed",
+                  "authorized",
+                  "revoked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮箱授权状态"
+          },
+          "registration_password_set": {
+            "type": "boolean",
+            "title": "是否已设置投稿平台注册密码"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "status",
+          "created_at",
+          "updated_at",
+          "registration_password_set"
+        ],
+        "title": "完整作者资料响应"
+      },
+      "AuthorProfileUpdate": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "显示名称"
+          },
+          "english_display_name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "英文署名"
+          },
+          "given_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "名"
+          },
+          "middle_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中间名"
+          },
+          "family_name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "姓"
+          },
+          "orcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "ORCID（开放研究者与贡献者标识）"
+          },
+          "phone_country_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话国家代码"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "电话号码"
+          },
+          "affiliation_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文单位"
+          },
+          "affiliation_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文单位"
+          },
+          "biography_zh": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "中文简介"
+          },
+          "biography_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "英文简介"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "备注"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "title": "状态",
+            "default": "active"
+          },
+          "primary_email": {
+            "type": "string",
+            "format": "email",
+            "title": "主邮箱"
+          },
+          "email_authorized": {
+            "type": "boolean",
+            "title": "是否授权邮箱用于注册",
+            "default": false
+          },
+          "registration_password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "投稿平台注册密码"
+          },
+          "confirm_identity_change": {
+            "type": "boolean",
+            "const": true,
+            "title": "确认身份变更"
+          },
+          "confirm_email_binding": {
+            "type": "boolean",
+            "const": true,
+            "title": "确认邮箱绑定"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "display_name",
+          "english_display_name",
+          "given_name",
+          "family_name",
+          "primary_email",
+          "confirm_identity_change",
+          "confirm_email_binding"
+        ],
+        "title": "完整作者资料更新请求"
       },
       "AuthorRegistrationPasswordReveal": {
         "properties": {

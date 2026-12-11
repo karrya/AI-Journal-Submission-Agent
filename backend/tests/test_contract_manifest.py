@@ -117,6 +117,9 @@ EXPECTED_ROUTES = {
     ("PATCH", "/users/{user_id}", "ManagedUserResponse"),
     ("POST", "/users/{user_id}/reset-password", "None"),
     ("GET", "/authors", "AuthorPage"),
+    ("POST", "/author-profiles", "AuthorProfileResponse"),
+    ("GET", "/author-profiles/{author_id}", "AuthorProfileResponse"),
+    ("PUT", "/author-profiles/{author_id}", "AuthorProfileResponse"),
     (
         "POST",
         "/author-profile-imports/parse",

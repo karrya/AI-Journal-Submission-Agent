@@ -151,6 +151,18 @@ class EmailRepository:
         )
         return list(self.db.scalars(statement)), total or 0
 
+    def primary_for_author(self, author_id: str) -> AuthorEmail | None:
+        return self.db.scalar(
+            select(AuthorEmail)
+            .where(
+                AuthorEmail.author_id == author_id,
+                AuthorEmail.is_primary.is_(True),
+                AuthorEmail.deleted_at.is_(None),
+            )
+            .order_by(AuthorEmail.created_at.asc(), AuthorEmail.id.asc())
+            .limit(1)
+        )
+
     def add(self, email: AuthorEmail) -> AuthorEmail:
         self.db.add(email)
         return email

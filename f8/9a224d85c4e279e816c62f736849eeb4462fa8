@@ -1,0 +1,23 @@
+backend/app/services/manuscript_generation.py
+  s_29d0e06ff6da00::t_6a712ce5ef2d58 45,210-232,238
+backend/tests/test_author_profile_values.py
+  s_29d0e06ff6da00::t_dc22d112d3271c 13-15
+backend/tests/test_manuscript_generation_worker.py
+  s_29d0e06ff6da00::t_49ed2e6b39e27f 9-21,23,44-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "f89a224d85c4e279e816c62f736849eeb4462fa8",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

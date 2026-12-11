@@ -1,0 +1,25 @@
+backend/tests/test_author_profile_values.py
+  s_29d0e06ff6da00::t_99ae894f4314a7 1-13
+backend/tests/test_registration_api.py
+  s_29d0e06ff6da00::t_f9bbc6991be55e 12,30-36,142-150
+backend/tests/test_registration_data.py
+  s_29d0e06ff6da00::t_6fe1aae6bab905 8,13-14,51-53,134,136,141-196
+backend/tests/test_registration_service.py
+  s_29d0e06ff6da00::t_031c092424e992 27,35-45,148-150,154-155,164-175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "a9c2cdb9eb2b1b9d76070fd16609e15528d3a9ac",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -119,6 +119,11 @@ export interface AuthorProfileImportDraft {
   registration_password?: string | null
 }
 
+export interface AuthorProfileImportResult {
+  draft: AuthorProfileImportDraft
+  warnings: string[]
+}
+
 interface AuthorProfileFields extends AuthorFields {
   display_name: string
   english_display_name: string
@@ -386,6 +391,20 @@ export async function updateAuthorProfile(
   const response = await api.put<AuthorProfileResponse>(
     `/author-profiles/${authorId}`,
     payload,
+  )
+  return response.data
+}
+
+export async function parseAuthorProfileImport(
+  file: File,
+  authorId?: string,
+): Promise<AuthorProfileImportResult> {
+  const body = new FormData()
+  body.append('file', file)
+  if (authorId) body.append('author_id', authorId)
+  const response = await api.post<AuthorProfileImportResult>(
+    '/author-profile-imports/parse',
+    body,
   )
   return response.data
 }

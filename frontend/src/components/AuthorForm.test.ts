@@ -1,6 +1,16 @@
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import AuthorForm from './AuthorForm.vue'
-import type { AuthorProfileResponse } from '../api/authors'
+import {
+  parseAuthorProfileImport,
+  type AuthorProfileResponse,
+} from '../api/authors'
+
+vi.mock('../api/authors', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/authors')>()
+  return { ...actual, parseAuthorProfileImport: vi.fn() }
+})
+
+const parseMock = vi.mocked(parseAuthorProfileImport)
 
 const primaryEmail = ['author', 'example.org'].join('@')
 const password = 'Synthetic-Passphrase-123!'
@@ -39,6 +49,17 @@ async function fillRequiredFields(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('[data-test="identity-confirm"]').setValue(true)
   await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
 }
+
+async function selectImportFile(wrapper: VueWrapper): Promise<void> {
+  const input = wrapper.get('[data-test="author-import-file"]')
+  const file = new File(['docx'], 'author.docx')
+  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+  await input.trigger('change')
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
 
 describe('AuthorForm', () => {
   it('requires bilingual registration fields and a password on create', async () => {
@@ -145,5 +166,60 @@ describe('AuthorForm', () => {
     await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+
+  it('applies imported blank fields without overwriting or submitting', async () => {
+    parseMock.mockResolvedValue({
+      draft: {
+        affiliation_zh: '导入覆盖单位',
+        affiliation_en: 'Imported English affiliation',
+        primary_email: primaryEmail,
+        registration_password: password,
+      },
+      warnings: [],
+    })
+    const wrapper = mount(AuthorForm, {
+      props: {
+        author: {
+          ...fullAuthor,
+          affiliation_en: null,
+          primary_email: null,
+          registration_password_set: false,
+          email_verification_status: 'unverified',
+          email_authorization_status: 'unconfirmed',
+        },
+      },
+    })
+    await selectImportFile(wrapper)
+    await flushPromises()
+    await wrapper.get('[data-test="apply-import"]').trigger('click')
+
+    expect(
+      (wrapper.get('[data-test="affiliation-zh"]').element as HTMLTextAreaElement).value,
+    ).toBe(fullAuthor.affiliation_zh)
+    expect(
+      (wrapper.get('[data-test="affiliation-en"]').element as HTMLTextAreaElement).value,
+    ).toBe('Imported English affiliation')
+    expect(
+      (wrapper.get('[data-test="primary-email"]').element as HTMLInputElement).value,
+    ).toBe(primaryEmail)
+    const passwordInput = wrapper.get('[data-test="registration-password"]')
+    expect(passwordInput.attributes('type')).toBe('password')
+    expect((passwordInput.element as HTMLInputElement).value).toBe(password)
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
+  })
+
+  it('keeps unsaved values when Word parsing fails', async () => {
+    parseMock.mockRejectedValue(new Error('synthetic parse failure'))
+    const wrapper = mount(AuthorForm)
+    await wrapper.get('[data-test="display-name"]').setValue('未保存姓名')
+    await selectImportFile(wrapper)
+    await flushPromises()
+    expect(
+      (wrapper.get('[data-test="display-name"]').element as HTMLInputElement).value,
+    ).toBe('未保存姓名')
+    expect(wrapper.get('[role="alert"]').text()).toContain('无法解析作者 Word 文档')
+    expect(wrapper.emitted('submit')).toBeUndefined()
   })
 })

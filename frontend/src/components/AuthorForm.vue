@@ -2,9 +2,11 @@
 import { computed, reactive, ref, watch } from 'vue'
 import type {
   AuthorProfileCreate,
+  AuthorProfileImportDraft,
   AuthorProfileResponse,
   AuthorProfileUpdate,
 } from '../api/authors'
+import AuthorProfileImport from './AuthorProfileImport.vue'
 import { useDirtyGuard } from '../composables/useDirtyGuard'
 
 const props = withDefaults(defineProps<{
@@ -110,6 +112,39 @@ const passwordStatusLabel = computed(() => {
   return props.author.registration_password_set ? '已设置' : '未设置'
 })
 
+const IMPORT_FIELDS = [
+  'display_name',
+  'english_display_name',
+  'given_name',
+  'middle_name',
+  'family_name',
+  'orcid',
+  'phone_country_code',
+  'phone_number',
+  'affiliation_zh',
+  'affiliation_en',
+  'biography_zh',
+  'biography_en',
+  'primary_email',
+  'registration_password',
+] as const
+
+const existingFields = computed(() => {
+  const fields = Object.entries(form)
+    .filter(([, value]) => typeof value === 'string' && value.trim().length > 0)
+    .map(([key]) => key)
+  if (props.author?.registration_password_set) fields.push('registration_password')
+  return fields
+})
+
+function applyImport(values: AuthorProfileImportDraft): void {
+  for (const key of IMPORT_FIELDS) {
+    const value = values[key]
+    if (value !== null && value !== undefined && value !== '') form[key] = value
+  }
+  if (values.english_display_name) englishDisplayTouched.value = true
+}
+
 function canEditPhone(): boolean {
   if (!props.author) return true
   return ['phone_country_code', 'phone_number'].some((field) => (
@@ -185,6 +220,12 @@ function submit(): void {
 <template>
   <form class="stacked-form" novalidate @submit.prevent="submit">
     <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
+    <AuthorProfileImport
+      :author-id="author?.id"
+      :existing-fields="existingFields"
+      :disabled="submitting"
+      @apply="applyImport"
+    />
     <fieldset class="form-section">
       <legend>姓名信息</legend>
       <div class="form-grid">

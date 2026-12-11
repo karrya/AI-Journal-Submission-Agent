@@ -5,6 +5,7 @@ import {
   getAuthorProfile,
   listAuthorInstitutions,
   listEmails,
+  parseAuthorProfileImport,
   updateAuthorProfile,
   type AuthorProfileCreate,
   type AuthorProfileResponse,
@@ -102,5 +103,18 @@ describe('aggregate author profiles', () => {
       ['put', '/author-profiles/a1'],
     ])
     expect(JSON.parse(adapter.mock.calls[1][0].data)).toEqual(payload)
+  })
+
+  it('uploads one Word file with the optional author id', async () => {
+    adapter.mockImplementation(async (config) => success(config, { draft: {}, warnings: [] }))
+    const file = new File(['docx'], 'author.docx')
+    const result = await parseAuthorProfileImport(file, 'a1')
+    expect(result.warnings).toEqual([])
+    const config = adapter.mock.calls[0][0]
+    expect(config.method).toBe('post')
+    expect(config.url).toBe('/author-profile-imports/parse')
+    expect(config.data).toBeInstanceOf(FormData)
+    expect(config.data.get('file')).toBe(file)
+    expect(config.data.get('author_id')).toBe('a1')
   })
 })

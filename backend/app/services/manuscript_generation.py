@@ -42,6 +42,7 @@ from app.schemas.manuscript_pipeline import (
     Reviewer,
 )
 from app.services.audit import AuditService
+from app.services.author_profile_values import preferred_affiliation
 from app.services.document_extraction import parse_document, redact_credentials
 from app.services.document_rendering import DocumentRenderer, RenderingError
 from app.services.document_templates import (
@@ -206,22 +207,35 @@ class ManuscriptGenerationService:
                 .where(AuthorEmail.author_id == author.id, AuthorEmail.deleted_at.is_(None))
                 .order_by(AuthorEmail.is_primary.desc(), AuthorEmail.created_at.asc())
             )
-            link_institution = self.db.scalar(
-                select(AuthorInstitution)
-                .where(AuthorInstitution.author_id == author.id)
-                .order_by(AuthorInstitution.is_current.desc(), AuthorInstitution.created_at.asc())
-            )
-            institution = (
-                self.db.get(Institution, link_institution.institution_id)
-                if link_institution is not None
-                else None
-            )
+            affiliation = preferred_affiliation(author, manuscript.language)
+            if not affiliation:
+                affiliation = (
+                    self.db.scalar(
+                        select(Institution.name)
+                        .join(
+                            AuthorInstitution,
+                            AuthorInstitution.institution_id == Institution.id,
+                        )
+                        .where(
+                            AuthorInstitution.author_id == author.id,
+                            AuthorInstitution.deleted_at.is_(None),
+                            Institution.deleted_at.is_(None),
+                        )
+                        .order_by(
+                            AuthorInstitution.is_current.desc(),
+                            AuthorInstitution.display_order.asc(),
+                            AuthorInstitution.created_at.asc(),
+                        )
+                        .limit(1)
+                    )
+                    or ""
+                )
             authors.append(
                 AuthorContext(
                     author_id=author.id,
                     display_name=author.display_name,
                     email=email.normalized_email if email else "",
-                    affiliation=institution.name if institution else "",
+                    affiliation=affiliation,
                     is_corresponding=link.is_corresponding,
                 )
             )

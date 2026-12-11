@@ -6,8 +6,21 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from app.models import FileFamily, ManuscriptDocument, ManuscriptDocumentRendition, ManuscriptFile, ManuscriptGenerationJob, ManuscriptImportItem, utc_now
+from app.models import (
+    Author,
+    AuthorInstitution,
+    FileFamily,
+    Institution,
+    Manuscript,
+    ManuscriptDocument,
+    ManuscriptDocumentRendition,
+    ManuscriptFile,
+    ManuscriptGenerationJob,
+    ManuscriptImportItem,
+    utc_now,
+)
 from app.schemas.manuscript_pipeline import ConflictOfInterestContent
+from app.services.manuscript_generation import ManuscriptGenerationService
 from app.workers.manuscript_worker import ManuscriptWorker
 from test_manuscript_documents_api import create_document
 from app.services.document_rendering import DocumentRenderer, RenderingError
@@ -26,6 +39,49 @@ def committed_import(client, operator_context, reviewed_job):
     assert response.status_code == 201, response.text
     data = response.json()
     return SimpleNamespace(**data, version_id=data["manuscript_version_id"])
+
+
+def test_generation_context_uses_manuscript_language_affiliation(
+    committed_import, db_session
+):
+    job = db_session.get(ManuscriptGenerationJob, committed_import.generation_job_id)
+    manuscript = db_session.get(Manuscript, job.manuscript_id)
+    manuscript.language = "en"
+    owner = db_session.get(Author, manuscript.owner_author_id)
+    owner.affiliation_zh = "中文单位"
+    owner.affiliation_en = "English affiliation"
+    db_session.commit()
+    service = ManuscriptGenerationService(db_session)
+    context = service._context(job)
+    assert context.authors[0].affiliation == "English affiliation"
+
+
+def test_generation_context_ignores_soft_deleted_legacy_affiliation(
+    committed_import, db_session
+):
+    job = db_session.get(ManuscriptGenerationJob, committed_import.generation_job_id)
+    manuscript = db_session.get(Manuscript, job.manuscript_id)
+    owner = db_session.get(Author, manuscript.owner_author_id)
+    owner.affiliation_zh = None
+    owner.affiliation_en = None
+    db_session.query(AuthorInstitution).filter_by(author_id=owner.id).delete()
+    institution = Institution(
+        name="Deleted Institution", normalized_name="deleted institution"
+    )
+    db_session.add(institution)
+    db_session.flush()
+    db_session.add(
+        AuthorInstitution(
+            author_id=owner.id,
+            institution_id=institution.id,
+            is_current=True,
+            deleted_at=utc_now(),
+        )
+    )
+    db_session.commit()
+    service = ManuscriptGenerationService(db_session)
+    context = service._context(job)
+    assert context.authors[0].affiliation == ""
 
 
 def test_renderer_failure_retries_only_missing_renditions(

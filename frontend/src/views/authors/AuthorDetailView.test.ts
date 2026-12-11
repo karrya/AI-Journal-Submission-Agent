@@ -245,7 +245,7 @@ describe('AuthorDetailView', () => {
       if (config.url === '/authors/a1' && config.method === 'get') {
         return success(config, author('a1', 'Original Name'))
       }
-      if (config.url === '/authors/a1' && config.method === 'patch') {
+      if (config.url === '/author-profiles/a1' && config.method === 'put') {
         return success(config, author('a1', 'Confirmed Name'))
       }
       if (config.url === '/authors/a1/emails' || config.url === '/authors/a1/institutions') {
@@ -257,11 +257,17 @@ describe('AuthorDetailView', () => {
     await flushPromises()
     await wrapper.get('[data-test="edit-author"]').trigger('click')
     await wrapper.get('[data-test="display-name"]').setValue('Confirmed Name')
+    await wrapper.get('[data-test="english-display-name"]').setValue('Confirmed Name')
+    await wrapper.get('[data-test="family-name"]').setValue('Confirmed')
+    await wrapper.get('[data-test="given-name"]').setValue('Name')
+    await wrapper.get('[data-test="primary-email"]').setValue(['author', 'example.org'].join('@'))
+    await wrapper.get('[data-test="registration-password"]').setValue('Synthetic-Passphrase-123!')
     await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
     await wrapper.get('[data-test="author-edit-form"]').trigger('submit')
     await flushPromises()
 
-    const updateCall = adapter.mock.calls.find(([config]) => config.method === 'patch' && config.url === '/authors/a1')
+    const updateCall = adapter.mock.calls.find(([config]) => config.method === 'put' && config.url === '/author-profiles/a1')
     const payload = JSON.parse(String(updateCall?.[0].data)) as Record<string, unknown>
     expect(payload).toMatchObject({ display_name: 'Confirmed Name', confirm_identity_change: true })
     expect(payload).not.toHaveProperty('id')
@@ -343,7 +349,7 @@ describe('AuthorDetailView', () => {
     adapter.mockImplementation(async (config) => {
       if (config.url === '/authors/a1' && config.method === 'get') return success(config, author('a1', 'Author A'))
       if (config.url === '/authors/a2' && config.method === 'get') return success(config, author('a2', 'Author B'))
-      if (config.url === '/authors/a1' && config.method === 'patch') {
+      if (config.url === '/author-profiles/a1' && config.method === 'put') {
         return new Promise<AxiosResponse>((resolve) => { finishPatch = resolve })
       }
       if (config.url?.endsWith('/emails') || config.url?.endsWith('/institutions')) return success(config, emptyPage)
@@ -353,13 +359,19 @@ describe('AuthorDetailView', () => {
     await flushPromises()
     await wrapper.get('[data-test="edit-author"]').trigger('click')
     await wrapper.get('[data-test="display-name"]').setValue('Stale Author A')
+    await wrapper.get('[data-test="english-display-name"]').setValue('Stale Author A')
+    await wrapper.get('[data-test="family-name"]').setValue('Stale')
+    await wrapper.get('[data-test="given-name"]').setValue('Author A')
+    await wrapper.get('[data-test="primary-email"]').setValue(['stale', 'example.org'].join('@'))
+    await wrapper.get('[data-test="registration-password"]').setValue('Synthetic-Passphrase-123!')
     await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
     await wrapper.get('[data-test="author-edit-form"]').trigger('submit')
-    await vi.waitFor(() => expect(adapter.mock.calls.some(([config]) => config.method === 'patch')).toBe(true))
+    await vi.waitFor(() => expect(adapter.mock.calls.some(([config]) => config.method === 'put')).toBe(true))
 
     await wrapper.setProps({ authorId: 'a2' })
     await flushPromises()
-    const patchConfig = adapter.mock.calls.find(([config]) => config.method === 'patch')?.[0]
+    const patchConfig = adapter.mock.calls.find(([config]) => config.method === 'put')?.[0]
     finishPatch(success(patchConfig!, author('a1', 'Stale Author A')))
     await flushPromises()
 

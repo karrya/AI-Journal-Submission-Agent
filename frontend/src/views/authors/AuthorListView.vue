@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
-  createAuthor,
+  createAuthorProfile,
   createInstitution,
   deleteAuthor,
   deleteInstitution,
@@ -10,10 +10,10 @@ import {
   listAuthors,
   listInstitutions,
   updateInstitution,
-  type AuthorCreate,
+  type AuthorProfileCreate,
   type AuthorListQuery,
   type AuthorResponse,
-  type AuthorUpdate,
+  type AuthorProfileUpdate,
   type InstitutionCreate,
   type InstitutionListQuery,
   type InstitutionResponse,
@@ -155,12 +155,12 @@ function authorSortChanged(): void {
   void loadAuthors()
 }
 
-async function saveAuthor(payload: AuthorCreate | AuthorUpdate): Promise<void> {
+async function saveAuthor(payload: AuthorProfileCreate | AuthorProfileUpdate): Promise<void> {
   if (authorBusy.value) return
   authorBusy.value = true
   authorError.value = ''
   try {
-    await createAuthor(payload as AuthorCreate)
+    await createAuthorProfile(payload as AuthorProfileCreate)
     showAuthorForm.value = false
     await loadAuthors()
     showSaveSuccess()

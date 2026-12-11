@@ -72,12 +72,18 @@ describe('AuthorListView', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
     await flushPromises()
     await wrapper.get('[data-test="display-name"]').setValue('New Author')
+    await wrapper.get('[data-test="english-display-name"]').setValue('New Author')
+    await wrapper.get('[data-test="family-name"]').setValue('New')
+    await wrapper.get('[data-test="given-name"]').setValue('Author')
+    await wrapper.get('[data-test="primary-email"]').setValue(['new', 'example.org'].join('@'))
+    await wrapper.get('[data-test="registration-password"]').setValue('Synthetic-Passphrase-123!')
     await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
     await wrapper.get('[data-test="author-create-form"]').trigger('submit')
     await flushPromises()
 
     const createCall = adapter.mock.calls.find(([config]) => config.method === 'post')
-    expect(createCall?.[0].url).toBe('/authors')
+    expect(createCall?.[0].url).toBe('/author-profiles')
     expect(JSON.parse(String(createCall?.[0].data))).toMatchObject({
       display_name: 'New Author', confirm_identity_change: true,
     })

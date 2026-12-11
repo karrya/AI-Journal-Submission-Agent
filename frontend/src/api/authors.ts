@@ -61,6 +61,10 @@ interface AuthorFields {
   orcid?: string | null
   phone_country_code?: string | null
   phone_number?: string | null
+  affiliation_zh?: string | null
+  affiliation_en?: string | null
+  biography_zh?: string | null
+  biography_en?: string | null
   notes?: string | null
 }
 
@@ -88,10 +92,61 @@ export interface AuthorResponse {
   orcid?: string | null
   phone_country_code?: string | null
   phone_number?: string | null
+  affiliation_zh?: string | null
+  affiliation_en?: string | null
+  biography_zh?: string | null
+  biography_en?: string | null
   status: 'active' | 'inactive'
   notes?: string | null
   created_at: string
   updated_at: string
+}
+
+export interface AuthorProfileImportDraft {
+  display_name?: string | null
+  english_display_name?: string | null
+  given_name?: string | null
+  middle_name?: string | null
+  family_name?: string | null
+  orcid?: string | null
+  phone_country_code?: string | null
+  phone_number?: string | null
+  affiliation_zh?: string | null
+  affiliation_en?: string | null
+  biography_zh?: string | null
+  biography_en?: string | null
+  primary_email?: string | null
+  registration_password?: string | null
+}
+
+interface AuthorProfileFields extends AuthorFields {
+  display_name: string
+  english_display_name: string
+  given_name: string
+  family_name: string
+  primary_email: string
+  email_authorized: boolean
+  status?: 'active' | 'inactive'
+}
+
+export interface AuthorProfileCreate extends AuthorProfileFields {
+  registration_password: string
+  confirm_identity_change: true
+  confirm_email_binding: true
+}
+
+export interface AuthorProfileUpdate extends AuthorProfileFields {
+  registration_password?: string
+  confirm_identity_change: true
+  confirm_email_binding: true
+}
+
+export interface AuthorProfileResponse extends AuthorResponse {
+  english_display_name?: string | null
+  primary_email?: string | null
+  email_verification_status?: 'unverified' | 'verified' | null
+  email_authorization_status?: 'unconfirmed' | 'authorized' | 'revoked' | null
+  registration_password_set?: boolean
 }
 
 export interface AuthorRegistrationPasswordStatus {
@@ -309,6 +364,29 @@ export async function updateAuthor(
   payload: AuthorUpdate,
 ): Promise<AuthorResponse> {
   const response = await api.patch<AuthorResponse>(`/authors/${authorId}`, payload)
+  return response.data
+}
+
+export async function createAuthorProfile(
+  payload: AuthorProfileCreate,
+): Promise<AuthorProfileResponse> {
+  const response = await api.post<AuthorProfileResponse>('/author-profiles', payload)
+  return response.data
+}
+
+export async function getAuthorProfile(authorId: string): Promise<AuthorProfileResponse> {
+  const response = await api.get<AuthorProfileResponse>(`/author-profiles/${authorId}`)
+  return response.data
+}
+
+export async function updateAuthorProfile(
+  authorId: string,
+  payload: AuthorProfileUpdate,
+): Promise<AuthorProfileResponse> {
+  const response = await api.put<AuthorProfileResponse>(
+    `/author-profiles/${authorId}`,
+    payload,
+  )
   return response.data
 }
 

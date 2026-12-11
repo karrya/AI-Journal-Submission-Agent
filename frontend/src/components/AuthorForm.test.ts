@@ -1,51 +1,149 @@
-import { mount } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import AuthorForm from './AuthorForm.vue'
-import type { AuthorResponse } from '../api/authors'
+import type { AuthorProfileResponse } from '../api/authors'
 
-const author: AuthorResponse = {
+const primaryEmail = ['author', 'example.org'].join('@')
+const password = 'Synthetic-Passphrase-123!'
+
+const fullAuthor: AuthorProfileResponse = {
   id: 'a1',
-  display_name: 'Existing Author',
-  alternate_names: [],
+  display_name: '韩某',
+  english_display_name: 'San Zhang',
+  given_name: 'Zhang',
+  middle_name: 'Middle',
+  family_name: 'San',
+  alternate_names: [{ language: 'en', display_name: 'San Zhang' }],
+  orcid: '0000-0002-1825-0097',
+  phone_country_code: '+86',
+  phone_number: '13800000000',
+  affiliation_zh: '示例大学，体育学院',
+  affiliation_en: 'Example University, School of Physical Education',
+  biography_zh: '中文简介',
+  biography_en: 'English biography',
+  notes: '内部备注',
   status: 'active',
+  primary_email: primaryEmail,
+  email_verification_status: 'verified',
+  email_authorization_status: 'authorized',
+  registration_password_set: true,
   created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z',
 }
 
+async function fillRequiredFields(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('[data-test="display-name"]').setValue('韩某')
+  await wrapper.get('[data-test="english-display-name"]').setValue('San Zhang')
+  await wrapper.get('[data-test="given-name"]').setValue('Zhang')
+  await wrapper.get('[data-test="family-name"]').setValue('San')
+  await wrapper.get('[data-test="primary-email"]').setValue(primaryEmail)
+  await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+  await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
+}
+
 describe('AuthorForm', () => {
-  it('requires identity confirmation before submit', async () => {
+  it('requires bilingual registration fields and a password on create', async () => {
     const wrapper = mount(AuthorForm)
-    await wrapper.get('[data-test="display-name"]').setValue('张三')
+    await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('submit')).toBeUndefined()
-    await wrapper.get('[data-test="identity-confirm"]').setValue(true)
-    await wrapper.get('form').trigger('submit')
-    expect(wrapper.emitted('submit')?.[0]?.[0]).toMatchObject({ confirm_identity_change: true })
+    expect(wrapper.text()).toContain('请填写中文姓名')
   })
 
-  it('omits every absent response field from a minimal-response unrelated edit', async () => {
-    const wrapper = mount(AuthorForm, { props: { author } })
-    await wrapper.get('select').setValue('inactive')
-    await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+  it('keeps an existing password when the password input is blank', async () => {
+    const wrapper = mount(AuthorForm, { props: { author: fullAuthor } })
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="registration-password"]').setValue('')
     await wrapper.get('form').trigger('submit')
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload).not.toHaveProperty('registration_password')
+    expect(payload.registration_password_set).toBeUndefined()
+  })
 
-    expect(wrapper.emitted('submit')?.[0]?.[0]).toEqual({
-      display_name: 'Existing Author',
-      status: 'inactive',
-      confirm_identity_change: true,
+  it('rejects an existing profile that still has no password', async () => {
+    const wrapper = mount(AuthorForm, {
+      props: { author: { ...fullAuthor, registration_password_set: false } },
     })
-    expect(wrapper.findAll('label').map((label) => label.text())).not.toContain('名')
-    expect(wrapper.text()).not.toContain('ORCID')
-    expect(wrapper.text()).not.toContain('备注')
-    expect(wrapper.text()).not.toContain('电话号码')
+    await fillRequiredFields(wrapper)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.text()).toContain('请设置投稿平台注册密码')
   })
 
-  it('requires a nonblank display name even when confirmed', async () => {
+  it('submits every bilingual, contact, email, and password field', async () => {
     const wrapper = mount(AuthorForm)
-    await wrapper.get('[data-test="display-name"]').setValue('   ')
-    await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="middle-name"]').setValue('Middle')
+    await wrapper.get('[data-test="orcid"]').setValue(fullAuthor.orcid!)
+    await wrapper.get('[data-test="phone-country-code"]').setValue('+86')
+    await wrapper.get('[data-test="phone-number"]').setValue('13800000000')
+    await wrapper.get('[data-test="affiliation-zh"]').setValue(fullAuthor.affiliation_zh!)
+    await wrapper.get('[data-test="affiliation-en"]').setValue(fullAuthor.affiliation_en!)
+    await wrapper.get('[data-test="biography-zh"]').setValue(fullAuthor.biography_zh!)
+    await wrapper.get('[data-test="biography-en"]').setValue(fullAuthor.biography_en!)
+    await wrapper.get('[data-test="notes"]').setValue(fullAuthor.notes!)
+    await wrapper.get('[data-test="email-authorized"]').setValue(true)
+    await wrapper.get('[data-test="registration-password"]').setValue(password)
     await wrapper.get('form').trigger('submit')
 
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload).toMatchObject({
+      display_name: '韩某',
+      english_display_name: 'San Zhang',
+      given_name: 'Zhang',
+      middle_name: 'Middle',
+      family_name: 'San',
+      orcid: fullAuthor.orcid,
+      phone_country_code: '+86',
+      phone_number: '13800000000',
+      affiliation_zh: fullAuthor.affiliation_zh,
+      affiliation_en: fullAuthor.affiliation_en,
+      biography_zh: fullAuthor.biography_zh,
+      biography_en: fullAuthor.biography_en,
+      notes: fullAuthor.notes,
+      primary_email: primaryEmail,
+      email_authorized: true,
+      registration_password: password,
+      confirm_identity_change: true,
+      confirm_email_binding: true,
+    })
+    expect(payload).not.toHaveProperty('email_verification_status')
+    expect(payload).not.toHaveProperty('registration_password_set')
+  })
+
+  it('combines English name parts until the display name is manually edited', async () => {
+    const wrapper = mount(AuthorForm)
+    await wrapper.get('[data-test="family-name"]').setValue('San')
+    await wrapper.get('[data-test="given-name"]').setValue('Zhang')
+    expect(
+      (wrapper.get('[data-test="english-display-name"]').element as HTMLInputElement).value,
+    ).toBe('San Zhang')
+    await wrapper.get('[data-test="english-display-name"]').setValue('Custom Name')
+    await wrapper.get('[data-test="given-name"]').setValue('Changed')
+    expect(
+      (wrapper.get('[data-test="english-display-name"]').element as HTMLInputElement).value,
+    ).toBe('Custom Name')
+  })
+
+  it('shows verification status without making it editable', async () => {
+    const wrapper = mount(AuthorForm, { props: { author: fullAuthor } })
+    expect(wrapper.text()).toContain('已验证')
+    expect(wrapper.find('[data-test="email-verification-status"]').exists()).toBe(false)
+  })
+
+  it('requires identity and email binding confirmations', async () => {
+    const wrapper = mount(AuthorForm)
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="registration-password"]').setValue(password)
+    await wrapper.get('[data-test="identity-confirm"]').setValue(false)
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(false)
+    await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('submit')).toBeUndefined()
-    expect(wrapper.text()).toContain('请填写显示姓名')
+    await wrapper.get('[data-test="identity-confirm"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    await wrapper.get('[data-test="email-binding-confirm"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 })

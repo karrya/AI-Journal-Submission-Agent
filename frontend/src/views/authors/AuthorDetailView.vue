@@ -16,15 +16,15 @@ import {
   revealAuthorRegistrationPassword,
   rolePermissions,
   setAuthorRegistrationPassword,
-  updateAuthor,
+  updateAuthorProfile,
   updateAuthorInstitution,
   updateEmail,
   type AuthorInstitutionLinkCreate,
   type AuthorInstitutionLinkResponse,
   type AuthorInstitutionLinkUpdate,
-  type AuthorCreate,
+  type AuthorProfileCreate,
   type AuthorResponse,
-  type AuthorUpdate,
+  type AuthorProfileUpdate,
   type EmailCreate,
   type EmailResponse,
   type EmailUpdate,
@@ -168,14 +168,14 @@ async function load(): Promise<void> {
   if (sequence === loadSequence) loading.value = false
 }
 
-async function saveAuthor(payload: AuthorCreate | AuthorUpdate): Promise<void> {
+async function saveAuthor(payload: AuthorProfileCreate | AuthorProfileUpdate): Promise<void> {
   if (authorBusy.value || !canManage.value) return
   const sequence = loadSequence
   const authorId = props.authorId
   authorBusy.value = true
   authorMutationError.value = ''
   try {
-    const result = await updateAuthor(authorId, payload as AuthorUpdate)
+    const result = await updateAuthorProfile(authorId, payload as AuthorProfileUpdate)
     if (!isCurrent(sequence, authorId) || !canManage.value) return
     author.value = result
     showAuthorForm.value = false

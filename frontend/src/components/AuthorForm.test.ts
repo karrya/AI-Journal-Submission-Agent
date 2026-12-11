@@ -232,4 +232,16 @@ describe('AuthorForm', () => {
       (wrapper.get('[data-test="display-name"]').element as HTMLInputElement).value,
     ).toBe('未保存姓名')
   })
+
+  it('omits hidden phone fields instead of clearing them', async () => {
+    const restricted = { ...fullAuthor }
+    delete restricted.phone_country_code
+    delete restricted.phone_number
+    const wrapper = mount(AuthorForm, { props: { author: restricted } })
+    await fillRequiredFields(wrapper)
+    await wrapper.get('form').trigger('submit')
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload).not.toHaveProperty('phone_country_code')
+    expect(payload).not.toHaveProperty('phone_number')
+  })
 })

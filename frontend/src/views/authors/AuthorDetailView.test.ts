@@ -159,6 +159,35 @@ describe('AuthorDetailView', () => {
     ).toBe('Unsaved Change')
   })
 
+  it('preserves a custom English display name across edits and failed-save remounts', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/author-profiles/a1' && config.method === 'get') {
+        return success(config, {
+          ...profile('a1', 'Original Name'),
+          english_display_name: 'Custom Byline',
+        })
+      }
+      if (config.url === '/author-profiles/a1' && config.method === 'put') {
+        throw new Error('synthetic update failure')
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(AuthorDetailView, {
+      global: { stubs }, props: { authorId: 'a1', permissions: fullPermissions },
+    })
+    await flushPromises()
+    await wrapper.get('[data-test="edit-author"]').trigger('click')
+    await wrapper.get('[data-test="given-name"]').setValue('Changed')
+    expect(
+      (wrapper.get('[data-test="english-display-name"]').element as HTMLInputElement).value,
+    ).toBe('Custom Byline')
+    await confirmAndSubmit(wrapper)
+    await flushPromises()
+    expect(
+      (wrapper.get('[data-test="english-display-name"]').element as HTMLInputElement).value,
+    ).toBe('Custom Byline')
+  })
+
   it('does not apply a stale aggregate response after navigation', async () => {
     let finishFirst!: (response: AxiosResponse) => void
     adapter.mockImplementation(async (config) => {

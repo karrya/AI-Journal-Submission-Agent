@@ -237,6 +237,10 @@ class AuthorProfileService(DomainService):
                 "请先设置作者投稿平台注册密码",
             )
         values = self._author_values(payload, author)
+        include_phone = self._can(author.id, Permission.AUTHOR_PHONE_READ)
+        if not include_phone:
+            values.pop("phone_country_code", None)
+            values.pop("phone_number", None)
         before = {
             key: getattr(author, key)
             for key in values
@@ -261,7 +265,6 @@ class AuthorProfileService(DomainService):
                 before=self.author_service._safe_summary(before),
                 after=self.author_service._safe_summary(values),
             )
-            include_phone = self._can(author.id, Permission.AUTHOR_PHONE_READ)
             response = self._response(
                 author, email, include_phone=include_phone
             )

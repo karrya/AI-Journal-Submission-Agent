@@ -1,3 +1,5 @@
+import pytest
+
 from app.services.author_profile_parser import parse_author_profile_text
 
 EMAIL = "@".join(("author", "example.org"))
@@ -75,3 +77,21 @@ def test_email_prefix_is_not_inferred_as_phone():
     result = parse_author_profile_text(f"邮箱：{email}")
     assert result.draft.primary_email == email
     assert result.draft.phone_number is None
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "expected"),
+    [
+        ("Biography: Researcher. Password: Synthetic-Canary-999!", "biography_en", "Researcher."),
+        ("Affiliation: Example University. Password: Synthetic-Canary-999!", "affiliation_en", "Example University."),
+        ("单位：示例大学。密码：Synthetic-Canary-999!", "affiliation_zh", "示例大学。"),
+    ],
+)
+def test_same_line_password_never_contaminates_other_fields(text, field, expected):
+    secret = "Synthetic-Canary-999!"
+    result = parse_author_profile_text(text)
+    assert getattr(result.draft, field) == expected
+    assert result.draft.registration_password == secret
+    for name, value in result.draft.model_dump().items():
+        if name != "registration_password":
+            assert secret not in str(value), name

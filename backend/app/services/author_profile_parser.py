@@ -128,24 +128,31 @@ def _extract_credentials_and_identifiers(
         warnings.append("投稿平台注册密码长度必须为 8–128 个字符，请手动修正")
 
 
+def _without_password(value: str) -> str:
+    return _PASSWORD_PATTERN.sub("", value).strip()
+
+
 def _extract_ordered_prefix(lines: list[str], values: dict[str, str]) -> int:
     unrecognized = 0
     for line in lines:
-        if _PASSWORD_PATTERN.search(line) or _EMAIL_PATTERN.search(line):
+        if _EMAIL_PATTERN.search(line):
             continue
-        if _CJK_PATTERN.search(line):
-            if "display_name" not in values and _CHINESE_NAME_PATTERN.fullmatch(line):
-                values["display_name"] = line
+        safe_line = _without_password(line)
+        if not safe_line:
+            continue
+        if _CJK_PATTERN.search(safe_line):
+            if "display_name" not in values and _CHINESE_NAME_PATTERN.fullmatch(safe_line):
+                values["display_name"] = safe_line
             elif "affiliation_zh" not in values:
-                values["affiliation_zh"] = line
+                values["affiliation_zh"] = safe_line
             else:
                 unrecognized += 1
         elif "english_display_name" not in values and _ENGLISH_NAME_PATTERN.fullmatch(
-            line
+            safe_line
         ):
-            values["english_display_name"] = re.sub(r"\s+", " ", line)
+            values["english_display_name"] = re.sub(r"\s+", " ", safe_line)
         elif "affiliation_en" not in values:
-            values["affiliation_en"] = line
+            values["affiliation_en"] = safe_line
         else:
             unrecognized += 1
     return unrecognized
@@ -157,7 +164,8 @@ def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
     for line in lines:
         match = _LABEL_PATTERN.match(line)
         label = match.group(1).strip().casefold() if match else ""
-        remainder = match.group(2).strip() if match else ""
+        remainder = _without_password(match.group(2)) if match else ""
+        safe_line = _without_password(line)
         if match and _is_credential_label(label):
             active = None
             continue
@@ -180,12 +188,12 @@ def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
             unrecognized += 1
             continue
         if active == "biography_auto":
-            target = "biography_zh" if _CJK_PATTERN.search(line) else "biography_en"
-            _append(values, target, line)
+            target = "biography_zh" if _CJK_PATTERN.search(safe_line) else "biography_en"
+            _append(values, target, safe_line)
         elif active in {"biography_en", "biography_zh"}:
-            _append(values, active, line)
+            _append(values, active, safe_line)
         elif active in {"affiliation_zh", "affiliation_en"}:
-            _append(values, active, line)
+            _append(values, active, safe_line)
         else:
             unrecognized += 1
     return unrecognized

@@ -30,7 +30,9 @@ const emit = defineEmits<{
 
 const form = props.formState ?? reactive<AuthorProfileFormState>(emptyAuthorProfileForm())
 const errorMessage = ref('')
-const englishDisplayTouched = ref(false)
+const englishDisplayTouched = ref(Boolean(
+  props.formState?.english_display_name || props.author?.english_display_name,
+))
 const guard = useDirtyGuard(() => form)
 guard.setDirty(props.initialDirty)
 watch(guard.dirty, (value) => emit('dirty-change', value), { immediate: true })
@@ -156,8 +158,10 @@ function submit(): void {
     middle_name: nullable(form.middle_name),
     family_name: form.family_name.trim(),
     orcid: nullable(form.orcid),
-    phone_country_code: nullable(form.phone_country_code),
-    phone_number: nullable(form.phone_number),
+    ...(canEditPhone() ? {
+      phone_country_code: nullable(form.phone_country_code),
+      phone_number: nullable(form.phone_number),
+    } : {}),
     affiliation_zh: nullable(form.affiliation_zh),
     affiliation_en: nullable(form.affiliation_en),
     biography_zh: nullable(form.biography_zh),

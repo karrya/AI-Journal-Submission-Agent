@@ -26,15 +26,15 @@ bash scripts/verify.sh
 
 - Ruff：通过。
 - mypy：通过，126 个后端源文件无问题。
-- 后端 pytest：`1277 passed in 145.80s`。
+- 后端 pytest：`1281 passed in 140.53s`。
 - 后端总体覆盖率：89.36%，项目规定的各项覆盖率下限检查通过。
 - OpenAPI 生成、快照比较及 Newman：通过。
-- 前端 Vitest：`37` 个测试文件、`274` 项测试全部通过。
+- 前端 Vitest：`37` 个测试文件、`276` 项测试全部通过。
 - 前端语句覆盖率 83.57%、分支覆盖率 85.18%、函数覆盖率 80.69%、行覆盖率 87.22%。
 - `vue-tsc --noEmit` 和 Vite 生产构建：通过。
 - 日志最后一行：`所有验证检查均已通过。`
 
-验证日志保存在本次执行工作区的 `final-verify-pre-review.log`，该目录已被 Git 忽略。
+执行期间的完整输出写入临时工作区的 `final-verify-after-review.log`，关键结果已汇总于本文；该临时工作区已按执行流程清理，不将日志或虚构凭据提交到仓库。
 
 ## 真实浏览器验收
 
@@ -78,3 +78,15 @@ node .superpowers/sdd/2026-12-09-author-profile-import/browser-author-profile.mj
 - 列表/详情的迟到读取和迟到保存不会覆盖切换后的作者；创建或更新失败保留表单输入。
 
 外部平台注册和外部提交未执行。浏览器未重复执行后端自动注册数据准备或文档生成；这些本地行为由上述集成测试覆盖。
+
+## 独立代码审查与修复
+
+独立 whole-branch reviewer 检查了规格、计划、实现提交和测试。审查后完成一轮修复：
+
+- `test_same_line_password_never_contaminates_other_fields`：先复现同一行密码进入单位/简介，修复后密码只保留在 `registration_password` 字段。
+- `test_update_without_phone_read_preserves_hidden_phone`：先复现无电话读取权限时保存清空电话，随后由后端权限防护和前端字段省略共同保证隐藏电话不被清除。
+- `preserves a custom English display name across edits and failed-save remounts`：先复现英文署名被自动组合覆盖，修复后自定义署名在编辑和失败重挂载时保持不变。
+
+修复后重新运行 `scripts/verify.sh`，退出码为 `0`；后端 1281 项、前端 276 项测试全部通过。浏览器验收脚本也重新执行并返回 `passed`。
+
+三个 Minor 延期记录，未纳入本轮改动：英文备用姓名中精确 `en` 的优先顺序、邮箱未变化时的绑定确认条件、弹窗重挂载后 dirty 序列化基线的保存。延期原因和潜在影响已保留在执行账本，供后续单独评估。

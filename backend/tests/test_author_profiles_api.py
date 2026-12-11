@@ -1,5 +1,5 @@
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app.models import Author, AuthorEmail, OperationLog, utc_now
 from test_authors_api import active_grant
@@ -234,3 +234,45 @@ def test_english_display_update_preserves_other_alternate_names(
     assert {"language": "en", "display_name": "Second English"} in names
     assert {"language": "en", "display_name": "Old Name"} not in names
     assert response.json()["english_display_name"] == "New English"
+
+
+def test_update_without_phone_read_preserves_hidden_phone(
+    client, admin_context, operator, auth_context_factory, grant_factory, db_session, db_engine
+):
+    created = create_profile(
+        client, phone_country_code="+86", phone_number="13800000000"
+    )
+    author = db_session.get(Author, created["id"])
+    assert author.phone_country_code == "+86"
+    assert author.phone_number == "13800000000"
+    auth_context_factory(operator)
+    active_grant(
+        grant_factory,
+        user=operator,
+        author=author,
+        permissions=[
+            "author:profile:read",
+            "author:profile:update",
+            "author:email:read",
+        ],
+    )
+    response = client.put(
+        f"/api/v1/author-profiles/{created['id']}",
+        json=profile_payload(
+            display_name="保留隐藏电话",
+            phone_country_code=None,
+            phone_number=None,
+            registration_password=None,
+        ),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["display_name"] == "保留隐藏电话"
+    with db_engine.connect() as connection:
+        phone = connection.execute(
+            text(
+                "SELECT phone_country_code, phone_number FROM authors WHERE id = :id"
+            ),
+            {"id": created["id"]},
+        ).one()
+    assert phone.phone_country_code == "+86"
+    assert phone.phone_number == "13800000000"

@@ -1,0 +1,19 @@
+docs/api/v0.1-openapi.json
+  s_29d0e06ff6da00::t_b564cad1771a6f 257-457,9591,9594-9596,9600-9602,9606-9608,9614-9615,9624-9626,9643-9644,9655-9656,9708,9717,9719-9923,9951-10368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "18e65afb0986e9885ba90a127b58e429e17d147f",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

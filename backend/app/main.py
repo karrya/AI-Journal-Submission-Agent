@@ -182,7 +182,6 @@ _OPENAPI_FIELD_TITLES = {
     "email_verification_status": "邮箱验证状态",
     "email_authorization_status": "邮箱授权状态",
     "draft": "解析草稿",
-    "warnings": "解析警告",
     "article_type": "文章类型",
     "article_types": "文章类型列表",
     "author_count": "作者数量",

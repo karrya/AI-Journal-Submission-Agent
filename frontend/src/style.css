@@ -648,6 +648,61 @@ textarea:focus-visible {
   gap: 18px;
 }
 
+.stacked-form,
+.form-section,
+.author-import {
+  display: grid;
+  gap: 18px;
+}
+
+.form-section {
+  min-width: 0;
+  margin: 0;
+  padding: 18px;
+  border: 1px solid #e4eaf4;
+  border-radius: 12px;
+}
+
+.form-section legend {
+  padding: 0 8px;
+  color: #2e405f;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.form-section > label,
+.author-import__field label {
+  display: grid;
+  gap: 7px;
+  color: #52607a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.multiline-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .form-section {
+    padding: 14px;
+  }
+
+  .form-grid,
+  .detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .detail-grid {
   margin-top: 20px;
   padding: 24px;

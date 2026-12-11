@@ -96,7 +96,7 @@ onMounted(() => void load())
         </router-link>
         <router-link to="/authors">
           <span class="quick-link-icon"><AppIcon name="authors" /></span>
-          <span class="quick-link-copy"><strong>作者与单位</strong><small>维护作者档案及单位信息</small></span>
+          <span class="quick-link-copy"><strong>作者信息</strong><small>维护中英文资料、注册邮箱和密码</small></span>
           <AppIcon name="arrow" />
         </router-link>
         <router-link to="/authorizations">

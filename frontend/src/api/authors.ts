@@ -88,6 +88,7 @@ export interface AuthorResponse {
   middle_name?: string | null
   family_name?: string | null
   display_name: string
+  english_display_name?: string | null
   alternate_names: AlternateName[]
   orcid?: string | null
   phone_country_code?: string | null

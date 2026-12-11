@@ -13,7 +13,11 @@ export function useDirtyGuard<T>(source: () => T) {
     dirty.value = false
   }
 
+  function setDirty(value: boolean): void {
+    dirty.value = value
+  }
+
   watch(source, refresh, { deep: true })
 
-  return { dirty: computed(() => dirty.value), capture, refresh }
+  return { dirty: computed(() => dirty.value), capture, refresh, setDirty }
 }

@@ -7,14 +7,19 @@ import type {
   AuthorProfileUpdate,
 } from '../api/authors'
 import AuthorProfileImport from './AuthorProfileImport.vue'
+import { emptyAuthorProfileForm, type AuthorProfileFormState } from './authorFormState'
 import { useDirtyGuard } from '../composables/useDirtyGuard'
 
 const props = withDefaults(defineProps<{
   author?: AuthorProfileResponse | null
   submitting?: boolean
+  formState?: AuthorProfileFormState
+  initialDirty?: boolean
 }>(), {
   author: null,
   submitting: false,
+  formState: undefined,
+  initialDirty: false,
 })
 
 const emit = defineEmits<{
@@ -23,54 +28,11 @@ const emit = defineEmits<{
   'dirty-change': [dirty: boolean]
 }>()
 
-interface FormState {
-  display_name: string
-  english_display_name: string
-  given_name: string
-  middle_name: string
-  family_name: string
-  orcid: string
-  phone_country_code: string
-  phone_number: string
-  affiliation_zh: string
-  affiliation_en: string
-  biography_zh: string
-  biography_en: string
-  notes: string
-  status: 'active' | 'inactive'
-  primary_email: string
-  email_authorized: boolean
-  registration_password: string
-  confirm_identity_change: boolean
-  confirm_email_binding: boolean
-}
-
-const emptyForm = (): FormState => ({
-  display_name: '',
-  english_display_name: '',
-  given_name: '',
-  middle_name: '',
-  family_name: '',
-  orcid: '',
-  phone_country_code: '',
-  phone_number: '',
-  affiliation_zh: '',
-  affiliation_en: '',
-  biography_zh: '',
-  biography_en: '',
-  notes: '',
-  status: 'active',
-  primary_email: '',
-  email_authorized: false,
-  registration_password: '',
-  confirm_identity_change: false,
-  confirm_email_binding: false,
-})
-
-const form = reactive<FormState>(emptyForm())
+const form = props.formState ?? reactive<AuthorProfileFormState>(emptyAuthorProfileForm())
 const errorMessage = ref('')
 const englishDisplayTouched = ref(false)
 const guard = useDirtyGuard(() => form)
+guard.setDirty(props.initialDirty)
 watch(guard.dirty, (value) => emit('dirty-change', value), { immediate: true })
 
 watch([() => form.given_name, () => form.family_name], () => {
@@ -81,7 +43,7 @@ watch([() => form.given_name, () => form.family_name], () => {
 })
 
 watch(() => props.author, (author) => {
-  Object.assign(form, emptyForm(), {
+  Object.assign(form, emptyAuthorProfileForm(), {
     display_name: author?.display_name ?? '',
     english_display_name: author?.english_display_name ?? '',
     given_name: author?.given_name ?? '',
@@ -102,7 +64,7 @@ watch(() => props.author, (author) => {
   englishDisplayTouched.value = Boolean(author?.english_display_name)
   guard.capture()
   errorMessage.value = ''
-}, { immediate: true })
+}, { immediate: !props.formState })
 
 const verificationLabel = computed(() => (
   props.author?.email_verification_status === 'verified' ? '已验证' : '未验证'

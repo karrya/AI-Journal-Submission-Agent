@@ -222,4 +222,14 @@ describe('AuthorForm', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('无法解析作者 Word 文档')
     expect(wrapper.emitted('submit')).toBeUndefined()
   })
+
+  it('keeps values when submitting toggles', async () => {
+    const wrapper = mount(AuthorForm)
+    await wrapper.get('[data-test="display-name"]').setValue('未保存姓名')
+    await wrapper.setProps({ submitting: true })
+    await wrapper.setProps({ submitting: false })
+    expect(
+      (wrapper.get('[data-test="display-name"]').element as HTMLInputElement).value,
+    ).toBe('未保存姓名')
+  })
 })

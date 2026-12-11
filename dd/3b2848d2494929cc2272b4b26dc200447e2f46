@@ -1,0 +1,39 @@
+frontend/src/App.vue
+  s_29d0e06ff6da00::t_7cd637162e9fa2 20
+frontend/src/api/authors.ts
+  s_29d0e06ff6da00::t_5f4770913ca266 91
+frontend/src/components/AuthorForm.test.ts
+  s_29d0e06ff6da00::t_4174b9478325b3 225-234
+frontend/src/components/AuthorForm.vue
+  s_29d0e06ff6da00::t_4ff1439b827dd0 10,16-17,21-22,31,35,46,67
+frontend/src/components/authorFormState.ts
+  s_29d0e06ff6da00::t_d8713cb4cca310 1-73
+frontend/src/composables/useDirtyGuard.ts
+  s_29d0e06ff6da00::t_e4a03c59a2901c 16-19,22
+frontend/src/style.css
+  s_29d0e06ff6da00::t_1ffea8397dac28 651-705
+frontend/src/views/authors/AuthorDetailView.vue
+  s_29d0e06ff6da00::t_6764351a059d4d 2,6,10,12,16,29,33,42-52,71,73-76,81-82,84,86-91,95,115-118,121-124,127,132-137,140-144,146-191,193-203,205
+frontend/src/views/authors/AuthorListView.test.ts
+  s_29d0e06ff6da00::t_d6100a671fe968 1,25-35,51,58-60,65-68,77,85,89-94,100-119
+frontend/src/views/authors/AuthorListView.vue
+  s_29d0e06ff6da00::t_c5a851dcbf16a7 9,11,16,37,87-93,99-100,141-146,148-182
+frontend/src/views/dashboard/DashboardView.vue
+  s_29d0e06ff6da00::t_eb0247b7153bea 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "dd3b2848d2494929cc2272b4b26dc200447e2f46",
+  "prompts": {},
+  "sessions": {
+    "s_29d0e06ff6da00": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8cf26b11-3640-4afe-ac39-6437f837c964",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

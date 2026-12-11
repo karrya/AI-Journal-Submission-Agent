@@ -1,5 +1,4 @@
 import hashlib
-import secrets
 from typing import Protocol
 
 import keyring
@@ -20,6 +19,7 @@ from app.models import (
     utc_now,
 )
 from app.security.author_passwords import decrypt_author_password
+from app.services.author_profile_values import preferred_affiliation
 from app.services.audit import AuditService
 
 KEYCHAIN_SERVICE = "ai-journal-submission-agent"
@@ -207,8 +207,10 @@ class RegistrationDataProvider:
         if secret is None:
             secret = self.store.get(credential_reference)
         if secret is None:
-            secret = secrets.token_urlsafe(24)
-            self.store.put(login_name=credential_reference, secret=secret)
+            raise RegistrationAutomationError(
+                "REGISTRATION_DATA_INCOMPLETE", "作者注册密码未设置"
+            )
+        preferred = preferred_affiliation(author)
         checkpoint = merge_automation_checkpoint(task.automation_checkpoint, {})
         for field in (
             "current_step",
@@ -232,18 +234,27 @@ class RegistrationDataProvider:
                 "orcid": author.orcid or "",
                 "phone_country_code": author.phone_country_code or "",
                 "phone_number": author.phone_number or "",
-                "institution_name": institution.name if institution else "",
+                "institution_name": (
+                    preferred or (institution.name if institution else "")
+                ),
                 "department": (
-                    institution_link.department if institution_link else ""
-                )
-                or "",
+                    ""
+                    if preferred
+                    else (institution_link.department if institution_link else "") or ""
+                ),
                 "position_title": (
-                    institution_link.position_title if institution_link else ""
-                )
-                or "",
-                "city": institution.city if institution else "",
-                "postal_code": institution.postal_code if institution else "",
-                "country_code": institution.country_code if institution else "",
+                    ""
+                    if preferred
+                    else (institution_link.position_title if institution_link else "")
+                    or ""
+                ),
+                "city": "" if preferred else institution.city if institution else "",
+                "postal_code": (
+                    "" if preferred else institution.postal_code if institution else ""
+                ),
+                "country_code": (
+                    "" if preferred else institution.country_code if institution else ""
+                ),
             },
             portal_url=portal.final_url,
             allowed_hosts=tuple(portal.adapter_allowed_domains or []),

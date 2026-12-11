@@ -5,10 +5,13 @@ import pytest
 
 from app.automation.registration_contracts import RegistrationAutomationError
 from app.automation.registration_data import RegistrationDataProvider
+from app.security.author_passwords import encrypt_author_password
 from app.models import (
     Author,
     AuthorAuthorization,
     AuthorEmail,
+    AuthorInstitution,
+    Institution,
     Journal,
     JournalSubmissionPortal,
     Publisher,
@@ -45,6 +48,9 @@ def build_task(db_session):
         family_name="Lovelace",
         display_name="Ada Lovelace",
         alternate_names=[],
+        registration_password_ciphertext=encrypt_author_password(
+            "synthetic-author-password"
+        ),
     )
     publisher = Publisher(name="Data Publisher", normalized_name="data publisher")
     db_session.add_all([user, author, publisher])
@@ -125,11 +131,67 @@ def test_loads_author_data_and_keeps_secret_out_of_checkpoint(db_session):
     assert data.allowed_hosts == ("register.example",)
     assert data.adapter_code == "TEST_ADAPTER"
     assert data.adapter_version == "1.0.0"
-    assert data.secret
+    assert data.secret == "synthetic-author-password"
     assert retried.secret == data.secret
-    assert len(store.values) == 1
+    assert store.values == {}
     assert "secret" not in data.checkpoint
     assert "password" not in data.checkpoint
+
+
+def test_missing_all_passwords_is_rejected_without_generating_secret(db_session):
+    task = build_task(db_session)
+    author = db_session.get(Author, task.author_id)
+    author.registration_password_ciphertext = None
+    db_session.commit()
+    store = FakeCredentialStore()
+    with pytest.raises(RegistrationAutomationError) as error:
+        RegistrationDataProvider(store=store).load(task, db_session)
+    assert error.value.code == "REGISTRATION_DATA_INCOMPLETE"
+    assert store.values == {}
+
+
+def test_new_affiliation_does_not_mix_legacy_structured_address(db_session):
+    task = build_task(db_session)
+    author = db_session.get(Author, task.author_id)
+    author.affiliation_en = "New English affiliation"
+    institution = Institution(
+        name="Legacy Institution",
+        normalized_name="legacy institution",
+        city="Legacy City",
+        postal_code="000000",
+        country_code="CN",
+    )
+    db_session.add(institution)
+    db_session.flush()
+    db_session.add(
+        AuthorInstitution(
+            author_id=author.id,
+            institution_id=institution.id,
+            department="Legacy Department",
+            position_title="Legacy Title",
+            is_current=True,
+        )
+    )
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(
+        task, db_session
+    )
+    assert data.profile["institution_name"] == "New English affiliation"
+    for field in ("department", "position_title", "city", "postal_code", "country_code"):
+        assert data.profile[field] == ""
+
+    author.affiliation_en = None
+    db_session.commit()
+    legacy = RegistrationDataProvider(store=FakeCredentialStore()).load(
+        task, db_session
+    )
+    assert legacy.profile["institution_name"] == "Legacy Institution"
+    assert legacy.profile["department"] == "Legacy Department"
+    assert legacy.profile["position_title"] == "Legacy Title"
+    assert legacy.profile["city"] == "Legacy City"
+    assert legacy.profile["postal_code"] == "000000"
+    assert legacy.profile["country_code"] == "CN"
 
 
 def test_loads_publisher_registration_code(db_session):

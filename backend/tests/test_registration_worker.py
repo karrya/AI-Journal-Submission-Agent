@@ -22,6 +22,7 @@ from app.models import (
     utc_now,
 )
 from app.schemas.registration import RegistrationTaskCreate
+from app.security.author_passwords import encrypt_author_password
 from app.services.registration import RegistrationService
 from app.workers.registration_worker import (
     RegistrationExecutionError,
@@ -35,7 +36,13 @@ from app.workers.run_registration_worker import default_worker_id
 @pytest.fixture
 def registration_records(db_session, operator):
     now = utc_now()
-    author = Author(display_name="Worker Author", alternate_names=[])
+    author = Author(
+        display_name="Worker Author",
+        alternate_names=[],
+        registration_password_ciphertext=encrypt_author_password(
+            "Synthetic-Registration-Passphrase!"
+        ),
+    )
     publisher = Publisher(
         name="Elsevier",
         normalized_name="elsevier",
@@ -397,10 +404,14 @@ def test_worker_retry_reuses_frozen_email_and_credential(
     email = registration_records.registration_email
     registration_records.author.given_name = "Ada"
     registration_records.author.family_name = "Lovelace"
+    registration_records.author.registration_password_ciphertext = None
     email.verification_status = "verified"
     email.authorization_status = "authorized"
     db_session.commit()
     store = FakeCredentialStore()
+    store.put(
+        login_name=f"registration:{task.id}", secret="synthetic-task-password"
+    )
     provider = RegistrationDataProvider(store=store)
     observed = []
 

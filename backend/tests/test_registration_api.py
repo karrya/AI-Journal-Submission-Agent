@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.crawlers.browser import PlaywrightBrowserClient
 from app.crawlers.url_security import SafeHttpClient, UrlSecurityPolicy
+from app.security.author_passwords import encrypt_author_password
 from app.services.registration_admission import require_supported_registration_target
 from app.models import (
     Author,
@@ -26,7 +27,13 @@ from app.models import (
 @pytest.fixture
 def registration_records(db_session, operator):
     now = utc_now()
-    author = Author(display_name="Registration API Author", alternate_names=[])
+    author = Author(
+        display_name="Registration API Author",
+        alternate_names=[],
+        registration_password_ciphertext=encrypt_author_password(
+            "Synthetic-Registration-Passphrase!"
+        ),
+    )
     publisher = Publisher(
         name="Elsevier",
         normalized_name="elsevier",
@@ -130,6 +137,15 @@ def create_task(client, approved_input):
     response = client.post("/api/v1/registration/tasks", json=approved_input)
     assert response.status_code == 202, response.text
     return response.json()
+
+
+def test_new_task_requires_author_password(
+    client, operator_context, approved_input, registration_records, db_session
+):
+    registration_records.author.registration_password_ciphertext = None
+    db_session.commit()
+    response = client.post("/api/v1/registration/tasks", json=approved_input)
+    assert_error(response, 422, "REGISTRATION_PASSWORD_REQUIRED")
 
 
 def test_registration_task_api_hides_secrets_and_enforces_csrf(

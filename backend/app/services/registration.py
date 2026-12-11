@@ -11,6 +11,10 @@ from sqlalchemy.engine import Row
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.automation.registration_data import (
+    KeychainRegistrationCredentialStore,
+    author_registration_password_reference,
+)
 from app.automation.trust_domains import derive_trust_domains, registrable_domain
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -70,10 +74,14 @@ class RegistrationService:
         request_id: str | None = None,
         *,
         generic_ai_enabled: bool | None = None,
+        credential_store=None,
     ):
         self.db = db
         self.user = user
         self.request_id = request_id or str(uuid4())
+        self.credential_store = (
+            credential_store or KeychainRegistrationCredentialStore()
+        )
         self.generic_ai_enabled = (
             get_settings().registration_generic_ai_enabled
             if generic_ai_enabled is None
@@ -92,6 +100,29 @@ class RegistrationService:
             {"account:register"},
             self.request_id,
         )
+
+    def _require_author_registration_password(self, author_id: str) -> None:
+        author = self.db.get(Author, author_id)
+        if author is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+        if author.registration_password_ciphertext:
+            return
+        try:
+            secret = self.credential_store.get(
+                author_registration_password_reference(author_id)
+            )
+        except Exception:
+            raise AppError(
+                503,
+                "CREDENTIAL_STORE_UNAVAILABLE",
+                "无法访问系统钥匙串，请检查钥匙串权限",
+            ) from None
+        if secret is None:
+            raise AppError(
+                422,
+                "REGISTRATION_PASSWORD_REQUIRED",
+                "请先设置作者投稿平台注册密码",
+            )
 
     def _confirm_registration_email(self, payload: RegistrationTaskCreate) -> AuthorEmail:
         email = self.db.get(AuthorEmail, str(payload.registration_email_id))
@@ -464,6 +495,7 @@ class RegistrationService:
         if existing is not None:
             return self._reuse_existing(existing, payload), True
 
+        self._require_author_registration_password(str(payload.author_id))
         registration_email = self._confirm_registration_email(payload)
         mailbox_authorization = self.db.scalar(
             select(RegistrationMailboxAuthorization).where(

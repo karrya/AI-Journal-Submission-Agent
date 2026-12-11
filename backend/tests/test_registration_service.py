@@ -24,6 +24,7 @@ from app.models import (
     utc_now,
 )
 from app.schemas.registration import RegistrationTaskCreate
+from app.security.author_passwords import encrypt_author_password
 from app.services.registration import RegistrationService
 from app.services.registration_workflow import RegistrationWorkflowService
 
@@ -31,8 +32,17 @@ from app.services.registration_workflow import RegistrationWorkflowService
 @pytest.fixture
 def registration_records(db_session, operator):
     now = utc_now()
-    author = Author(display_name="Task Author", alternate_names=[])
-    other_author = Author(display_name="Other Task Author", alternate_names=[])
+    password = encrypt_author_password("Synthetic-Registration-Passphrase!")
+    author = Author(
+        display_name="Task Author",
+        alternate_names=[],
+        registration_password_ciphertext=password,
+    )
+    other_author = Author(
+        display_name="Other Task Author",
+        alternate_names=[],
+        registration_password_ciphertext=password,
+    )
     publisher = Publisher(
         name="Elsevier",
         normalized_name="elsevier",
@@ -135,16 +145,32 @@ def assert_app_error(caught, status_code, code):
     assert caught.value.code == code
 
 
-def test_create_and_reuse_registration_task(db_session, operator, approved_input):
+def test_create_and_reuse_registration_task(
+    db_session, operator, approved_input, registration_records
+):
     service = RegistrationService(db_session, operator, "request-create")
 
     first = service.create_task(approved_input)
+    registration_records.author.registration_password_ciphertext = None
+    db_session.commit()
     second = service.create_task(approved_input)
 
     assert first.id == second.id
     assert first.task_status == "PENDING"
     assert first.created_by == operator.id
     assert db_session.scalar(select(func.count(RegistrationTask.id))) == 1
+
+
+def test_new_registration_task_requires_author_password(
+    db_session, operator, approved_input, registration_records
+):
+    registration_records.author.registration_password_ciphertext = None
+    db_session.commit()
+    with pytest.raises(AppError) as caught:
+        RegistrationService(db_session, operator, "request-create").create_task(
+            approved_input
+        )
+    assert_app_error(caught, 422, "REGISTRATION_PASSWORD_REQUIRED")
 
 
 def test_create_binds_verified_portal_and_adapter_without_client_url(

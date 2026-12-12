@@ -1,0 +1,39 @@
+backend/alembic/versions/0014_submission_author_gender.py
+  s_505f81e6c35e25::t_8ecb3d3a14b3f1 1-30
+backend/app/automation/browser.py
+  s_505f81e6c35e25::t_6b54025fda4895 131-134
+backend/app/automation/editorial_manager.py
+  s_505f81e6c35e25::t_e0f536b0a79fc6 155-161,166-167,184-193,241-242,248-252,337
+backend/app/automation/editorial_manager_config.py
+  s_505f81e6c35e25::t_06ee8e565a454e 6,51-52,65-66,134-148
+backend/app/models/authors.py
+  s_505f81e6c35e25::t_7545dfeb2d7c36 45
+backend/app/services/submission_preparation.py
+  s_505f81e6c35e25::t_a323c6a2809c24 172-174,192,328-341
+backend/tests/test_editorial_manager_adapter.py
+  s_505f81e6c35e25::t_c87b867f169651 8,111-125,143,200-202,210,237-239,343-354,509-534,557-704,897-918
+backend/tests/test_registration_schema.py
+  s_505f81e6c35e25::t_acb92052cc49f8 44,46
+backend/tests/test_schema_constraints.py
+  s_505f81e6c35e25::t_c104bea93a3cd0 647,761
+backend/tests/test_submission_preparation.py
+  s_505f81e6c35e25::t_793dec8793e33d 96,111-196
+backend/tests/test_submission_schema.py
+  s_505f81e6c35e25::t_48a810ecc6e78c 33,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "684d92e7ab1c67b46274cb5cfda97de16be6a299",
+  "prompts": {},
+  "sessions": {
+    "s_505f81e6c35e25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b24a661e-6516-467e-91ec-e02b5d7e5bf8",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,75 @@
+backend/tests/postman/v0.1.postman_collection.json
+  s_1a5b64cad0d7ba::t_68a71548089843 1623
+docs/api/v0.1-openapi.json
+  s_1a5b64cad0d7ba::t_c0bfdde427c100 15222-15232,15333-15334
+backend/alembic/versions/0016_registration_form_snapshot.py
+  s_1a5b64cad0d7ba::t_3514e81949bae2 1-26
+backend/app/automation/adapters.py
+  s_1a5b64cad0d7ba::t_af39a20eef75a6 56-59
+backend/app/automation/editorial_manager.py
+  s_1a5b64cad0d7ba::t_a3941d6646e86c 324-327
+backend/app/automation/editorial_manager_config.py
+  s_1a5b64cad0d7ba::t_4e0708c906212a 54-69
+backend/app/automation/handoff.py
+  s_1a5b64cad0d7ba::t_c34ed44b617093 1,18-22,39-41,45-46,49,57-58,61-67,100-121,129,132-165,168-169,174-182,184-197
+backend/app/models/registration.py
+  s_1a5b64cad0d7ba::t_431d450e0bed27 5,92
+backend/app/schemas/submissions.py
+  s_1a5b64cad0d7ba::t_fcb1b379d0b531 179-180
+backend/app/services/credentials.py
+  s_1a5b64cad0d7ba::t_5ff7499b658297 19,38,42
+backend/app/services/registration.py
+  s_1a5b64cad0d7ba::t_ffff5a0481fec0 26,44,212-213,373-387
+backend/app/services/registration_workflow.py
+  s_1a5b64cad0d7ba::t_0b9b19bd5010af 271-276
+backend/app/services/submission_automation.py
+  s_1a5b64cad0d7ba::t_2589df5ad911fa 1-13
+backend/app/services/submission_preparation.py
+  s_1a5b64cad0d7ba::t_4331bcc5c87e0e 17,36,109-111,116,301
+backend/app/services/submissions.py
+  s_1a5b64cad0d7ba::t_501f4240822dad 12-13,141-142,168-189,507-512
+backend/app/workers/registration_worker.py
+  s_1a5b64cad0d7ba::t_b6636ad84cd918 21,32,349-350
+backend/app/workers/run_submission_worker.py
+  s_1a5b64cad0d7ba::t_ae7fc027d3e783 9,109-126,140-151
+backend/app/workers/submission_worker.py
+  s_1a5b64cad0d7ba::t_f528cd2ee6b746 11,16,37,56,98,516-520,525-526,614-617,692-698,897-900,946-983,987,989-1002
+backend/tests/conftest.py
+  s_1a5b64cad0d7ba::t_4553496b3a7052 511-519,637-639
+backend/tests/test_editorial_manager_adapter.py
+  s_1a5b64cad0d7ba::t_3373cb545de3e1 146-149,241,371-372,500-503,562-583
+backend/tests/test_registration_schema.py
+  s_1a5b64cad0d7ba::t_d1be0d8b59b287 46
+backend/tests/test_submission_operational_guards.py
+  s_1a5b64cad0d7ba::t_8cb6d66a570d64 8,108-128
+backend/tests/test_submission_schema.py
+  s_1a5b64cad0d7ba::t_47e9ef880e38da 35
+frontend/src/api/submissions.ts
+  s_1a5b64cad0d7ba::t_5a55f5978df054 19-20,132-134
+frontend/src/components/SubmissionConfirmDialog.vue
+  s_1a5b64cad0d7ba::t_d380ea76174dde 3,22-24,28-31,45,69,71,97
+frontend/src/components/SubmissionList.test.ts
+  s_1a5b64cad0d7ba::t_ec37ad3bdaeee0 64
+frontend/src/components/SubmissionList.vue
+  s_1a5b64cad0d7ba::t_ea16259587d194 26
+frontend/src/components/SubmissionPrepareForm.vue
+  s_1a5b64cad0d7ba::t_55d4e909fade7d 28,38-48,74-75,98,153-155
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_1a5b64cad0d7ba::t_b6921dc661656f 87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "fd7d1929b0574e066cffad860a47eb8b901d06ad",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

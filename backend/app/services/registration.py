@@ -1119,6 +1119,23 @@ class RegistrationService:
                     "evidence_sha256": hashlib.sha256(
                         evidence.encode("utf-8")
                     ).hexdigest(),
+                },
+            )
+            self.db.commit()
+            return task
+        except AppError as exc:
+            self.db.rollback()
+            failed_task = self.db.get(RegistrationTask, str(task_id))
+            self._audit(
+                action="registration.task.manual_confirm",
+                target_id=str(task_id),
+                author_id=failed_task.author_id if failed_task else None,
+                result="failure",
+                error=exc,
+            )
+            self.db.commit()
+            raise
+
     def create_confirmation_challenge(self, task_id: str) -> ConfirmationChallenge:
         try:
             task = self._task_for_update(task_id)
@@ -1188,18 +1205,6 @@ class RegistrationService:
             )
             self.db.commit()
             return task
-        except AppError as exc:
-            self.db.rollback()
-            failed_task = self.db.get(RegistrationTask, str(task_id))
-            self._audit(
-                action="registration.task.manual_confirm",
-                target_id=str(task_id),
-                author_id=failed_task.author_id if failed_task else None,
-                result="failure",
-                error=exc,
-            )
-            self.db.commit()
-            raise
         except Exception:
             self.db.rollback()
             raise

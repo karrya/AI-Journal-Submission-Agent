@@ -8577,6 +8577,89 @@
             "description": "请求参数校验失败"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "申请注册浏览器人工接管",
+        "operationId": "request_registration_handoff_api_v1_registration_tasks__task_id__handoff_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationHandoffRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
       }
     },
     "/api/v1/registration/tasks/{task_id}/resume": {
@@ -9261,6 +9344,166 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MailboxAuthorizationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
+    "/api/v1/registration/tasks/{task_id}/confirmation-challenges": {
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "签发一次性注册提交确认挑战",
+        "operationId": "create_registration_confirmation_challenge_api_v1_registration_tasks__task_id__confirmation_challenges_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationConfirmationChallengeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
+    "/api/v1/registration/tasks/{task_id}/confirm-submission": {
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "消费确认并授权注册提交",
+        "operationId": "confirm_registration_submission_api_v1_registration_tasks__task_id__confirm_submission_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationConfirmationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationTaskResponse"
                 }
               }
             }
@@ -19604,6 +19847,81 @@
           "total_count"
         ],
         "title": "注册账号响应"
+      },
+      "RegistrationConfirmationChallengeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "资源 ID"
+          },
+          "token": {
+            "type": "string",
+            "title": "一次性确认令牌"
+          },
+          "summary_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "冻结摘要哈希"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "summary_hash"
+        ],
+        "title": "注册提交确认挑战响应"
+      },
+      "RegistrationConfirmationRequest": {
+        "properties": {
+          "confirmation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "确认记录 ID"
+          },
+          "token": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "一次性确认令牌"
+          },
+          "summary_hash": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 64,
+            "title": "冻结摘要哈希"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation_id",
+          "token",
+          "summary_hash"
+        ],
+        "title": "注册提交确认请求"
+      },
+      "RegistrationHandoffRequest": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "captcha",
+              "mfa",
+              "email_verification"
+            ],
+            "title": "原因"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "注册浏览器人工接管请求"
       },
       "RegistrationHandoffResponse": {
         "properties": {

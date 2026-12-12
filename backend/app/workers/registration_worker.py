@@ -515,7 +515,6 @@ class RegistrationWorker:
         receipt = registration_handoff(
             "HANDOFF_MANUAL_REVIEW", portal.final_url if portal else ""
         )
-        )
         return RegistrationExecutionResult(receipt.status, receipt.checkpoint)
 
     def _revalidate_claimed(self, task_id: UUID | str) -> None:

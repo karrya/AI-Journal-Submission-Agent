@@ -176,6 +176,8 @@ class SubmissionResponse(OutputModel):
     round_number: int = Field(ge=1)
     status: SubmissionStatus
     platform_code: str
+    automation_enabled: bool
+    required_declarations: list[str]
     external_manuscript_id: str | None
     external_status: str | None
     notes: str | None

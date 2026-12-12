@@ -20924,6 +20924,17 @@
             "type": "string",
             "title": "平台代码"
           },
+          "automation_enabled": {
+            "type": "boolean",
+            "title": "是否启用 Editorial Manager 自动化"
+          },
+          "required_declarations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "必须逐项确认的投稿声明"
+          },
           "external_manuscript_id": {
             "anyOf": [
               {
@@ -21024,6 +21035,8 @@
           "round_number",
           "status",
           "platform_code",
+          "automation_enabled",
+          "required_declarations",
           "external_manuscript_id",
           "external_status",
           "notes",

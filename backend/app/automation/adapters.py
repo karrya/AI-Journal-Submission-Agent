@@ -53,6 +53,10 @@ class AdapterContext:
     declarations: dict[str, bool]
     files: tuple[FrozenUpload, ...]
     checkpoint: dict[str, Any]
+    journal_id: str | None = None
+    journal_name: str | None = None
+    portal_id: str | None = None
+    manuscript_version_id: str | None = None
 
 
 @dataclass(frozen=True)

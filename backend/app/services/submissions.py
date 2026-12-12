@@ -9,6 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.automation.editorial_manager_config import required_declaration_names
+from app.core.config import get_settings
 from app.models import (
     Author,
     Journal,
@@ -136,7 +138,8 @@ class SubmissionService:
         publisher = (
             self.db.get(Publisher, journal.publisher_id) if journal is not None else None
         )
-        if journal is None or publisher is None:
+        portal = self.db.get(JournalSubmissionPortal, submission.portal_id)
+        if journal is None or publisher is None or portal is None:
             raise _not_found()
         values = {
             field: getattr(submission, field)
@@ -162,7 +165,28 @@ class SubmissionService:
         values.update(
             journal_name=journal.name,
             publisher_name=publisher.name,
-            allowed_transitions=self.workflow.allowed_targets(submission.status),
+            automation_enabled=(
+                get_settings().submission_em_automation_enabled
+                and portal.platform_code == "EDITORIAL_MANAGER"
+                and portal.adapter_support_status == "SUPPORTED"
+                and portal.support_status == "SUPPORTED"
+                and portal.verification_status == "VERIFIED"
+            ),
+            required_declarations=required_declaration_names(
+                portal.adapter_capability_config
+            ),
+            allowed_transitions=(
+                []
+                if self.db.scalar(
+                    select(SubmissionTask.id)
+                    .where(
+                        SubmissionTask.submission_id == submission.id,
+                        SubmissionTask.active_scope == "BLOCKED",
+                    )
+                    .limit(1)
+                )
+                else self.workflow.allowed_targets(submission.status)
+            ),
         )
         for field in ("submitted_at", "last_checked_at", "created_at", "updated_at"):
             values[field] = _utc(values[field])
@@ -480,6 +504,12 @@ class SubmissionService:
             )
             if not payload.note or not payload.note.strip():
                 raise _validation("状态流转备注不能为空")
+            if self.repository.active_task(submission_id=submission.id) is not None:
+                raise AppError(
+                    409,
+                    "SUBMISSION_TASK_ACTIVE",
+                    "活动投稿任务只能通过专用取消、确认或核查动作处理",
+                )
             if payload.target == "submitted" and payload.submitted_at is None:
                 raise _validation("人工登记已投稿时必须提供实际投稿时间")
             submitted_at = payload.submitted_at

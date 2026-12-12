@@ -123,6 +123,7 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     )
     browser_handoff_id: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     automation_checkpoint: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    form_snapshot: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     idempotency_key: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
     blocking_scope: Mapped[str | None] = mapped_column(
         VARCHAR(7),

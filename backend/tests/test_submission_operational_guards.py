@@ -5,6 +5,7 @@ import pytest
 from app.automation.adapters import AdapterExecutionError
 from app.automation.registry import AdapterRegistry
 from app.core.config import get_settings
+from app.services.credentials import MacOSKeychainCredentialStore
 from app.workers.run_submission_worker import (
     build_submission_worker_from_settings,
     validate_submission_portal,
@@ -104,3 +105,24 @@ def test_portal_contract_rejects_adapter_version_mismatch():
     config["adapter_version"] = "2.0.0"
     with pytest.raises(RuntimeError, match="version"):
         validate_submission_portal(portal(adapter_capability_config=config))
+
+
+def test_api_and_worker_share_the_default_keychain_namespace(
+    monkeypatch, tmp_path
+):
+    get_settings.cache_clear()
+    api_store = MacOSKeychainCredentialStore(storage_root=tmp_path)
+    reference = api_store.put(
+        login_name="author@example.test", secret="cross-process-test-secret"
+    )
+    monkeypatch.setattr(
+        "app.workers.run_submission_worker.keyring.get_keyring", lambda: object()
+    )
+    monkeypatch.setattr(
+        "app.workers.run_submission_worker.validate_operational_portals",
+        lambda engine: None,
+    )
+
+    worker = build_submission_worker_from_settings(engine=object(), worker_id="reader")
+
+    assert worker.credentials.get(reference) == "cross-process-test-secret"

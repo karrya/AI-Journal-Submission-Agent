@@ -33,6 +33,7 @@ from app.models import (
     Journal,
     JournalSubmissionPortal,
     Publisher,
+    RegistrationConfirmation,
     RegistrationMailboxAuthorization,
     RegistrationTask,
     User,
@@ -60,6 +61,7 @@ from app.services.registration_admission import (
 from app.services.registration_authorization import require_registration_consent
 from app.services.registration_confirmation import ConfirmationService
 from app.services.registration_workflow import RegistrationWorkflowService
+from app.services.submission_automation import require_em_automation_enabled
 
 _AUDIT_FIELDS = frozenset(
     {
@@ -500,6 +502,8 @@ class RegistrationService:
     def _create_task(
         self, payload: RegistrationTaskCreate, target_id: str
     ) -> tuple[RegistrationTask, bool]:
+        if payload.platform_code == "EDITORIAL_MANAGER":
+            require_em_automation_enabled()
         self._require_consent(str(payload.author_id), str(payload.authorization_id))
         existing = self.repository.task_by_idempotency(payload.idempotency_key)
         if existing is not None:
@@ -969,6 +973,21 @@ class RegistrationService:
     ) -> RegistrationTask:
         try:
             task = self._task_for_update(task_id)
+            consumed = self.db.scalar(
+                select(RegistrationConfirmation.id)
+                .where(
+                    RegistrationConfirmation.task_id == task.id,
+                    RegistrationConfirmation.action_type == "SUBMIT_REGISTRATION",
+                    RegistrationConfirmation.consumed_at.is_not(None),
+                )
+                .limit(1)
+            )
+            if consumed is not None or task.last_external_action is not None:
+                raise AppError(
+                    409,
+                    "PLATFORM_RECONCILIATION_REQUIRED",
+                    "注册确认已消费或外部动作已开始，不能普通取消",
+                )
             before = {"task_status": task.task_status, "retryable": task.retryable}
             self.workflow.cancel(task, actor_id=self.user.id, reason=reason)
             self._audit(
@@ -1248,7 +1267,6 @@ class RegistrationService:
                     task.browser_handoff_id
                 )
             self.workflow.resume(task, actor_id=self.user.id)
-            task.browser_handoff_id = None
             self._audit(
                 action="registration.handoff.resume",
                 target_id=task.id,

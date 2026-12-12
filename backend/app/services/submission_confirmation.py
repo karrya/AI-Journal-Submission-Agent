@@ -130,7 +130,9 @@ class SubmissionConfirmationService:
             summary_hash=confirmation_summary_hash(task),
             evidence_ids=[UUID(item) for item in evidence_ids],
             allowed_actions=(
-                ["confirm_submission"] if task.task_status == _WAITING_STATE else []
+                ["confirm_submission"]
+                if task.task_status == _WAITING_STATE and evidence_ids
+                else []
             ),
         )
 
@@ -147,6 +149,16 @@ class SubmissionConfirmationService:
                 raise _invalid_state()
             if task.confirmation_summary is None:
                 raise _invalid_confirmation()
+            if self.db.scalar(
+                select(SubmissionEvidence.id)
+                .where(SubmissionEvidence.submission_task_id == task.id)
+                .limit(1)
+            ) is None:
+                raise AppError(
+                    409,
+                    "CONFIRMATION_EVIDENCE_REQUIRED",
+                    "最终确认前必须保存提交前证据",
+                )
             token = secrets.token_urlsafe(32)
             record = SubmissionConfirmation(
                 submission_id=task.submission_id,

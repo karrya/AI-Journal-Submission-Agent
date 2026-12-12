@@ -118,7 +118,7 @@ class FakeHandoff:
         self.opened = []
         self.completed = []
 
-    def open(self, request):
+    def open(self, request, browser=None):
         self.opened.append(request)
 
     def complete(self, handoff_id):
@@ -135,6 +135,7 @@ def em_registration(
     fake_keyring,
     em_server,
     test_storage_root,
+    enable_submission_automation,
 ):
     install_registration_pages(em_server)
     journal_account.status = "pending_verification"

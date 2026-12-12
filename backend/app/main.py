@@ -377,6 +377,8 @@ _OPENAPI_FIELD_TITLES = {
     "attempt_count": "已尝试次数",
     "completed_at": "完成时间",
     "allowed_transitions": "可执行的投稿状态流转",
+    "automation_enabled": "是否启用 Editorial Manager 自动化",
+    "required_declarations": "必须逐项确认的投稿声明",
     "round_number": "投稿轮次",
     "external_manuscript_id": "外部稿件编号",
     "external_status": "外部状态",

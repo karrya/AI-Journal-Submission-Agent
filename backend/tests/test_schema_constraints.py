@@ -273,7 +273,7 @@ EXPECTED_NEW_COLUMNS = {
         "cancel_requested", "last_external_action", "external_evidence_ref",
         "entry_source", "trust_domain_set", "channel_mode", "channel_plan",
         "mailbox_authorization_id", "email_message_hash",
-        "browser_handoff_id", "automation_checkpoint", "idempotency_key",
+        "browser_handoff_id", "automation_checkpoint", "form_snapshot", "idempotency_key",
         "error_code", "error_message",
         "blocking_scope", "started_at", "last_activity_at", "completed_at",
         "created_at", "updated_at",
@@ -490,6 +490,7 @@ def test_column_types_json_and_immutable_timestamps_match_the_contract():
         ("registration_tasks", "trust_domain_set"),
         ("registration_tasks", "channel_plan"),
         ("registration_tasks", "automation_checkpoint"),
+        ("registration_tasks", "form_snapshot"),
     }
     actual_json_columns = {
         (table_name, column.name)

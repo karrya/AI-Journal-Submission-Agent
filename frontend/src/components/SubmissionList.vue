@@ -23,7 +23,7 @@ function isEditorialManager(item: Submission): boolean {
 }
 
 function canPrepare(item: Submission): boolean {
-  return isEditorialManager(item) && ['planned', 'revision_requested'].includes(item.status)
+  return isEditorialManager(item) && item.automation_enabled === true && ['planned', 'revision_requested'].includes(item.status)
 }
 
 function formatDateTime(value: string | null): string {

@@ -25,7 +25,7 @@ const selectedVersionId = ref(props.versions[0]?.id ?? '')
 const selectedAccountId = ref('')
 const newLoginName = ref('')
 const newPassword = ref('')
-const originalWork = ref(true)
+const declarations = reactive<Record<string, boolean>>({})
 const files = ref<ManuscriptFile[]>([])
 const included = reactive<Record<string, boolean>>({})
 const purposes = reactive<Record<string, string>>({})
@@ -35,6 +35,17 @@ let loadSequence = 0
 
 const creatingAccount = computed(() => selectedAccountId.value === '__new__')
 const selectedFiles = computed(() => files.value.filter((file) => included[file.id]))
+const requiredDeclarations = computed(() => props.submission.required_declarations?.length
+  ? props.submission.required_declarations
+  : ['original_work'])
+const declarationsComplete = computed(() => requiredDeclarations.value.every(
+  (name) => declarations[name] === true,
+))
+
+watch(requiredDeclarations, (names) => {
+  for (const key of Object.keys(declarations)) delete declarations[key]
+  for (const name of names) declarations[name] = false
+}, { immediate: true })
 
 watch(selectedVersionId, async (versionId) => {
   const sequence = ++loadSequence
@@ -60,8 +71,8 @@ watch(selectedVersionId, async (versionId) => {
 function submit(): void {
   errorMessage.value = ''
   if (props.submitting || loadingFiles.value) return
-  if (!selectedVersionId.value || !selectedAccountId.value || !originalWork.value) {
-    errorMessage.value = '请选择稿件版本和账号，并确认原创声明。'
+  if (!selectedVersionId.value || !selectedAccountId.value || !declarationsComplete.value) {
+    errorMessage.value = '请选择稿件版本和账号，并逐项确认全部声明。'
     return
   }
   if (creatingAccount.value && (!newLoginName.value.trim() || !newPassword.value)) {
@@ -84,7 +95,7 @@ function submit(): void {
     manuscript_version_id: selectedVersionId.value,
     journal_account_id: creatingAccount.value ? '' : selectedAccountId.value,
     idempotency_key: globalThis.crypto.randomUUID(),
-    declarations: { original_work: true },
+    declarations: { ...declarations },
     files: selectedFiles.value.map((file) => ({
       manuscript_file_id: file.id,
       purpose: purposes[file.id] || 'main_document',
@@ -139,9 +150,9 @@ function submit(): void {
         @click="emit('revoke-session', item)"
       >撤销已保存会话</button>
     </div>
-    <label class="checkbox-label">
-      <input v-model="originalWork" data-test="prepare-original-work" type="checkbox" :disabled="submitting">
-      我确认这是可提交的原创稿件，且声明与目标期刊政策一致
+    <label v-for="name in requiredDeclarations" :key="name" class="checkbox-label">
+      <input v-model="declarations[name]" :data-test="`prepare-${name}`" type="checkbox" :disabled="submitting">
+      我明确同意 {{ name }} 声明，并确认其与目标期刊政策一致
     </label>
     <p v-if="loadingFiles">正在加载版本文件…</p>
     <table v-else-if="files.length">

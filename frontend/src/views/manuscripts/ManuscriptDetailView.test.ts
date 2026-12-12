@@ -84,7 +84,7 @@ function submissionRecord(overrides: Partial<Submission> = {}): Submission {
   return {
     id: 'submission-1', manuscript_id: 'm1', author_id: 'a1', journal_id: 'journal-1',
     journal_name: 'Journal A', publisher_name: 'Publisher A', portal_id: 'portal-1',
-    platform_code: 'EDITORIAL_MANAGER', round_number: 1, status: 'planned',
+    platform_code: 'EDITORIAL_MANAGER', automation_enabled: true, required_declarations: ['original_work'], round_number: 1, status: 'planned',
     external_manuscript_id: null, external_status: null, notes: null, submitted_at: null,
     last_checked_at: null, allowed_transitions: ['submitted', 'cancelled'],
     created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', created_by: 'u1',

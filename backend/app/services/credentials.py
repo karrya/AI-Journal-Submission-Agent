@@ -16,7 +16,7 @@ from keyring.errors import PasswordDeleteError
 
 from app.core.config import get_settings
 
-DEFAULT_KEYCHAIN_SERVICE = "ai-journal-submission-agent"
+DEFAULT_KEYCHAIN_SERVICE = "academic-submission-agent"
 
 
 class CredentialStoreError(RuntimeError):
@@ -34,12 +34,12 @@ class CredentialStore(Protocol):
 class MacOSKeychainCredentialStore:
     def __init__(
         self,
-        keyring=None,  # noqa: F811  # 保留既有依赖注入参数名
-        service: str = DEFAULT_KEYCHAIN_SERVICE,
+        keyring=None,
+        service: str | None = None,
         storage_root: str | Path | None = None,
     ):
         self._injected_keyring = keyring
-        self.service = service
+        self.service = service or get_settings().submission_keychain_service
         root = Path(storage_root or get_settings().storage_root).expanduser().resolve()
         self.pending_root = root / "accounts" / ".credential-deletions"
 

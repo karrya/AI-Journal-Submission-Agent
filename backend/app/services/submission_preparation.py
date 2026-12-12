@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
+from app.automation.editorial_manager_config import required_declaration_names
 from app.models import (
     Author,
     AuthorAuthorization,
@@ -32,6 +33,7 @@ from app.repositories.authorizations import AuthorizationRepository
 from app.services.permissions import Permission
 from app.services.registration_authorization import require_registration_consent
 from app.services.storage import StorageService
+from app.services.submission_automation import require_em_automation_enabled
 from app.services.submissions import SubmissionService, _not_found, _validation
 
 _PREPARE_AUDIT_FIELDS = frozenset(
@@ -104,17 +106,14 @@ class SubmissionPreparationService(SubmissionService):
 
     @staticmethod
     def _required_declarations(capability_config: dict | None) -> set[str]:
-        config = capability_config or {}
-        configured = config.get("required_declarations", [])
-        if not isinstance(configured, list) or not all(
-            isinstance(item, str) and item for item in configured
-        ):
+        try:
+            return set(required_declaration_names(capability_config))
+        except ValueError:
             raise AppError(
                 409,
                 "PLATFORM_ADAPTER_NOT_SUPPORTED",
                 "投稿适配器的声明配置无效",
-            )
-        return {"original_work", *configured}
+            ) from None
 
     @staticmethod
     def _validate_supported_portal(
@@ -299,6 +298,7 @@ class SubmissionPreparationService(SubmissionService):
         task.current_step = "WAITING_FOR_ACCOUNT_REGISTRATION"
 
     def prepare(self, submission_id: str, payload: SubmissionPrepare) -> SubmissionTask:
+        require_em_automation_enabled()
         submission_id = str(submission_id)
         request_material = self._request_material(submission_id, payload)
         request_hash = canonical_payload_hash(request_material)

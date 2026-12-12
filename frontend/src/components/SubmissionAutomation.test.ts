@@ -21,7 +21,7 @@ function success(config: InternalAxiosRequestConfig, data: unknown, status = 200
 const submission: Submission = {
   id: 'submission-1', manuscript_id: 'm1', author_id: 'author-1', journal_id: 'journal-1',
   journal_name: 'Journal A', publisher_name: 'Publisher A', portal_id: 'portal-1',
-  platform_code: 'EDITORIAL_MANAGER', round_number: 1, status: 'planned',
+  platform_code: 'EDITORIAL_MANAGER', automation_enabled: true, required_declarations: ['original_work'], round_number: 1, status: 'planned',
   external_manuscript_id: null, external_status: null, notes: null, submitted_at: null,
   last_checked_at: null, allowed_transitions: [], created_at: '2026-11-01T00:00:00Z',
   updated_at: '2026-11-01T00:00:00Z', created_by: 'user-1',
@@ -70,6 +70,7 @@ const confirmationContext: SubmissionConfirmationContext = {
   submission_id: submission.id, task_id: 'task-1', task_status: 'NEEDS_SUBMISSION_CONFIRMATION',
   summary: {
     title: 'Frozen title', account: 'a***@example.test', manuscript_version_id: version.id,
+    journal_id: submission.journal_id, journal_name: submission.journal_name, portal_id: submission.portal_id,
     authors: version.metadata_snapshot.authors,
     files: [{ purpose: 'main_document', sha256: 'a'.repeat(64) }],
     declarations: { original_work: true },
@@ -102,6 +103,7 @@ describe('submission automation components', () => {
     expect(wrapper.get('option[value="disabled"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-test="prepare-account"]').setValue(account.id)
+    await wrapper.get('[data-test="prepare-original_work"]').setValue(true)
     await wrapper.get('[data-test="file-purpose-file-1"]').setValue('cover_letter')
     await wrapper.get('[data-test="prepare-form"]').trigger('submit')
 
@@ -126,6 +128,27 @@ describe('submission automation components', () => {
     })
     expect(wrapper.text()).not.toContain('new-secret-password')
     expect((wrapper.get('[data-test="new-password"]').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('requires every configured declaration in the preparation payload', async () => {
+    const wrapper = mount(SubmissionPrepareForm, {
+      props: {
+        submission: { ...submission, required_declarations: ['original_work', 'journal_policy'] },
+        versions: [version], accounts: [account], loadFiles: vi.fn().mockResolvedValue([manuscriptFile]),
+      },
+    })
+    await flushPromises()
+    await wrapper.get('[data-test="prepare-account"]').setValue(account.id)
+    await wrapper.get('[data-test="prepare-form"]').trigger('submit')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+
+    await wrapper.get('[data-test="prepare-original_work"]').setValue(true)
+    await wrapper.get('[data-test="prepare-journal_policy"]').setValue(true)
+    await wrapper.get('[data-test="prepare-form"]').trigger('submit')
+
+    expect((wrapper.emitted('submit')?.[0][0] as { declarations: Record<string, boolean> }).declarations).toEqual({
+      original_work: true, journal_policy: true,
+    })
   })
 
   it('requires both confirmations and one challenge before final submission', async () => {
@@ -166,6 +189,23 @@ describe('submission automation components', () => {
     expect(wrapper.emitted('confirmed')).toHaveLength(1)
     wrapper.unmount()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:confirmation-evidence')
+  })
+
+  it('blocks final confirmation when required evidence cannot be viewed', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/submissions/submission-1/evidence/evidence-1') throw new Error('denied')
+      return success(config, {})
+    })
+    const wrapper = mount(SubmissionConfirmDialog, { props: { context: confirmationContext } })
+    await flushPromises()
+    await wrapper.get('[data-test="material-confirmed"]').setValue(true)
+    await wrapper.get('[data-test="policy-confirmed"]').setValue(true)
+
+    expect(wrapper.get('[data-test="confirm-final-submission"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[role="alert"]').text()).toContain('无法读取提交前证据')
+    expect(adapter.mock.calls.some(([config]) => config.url?.endsWith('/confirmation-challenges'))).toBe(false)
+    expect(wrapper.text()).toContain('Journal A')
+    expect(wrapper.text()).toContain(version.id)
   })
 
   it('polls only active tasks and stops for local handoff and unmount', async () => {

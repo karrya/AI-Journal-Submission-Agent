@@ -273,6 +273,12 @@ class RegistrationWorkflowService:
     ) -> RegistrationTask:
         if task.task_status == "CANCELLED":
             return task
+        if task.last_external_action is not None:
+            raise AppError(
+                409,
+                "PLATFORM_RECONCILIATION_REQUIRED",
+                "涉及外部动作的取消必须先核查平台实际状态",
+            )
         self._transition(task, "CANCELLED", reason=reason)
         task.cancel_requested = True
         return task

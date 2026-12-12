@@ -6,7 +6,7 @@ import logging
 import os
 import signal
 import socket
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from threading import Event
 from urllib.parse import urlsplit
 
@@ -106,6 +106,24 @@ def build_submission_worker_from_settings(*, engine=None, worker_id: str | None 
     )
 
 
+def supervise_submission_workers(workers, stop: Event, *, poll_interval: float) -> None:
+    if not workers:
+        raise ValueError("at least one submission worker is required")
+    with ThreadPoolExecutor(max_workers=len(workers)) as pool:
+        futures = [
+            pool.submit(
+                worker.run_forever,
+                poll_interval=poll_interval,
+                stop_event=stop,
+            )
+            for worker in workers
+        ]
+        wait(futures, return_when=FIRST_EXCEPTION)
+        stop.set()
+        for future in futures:
+            future.result()
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
     settings = get_settings()
@@ -119,26 +137,18 @@ def main() -> None:
     signal.signal(signal.SIGTERM, request_stop)
     base_id = os.environ.get("SUBMISSION_WORKER_ID", default_worker_id())
     try:
-        with ThreadPoolExecutor(
-            max_workers=settings.submission_worker_max_concurrency
-        ) as pool:
-            futures = []
-            for index in range(settings.submission_worker_max_concurrency):
-                worker = build_submission_worker_from_settings(
-                    engine=engine,
-                    worker_id=f"{base_id}:{index + 1}",
-                )
-                futures.append(
-                    pool.submit(
-                        worker.run_forever,
-                        poll_interval=settings.submission_worker_poll_interval,
-                        stop_event=stop,
-                    )
-                )
-            stop.wait()
-            stop.set()
-            for future in futures:
-                future.result()
+        workers = [
+            build_submission_worker_from_settings(
+                engine=engine,
+                worker_id=f"{base_id}:{index + 1}",
+            )
+            for index in range(settings.submission_worker_max_concurrency)
+        ]
+        supervise_submission_workers(
+            workers,
+            stop,
+            poll_interval=settings.submission_worker_poll_interval,
+        )
     finally:
         stop.set()
         engine.dispose()

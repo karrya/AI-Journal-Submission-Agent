@@ -435,3 +435,21 @@ def test_confirmation_api_flow_and_consumed_cancellation_guard(
     cancelled = client.post(f"{base}/cancel")
     assert cancelled.status_code == 409
     assert cancelled.json()["code"] == "CONFIRMATION_CONSUMED"
+
+
+def test_final_confirmation_requires_pre_submit_evidence(
+    db_session, waiting_submission_task, operator
+):
+    for evidence in db_session.scalars(
+        select(SubmissionEvidence).where(
+            SubmissionEvidence.submission_task_id == waiting_submission_task.id
+        )
+    ):
+        db_session.delete(evidence)
+    db_session.commit()
+    service = SubmissionConfirmationService(db_session)
+
+    assert service.context(task=waiting_submission_task, user=operator).allowed_actions == []
+    with pytest.raises(AppError) as caught:
+        service.create_challenge(task=waiting_submission_task, user=operator)
+    assert caught.value.code == "CONFIRMATION_EVIDENCE_REQUIRED"

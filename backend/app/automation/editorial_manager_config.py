@@ -51,6 +51,22 @@ _UPLOAD_SELECTORS = frozenset(
 _OPTIONAL_SELECTORS = frozenset({"author_gender"})
 _ALLOWED_SELECTORS = _FIXED_SELECTORS | _UPLOAD_SELECTORS | _OPTIONAL_SELECTORS
 _DECLARATION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def required_declaration_names(capability_config: dict | None) -> list[str]:
+    configured = (capability_config or {}).get(
+        "required_declarations", ["original_work"]
+    )
+    if (
+        not isinstance(configured, list)
+        or not configured
+        or len(set(configured)) != len(configured)
+        or any(not isinstance(item, str) or not _DECLARATION_NAME.fullmatch(item) for item in configured)
+    ):
+        raise ValueError("required declarations must be unique known field names")
+    return list(configured)
+
+
 _REGISTRATION_SELECTORS = frozenset(
     {
         "challenges",

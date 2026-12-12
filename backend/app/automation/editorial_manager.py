@@ -321,6 +321,10 @@ class EditorialManagerAdapter:
             "files": files,
             "account": context.login_name,
             "external_manuscript_id": draft_id,
+            "journal_id": context.journal_id,
+            "journal_name": context.journal_name,
+            "portal_id": context.portal_id,
+            "manuscript_version_id": context.manuscript_version_id,
         }
 
     @staticmethod

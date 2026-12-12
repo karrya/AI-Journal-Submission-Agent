@@ -54,6 +54,7 @@ def registration_confirmation_summary(task: RegistrationTask) -> dict[str, Any]:
         "journal_account_id": task.journal_account_id,
         "adapter_code": task.adapter_code,
         "adapter_version": task.adapter_version,
+        **({"form_snapshot": task.form_snapshot} if task.form_snapshot is not None else {}),
     }
 
 
@@ -182,6 +183,8 @@ class EditorialManagerRegistrationExecutor:
                 RegistrationTask.id == task.id,
                 RegistrationTask.task_status == "PROCESSING",
                 RegistrationTask.worker_id == task.worker_id,
+                RegistrationTask.cancel_requested.is_(False),
+                RegistrationTask.lease_expires_at > now,
                 RegistrationTask.last_external_action.is_(None),
             )
             .values(
@@ -198,6 +201,21 @@ class EditorialManagerRegistrationExecutor:
         session.commit()
         task.last_external_action = "SUBMIT"
         task.current_step = "SUBMITTING"
+
+    @staticmethod
+    def _assert_click_allowed(task: RegistrationTask, session) -> None:
+        allowed = session.scalar(
+            select(RegistrationTask.id).where(
+                RegistrationTask.id == task.id,
+                RegistrationTask.task_status == "PROCESSING",
+                RegistrationTask.worker_id == task.worker_id,
+                RegistrationTask.cancel_requested.is_(False),
+                RegistrationTask.lease_expires_at > utc_now(),
+                RegistrationTask.last_external_action == "SUBMIT",
+            )
+        )
+        if allowed is None:
+            raise EditorialManagerRegistrationExecutor._error("REGISTRATION_LEASE_LOST")
 
     @staticmethod
     def _resume_linked_submission(
@@ -272,7 +290,15 @@ class EditorialManagerRegistrationExecutor:
             origin = self._origin(portal)
             registration_url = f"{origin}{registration.path}"
             browser = self.browser_factory(policy)
+            restored_state = (
+                self.handoff.take_session(task.browser_handoff_id)
+                if task.browser_handoff_id
+                else None
+            )
             with browser as controlled:
+                if restored_state is not None:
+                    controlled._new_context(storage_state=restored_state)
+                    task.browser_handoff_id = None
                 controlled.goto(registration_url)
                 self._assert_url(controlled, registration_url)
                 try:
@@ -296,7 +322,7 @@ class EditorialManagerRegistrationExecutor:
                         portal_url=registration_url,
                         allowed_hosts=tuple(portal.adapter_allowed_domains or []),
                     )
-                    self.handoff.open(request)
+                    self.handoff.open(request, browser=controlled)
                     return RegistrationExecutionResult(
                         "NEEDS_MANUAL_ACTION",
                         checkpoint={
@@ -312,22 +338,43 @@ class EditorialManagerRegistrationExecutor:
                     registration.selectors["login_name"], account.login_name
                 )
                 controlled.fill(registration.selectors["password"], secret)
-                evidence_ref = self._evidence(
-                    task.id,
-                    "before-registration-submit",
-                    controlled.screenshot(),
+                previous = task.form_snapshot or {}
+                form_changed = (
+                    previous.get("display_name") != author.display_name
+                    or previous.get("login_name") != account.login_name
+                    or not previous.get("evidence_sha256")
+                    or not task.external_evidence_ref
                 )
+                evidence_ref: str | None
+                if form_changed:
+                    evidence_content = controlled.screenshot()
+                    evidence_ref = self._evidence(
+                        task.id,
+                        "before-registration-submit",
+                        evidence_content,
+                    )
+                    task.form_snapshot = {
+                        "display_name": author.display_name,
+                        "login_name": account.login_name,
+                        "evidence_sha256": hashlib.sha256(evidence_content).hexdigest(),
+                    }
+                    task.external_evidence_ref = evidence_ref
+                else:
+                    evidence_ref = task.external_evidence_ref
                 if not self._consumed_confirmation(task, session):
                     return RegistrationExecutionResult(
                         "READY_TO_SUBMIT",
                         checkpoint={
                             "current_step": "WAITING_SUBMISSION_CONFIRMATION",
                             "external_evidence_ref": evidence_ref,
+                            "form_snapshot": task.form_snapshot,
+                            "browser_handoff_id": None,
                         },
                     )
 
                 # This committed marker makes every later exception non-replayable.
                 self._commit_external_marker(task, session)
+                self._assert_click_allowed(task, session)
                 controlled.click(registration.selectors["submit"])
                 try:
                     account_id = controlled.text(
@@ -361,6 +408,7 @@ class EditorialManagerRegistrationExecutor:
                     checkpoint={
                         "current_step": "COMPLETED",
                         "external_evidence_ref": receipt_ref,
+                        "browser_handoff_id": None,
                     },
                 )
         except (RegistrationExecutionError, AppError):

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import axios from 'axios'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   confirmSubmissionWithChallenge,
   downloadSubmissionEvidence,
@@ -19,10 +19,16 @@ const policyConfirmed = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const evidenceUrl = ref('')
+const canConfirm = computed(() => Boolean(
+  evidenceUrl.value && materialConfirmed.value && policyConfirmed.value && !busy.value,
+))
 
 onMounted(async () => {
   const evidenceId = props.context.evidence_ids[0]
-  if (!evidenceId) return
+  if (!evidenceId) {
+    errorMessage.value = '缺少提交前证据，不能执行最终确认。'
+    return
+  }
   try {
     const blob = await downloadSubmissionEvidence(props.context.submission_id, evidenceId)
     evidenceUrl.value = URL.createObjectURL(blob)
@@ -36,7 +42,7 @@ onBeforeUnmount(() => {
 })
 
 async function confirm(): Promise<void> {
-  if (busy.value || !materialConfirmed.value || !policyConfirmed.value) return
+  if (busy.value || !canConfirm.value) return
   busy.value = true
   errorMessage.value = ''
   try {
@@ -60,8 +66,9 @@ async function confirm(): Promise<void> {
     <p><strong>只能确认当前冻结材料。</strong>确认后 Worker 才会执行一次最终 Submit；结果不明时必须人工核查。</p>
     <dl class="detail-grid">
       <div><dt>稿件标题</dt><dd>{{ context.summary.title || '—' }}</dd></div>
+      <div><dt>目标期刊</dt><dd>{{ context.summary.journal_name || context.summary.journal_id || '—' }}</dd></div>
       <div><dt>投稿账号</dt><dd>{{ context.summary.account || '—' }}</dd></div>
-      <div><dt>冻结版本</dt><dd>{{ context.summary.manuscript_version_id || context.summary.external_manuscript_id || '—' }}</dd></div>
+      <div><dt>冻结版本</dt><dd>{{ context.summary.manuscript_version_id || '—' }}</dd></div>
       <div><dt>摘要哈希</dt><dd><code>{{ context.summary_hash }}</code></dd></div>
     </dl>
     <h3>冻结作者</h3>
@@ -87,7 +94,7 @@ async function confirm(): Promise<void> {
         class="action-button action-button--create"
         type="button"
         data-test="confirm-final-submission"
-        :disabled="busy || !materialConfirmed || !policyConfirmed"
+        :disabled="!canConfirm"
         @click="confirm"
       >{{ busy ? '正在确认…' : '确认最终投稿' }}</button>
       <button class="action-button action-button--neutral" type="button" :disabled="busy" @click="emit('cancel')">取消</button>

@@ -61,7 +61,7 @@ describe('SubmissionList', () => {
 
   it('offers automation only for Editorial Manager and emits task details', async () => {
     const wrapper = mount(SubmissionList, {
-      props: { items: [{ ...submission, platform_code: 'EDITORIAL_MANAGER', status: 'planned' }] },
+      props: { items: [{ ...submission, platform_code: 'EDITORIAL_MANAGER', automation_enabled: true, status: 'planned' }] },
     })
 
     await wrapper.get('[data-test="prepare-submission"]').trigger('click')

@@ -16,6 +16,8 @@ export interface Submission {
   publisher_name: string
   portal_id: string
   platform_code: string
+  automation_enabled?: boolean
+  required_declarations?: string[]
   round_number: number
   status: SubmissionStatus
   external_manuscript_id: string | null
@@ -127,6 +129,9 @@ export interface SubmissionConfirmationContext {
     title?: string
     account?: string
     manuscript_version_id?: string
+    journal_id?: string
+    journal_name?: string
+    portal_id?: string
     authors?: ManuscriptAuthor[]
     files?: Array<{ purpose: string; sha256: string }>
     declarations?: Record<string, boolean>

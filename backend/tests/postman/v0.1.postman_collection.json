@@ -1787,7 +1787,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"HTTP 409 automation disabled\", function () { pm.response.to.have.status(409); });",
                   "const body = pm.response.json();",
                   "pm.test(\"standard error contract\", function () {",
                   "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",

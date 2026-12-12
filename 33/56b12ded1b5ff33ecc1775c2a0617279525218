@@ -1,0 +1,47 @@
+backend/tests/postman/v0.1.postman_collection.json
+  s_1a5b64cad0d7ba::t_07b6f650ed62b3 1553-2051
+scripts/dev_submission_worker.sh
+  s_1a5b64cad0d7ba::t_7160c42e4d9597 1-6
+README.md
+  s_1a5b64cad0d7ba::t_0b765be4198693 3,29,42-59
+backend/app/automation/browser.py
+  s_1a5b64cad0d7ba::t_8a6a26b5246405 6,27-30
+backend/app/core/config.py
+  s_1a5b64cad0d7ba::t_ef7869d81bae7b 28-32
+backend/app/services/credentials.py
+  s_1a5b64cad0d7ba::t_efdaeb33b66987 49
+backend/app/services/submission_accounts.py
+  s_1a5b64cad0d7ba::t_3a84cd5095aa05 4-5,17,44-51,142-144,146,154
+backend/app/services/submission_confirmation.py
+  s_1a5b64cad0d7ba::t_7ee49839376981 9,126-127,131
+backend/app/services/submission_preparation.py
+  s_1a5b64cad0d7ba::t_a3699e2e6a69a2 451
+backend/app/workers/run_submission_worker.py
+  s_1a5b64cad0d7ba::t_c66b199078432c 1-148
+backend/tests/postman/evidence.json
+  s_1a5b64cad0d7ba::t_c510b977d8e0db 1
+backend/tests/test_submission_operational_guards.py
+  s_1a5b64cad0d7ba::t_fd7854be3a6a35 1-106
+docs/runbooks/editorial-manager-live-validation.md
+  s_1a5b64cad0d7ba::t_56fe40791fc300 1-34
+scripts/dev_services.sh
+  s_1a5b64cad0d7ba::t_17963da17b4ca2 9,13,29,82,105,111,125,148
+scripts/test_api.sh
+  s_1a5b64cad0d7ba::t_a319948574759f 135-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "3356b12ded1b5ff33ecc1775c2a0617279525218",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

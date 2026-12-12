@@ -1,0 +1,63 @@
+docs/api/v0.1-openapi.json
+  s_1a5b64cad0d7ba::t_86ce8713386068 6555-6874,14104-14178
+backend/alembic/versions/0015_submission_registration_handoff.py
+  s_1a5b64cad0d7ba::t_7604514b9d091d 1-85
+backend/app/api/v1/contract_manifest.py
+  s_1a5b64cad0d7ba::t_3eb4f6b7afdb5b 48-63
+backend/app/api/v1/registration.py
+  s_1a5b64cad0d7ba::t_a6cc7961dcc55d 30-32,513-583
+backend/app/automation/editorial_manager_config.py
+  s_1a5b64cad0d7ba::t_7d387d78b583ef 54-118,132,137
+backend/app/automation/editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_e931cc9281733e 1-377
+backend/app/automation/handoff.py
+  s_1a5b64cad0d7ba::t_12a4c5fd7b7ca2 1-137
+backend/app/main.py
+  s_1a5b64cad0d7ba::t_c7d526d394a04c 62-65,526-528
+backend/app/models/registration.py
+  s_1a5b64cad0d7ba::t_a235abc0c9cd81 60-65
+backend/app/models/submission_automation.py
+  s_1a5b64cad0d7ba::t_855780fe17e7d4 33-35
+backend/app/schemas/registration.py
+  s_1a5b64cad0d7ba::t_2c32c3e40d131e 4,39-54
+backend/app/services/registration.py
+  s_1a5b64cad0d7ba::t_11dc21bf04f232 4,12-18,32,41,451-617
+backend/app/services/registration_admission.py
+  s_1a5b64cad0d7ba::t_13caf6b5b85ef8 4,78-86,88-89
+backend/app/services/registration_workflow.py
+  s_1a5b64cad0d7ba::t_bddcd98a0f85c3 29,38-47,62,75,90-92,258,275-301
+backend/app/services/submission_preparation.py
+  s_1a5b64cad0d7ba::t_c944eb04a0283c 19,22,31,33,238-300,342,450-457
+backend/app/workers/registration_worker.py
+  s_1a5b64cad0d7ba::t_5eb1c49ac0ecb9 453-462
+backend/tests/conftest.py
+  s_1a5b64cad0d7ba::t_9be66505a37a66 68-69
+backend/tests/test_contract_manifest.py
+  s_1a5b64cad0d7ba::t_74cb7cc17fcf92 61-72
+backend/tests/test_editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_e6113c43328d1b 1-321
+backend/tests/test_registration_schema.py
+  s_1a5b64cad0d7ba::t_d86089339eff8e 46
+backend/tests/test_schema_constraints.py
+  s_1a5b64cad0d7ba::t_f89fd2c93fa684 258,647,761
+backend/tests/test_submission_handoff.py
+  s_1a5b64cad0d7ba::t_05f00adf60b525 1-152
+backend/tests/test_submission_schema.py
+  s_1a5b64cad0d7ba::t_9eccd7c0b331a7 35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "1a7ee6e3a7c60e5cf35bfd159dfbcfb0f5b78d38",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

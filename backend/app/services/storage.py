@@ -24,7 +24,7 @@ class StorageService:
     @staticmethod
     def _identifier(value: str) -> str:
         parsed = str(UUID(value))
-        if parsed != value.lower():
+        if parsed != value:
             raise ValueError("存储标识符必须是规范格式的 UUID")
         return parsed
 
@@ -53,6 +53,28 @@ class StorageService:
             / "versions"
             / identifiers[2]
             / f"{identifiers[3]}{extension}"
+        )
+
+    def evidence_relative_path(
+        self, submission_id: str, evidence_id: str, content_type: str
+    ) -> Path:
+        identifiers = [
+            self._identifier(value) for value in (submission_id, evidence_id)
+        ]
+        extensions = {
+            "image/png": "png",
+            "application/json": "json",
+            "text/plain": "txt",
+        }
+        try:
+            extension = extensions[content_type]
+        except KeyError:
+            raise ValueError("不支持的证据文件类型") from None
+        return (
+            Path("submissions")
+            / identifiers[0]
+            / "evidence"
+            / f"{identifiers[1]}.{extension}"
         )
 
     def resolve(self, relative_path: str | Path) -> Path:

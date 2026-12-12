@@ -48,6 +48,13 @@ EXPECTED_TABLES = {
     "manuscript_generation_jobs",
     "manuscript_documents",
     "manuscript_document_renditions",
+    "submissions",
+    "submission_status_history",
+    "journal_accounts",
+    "submission_tasks",
+    "submission_files",
+    "submission_confirmations",
+    "submission_evidence",
 }
 
 NEW_MODELS = {
@@ -66,6 +73,9 @@ NEW_MODELS = {
     "RegistrationTask",
     "RegistrationConfirmation",
     "RegistrationMailboxAuthorization",
+    "Submission",
+    "SubmissionStatusHistory",
+    "JournalAccount",
 }
 
 EXPECTED_NEW_COLUMNS = {
@@ -277,6 +287,21 @@ EXPECTED_NEW_COLUMNS = {
         "imap_port", "use_tls", "username", "credential_ref", "status",
         "created_by", "created_at", "updated_at", "last_used_at",
     },
+    "submissions": {
+        "id", "manuscript_id", "author_id", "journal_id", "portal_id",
+        "round_number", "status", "platform_code", "external_manuscript_id",
+        "external_status", "notes", "submitted_at", "last_checked_at",
+        "active_scope", "created_at", "updated_at", "created_by",
+    },
+    "submission_status_history": {
+        "id", "submission_id", "from_status", "to_status", "source", "task_id",
+        "actor_user_id", "note", "created_at",
+    },
+    "journal_accounts": {
+        "id", "author_id", "portal_id", "login_name", "normalized_login_name",
+        "credential_ref", "retired_credential_ref", "session_ref", "status", "last_login_at",
+        "last_verified_at", "created_at", "updated_at", "created_by",
+    },
     "operation_logs": {
         "id",
         "actor_user_id",
@@ -431,6 +456,7 @@ def test_column_types_json_and_immutable_timestamps_match_the_contract():
                 not in {
                     "worker_id",
                     "platform_account_id",
+                    "external_manuscript_id",
                     "email_message_id",
                     "browser_handoff_id",
                 }
@@ -641,7 +667,8 @@ def test_mig_01_empty_upgrade_head_is_cleanly_repeatable(db_engine):
             name: inspect(db_engine).get_table_options(name) for name in EXPECTED_TABLES
         } == first_options
         with db_engine.connect() as connection:
-            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
             assert connection.scalar(text("SELECT COUNT(*) FROM alembic_version")) == 1
     finally:
         command.upgrade(config, "head")
@@ -755,7 +782,8 @@ def test_invalid_legacy_issn_aborts_before_any_ddl(db_engine, db_session):
     db_session.commit()
     command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
     if previous_url is None:
         os.environ.pop("ALEMBIC_DATABASE_URL", None)
     else:

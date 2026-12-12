@@ -1,3 +1,4 @@
+import importlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -17,6 +18,8 @@ from app.schemas import (
     manuscripts,
     manuscript_pipeline,
     registration,
+    submission_accounts,
+    submissions,
     users,
 )
 from app.schemas.authors import (
@@ -179,6 +182,55 @@ EXPECTED_ROUTES = {
     ("PUT", "/manuscript-documents/{document_id}", "ManuscriptDocumentResponse"),
     ("POST", "/manuscript-documents/{document_id}/approve", "GenerationJobResponse"),
     ("POST", "/manuscript-documents/{document_id}/regenerate", "GenerationJobResponse"),
+    ("GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"),
+    ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
+    ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    ("POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"),
+    (
+        "GET",
+        "/submissions/{submission_id}/confirmation-context",
+        "SubmissionConfirmationContextResponse",
+    ),
+    (
+        "POST",
+        "/submissions/{submission_id}/confirmation-challenges",
+        "SubmissionConfirmationChallengeResponse",
+    ),
+    (
+        "POST",
+        "/submissions/{submission_id}/confirm-submission",
+        "SubmissionTaskResponse",
+    ),
+    ("POST", "/submissions/{submission_id}/reconcile", "SubmissionResponse"),
+    ("POST", "/submissions/{submission_id}/cancel", "SubmissionTaskResponse"),
+    ("POST", "/submissions/{submission_id}/retry", "SubmissionTaskResponse"),
+    ("POST", "/submissions/{submission_id}/resume", "SubmissionTaskResponse"),
+    ("POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"),
+    (
+        "GET",
+        "/submissions/{submission_id}/history",
+        "SubmissionHistoryListResponse",
+    ),
+    (
+        "POST",
+        "/submissions/{submission_id}/evidence",
+        "SubmissionEvidenceResponse",
+    ),
+    (
+        "GET",
+        "/submissions/{submission_id}/evidence/{evidence_id}",
+        "EvidenceContent",
+    ),
+    ("POST", "/manuscripts/{manuscript_id}/archive", "ManuscriptResponse"),
+    ("GET", "/journal-accounts", "JournalAccountPage"),
+    ("POST", "/journal-accounts", "JournalAccountResponse"),
+    ("GET", "/journal-accounts/{account_id}", "JournalAccountResponse"),
+    ("PATCH", "/journal-accounts/{account_id}", "JournalAccountResponse"),
+    (
+        "POST",
+        "/journal-accounts/{account_id}/revoke-session",
+        "JournalAccountResponse",
+    ),
     ("GET", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("PUT", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     ("GET", "/manuscripts/{manuscript_id}/versions", "ManuscriptVersionPage"),
@@ -272,6 +324,73 @@ def test_concrete_manifest_responses_match_openapi_success_schemas():
         }, f"{contract.method} {contract.path}"
 
 
+def test_submission_openapi_contract_uses_dedicated_schemas_and_localized_metadata():
+    document = app.openapi()
+    expected = {
+        "/api/v1/manuscripts/{manuscript_id}/submissions": {
+            "get": ("获取稿件投稿轮次列表", "Page_SubmissionResponse_"),
+            "post": ("创建稿件投稿计划", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}": {
+            "get": ("获取投稿详情", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/prepare": {
+            "post": ("冻结材料并创建投稿准备任务", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirmation-context": {
+            "get": ("获取最终投稿确认上下文", "SubmissionConfirmationContextResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirmation-challenges": {
+            "post": ("签发一次性最终投稿确认挑战", "SubmissionConfirmationChallengeResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/confirm-submission": {
+            "post": ("消费确认并授权最终投稿", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/reconcile": {
+            "post": ("人工核查最终投稿结果", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/cancel": {
+            "post": ("取消投稿自动化任务", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/retry": {
+            "post": ("重试可恢复的投稿自动化任务", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/resume": {
+            "post": ("人工处理后恢复投稿自动化任务", "SubmissionTaskResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/transitions": {
+            "post": ("执行人工投稿状态流转", "SubmissionResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/history": {
+            "get": ("获取投稿状态历史", "SubmissionHistoryListResponse"),
+        },
+        "/api/v1/submissions/{submission_id}/evidence": {
+            "post": ("上传人工投稿证据", "SubmissionEvidenceResponse"),
+        },
+        "/api/v1/manuscripts/{manuscript_id}/archive": {
+            "post": ("归档稿件", "ManuscriptResponse"),
+        },
+    }
+    for path, methods in expected.items():
+        for method, (summary, response_name) in methods.items():
+            operation = document["paths"][path][method]
+            assert operation["summary"] == summary
+            success_status = (
+                "201"
+                if method == "post"
+                and (path.endswith("/submissions") or path.endswith("/evidence"))
+                else "200"
+            )
+            assert operation["responses"][success_status]["content"][
+                "application/json"
+            ]["schema"] == {"$ref": f"#/components/schemas/{response_name}"}
+
+    schemas = document["components"]["schemas"]
+    assert schemas["SubmissionTransition"]["properties"]["target"]["title"] == "目标投稿状态"
+    assert schemas["SubmissionResponse"]["properties"]["round_number"]["title"] == "投稿轮次"
+    assert schemas["SubmissionHistoryResponse"]["properties"]["source"]["title"] == "历史来源"
+
+
 def test_manifest_response_names_resolve_to_schema_exports():
     modules = (
         audit,
@@ -284,7 +403,10 @@ def test_manifest_response_names_resolve_to_schema_exports():
         manuscripts,
         manuscript_pipeline,
         registration,
+        submission_accounts,
+        submissions,
         users,
+        importlib.import_module("app.api.v1.submissions"),
     )
     exported_names = {
         name
@@ -292,7 +414,7 @@ def test_manifest_response_names_resolve_to_schema_exports():
         for name in dir(module)
         if not name.startswith("_")
     }
-    exported_names.update(("FileContent", "None"))
+    exported_names.update(("FileContent", "EvidenceContent", "None"))
     assert {item.response_schema for item in CONTRACTS} <= exported_names
 
 

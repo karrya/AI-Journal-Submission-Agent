@@ -7,6 +7,8 @@ import { expectSaveSuccessToast } from '../../test/toast'
 import { useAuthStore, type User } from '../../stores/auth'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
+import SubmissionCreateForm from '../../components/SubmissionCreateForm.vue'
+import type { Submission } from '../../api/submissions'
 import ManuscriptDetailView from './ManuscriptDetailView.vue'
 
 function success(config: InternalAxiosRequestConfig, data: unknown, status = 200): AxiosResponse {
@@ -65,6 +67,41 @@ const authorOptions = [
   },
 ]
 
+const journals = [
+  {
+    id: 'journal-1', publisher_id: 'publisher-1', name: 'Journal A', platform_code: 'EDITORIAL_MANAGER',
+    issn: null, eissn: null, website_url: null, subject_categories: [], article_types: [], requirements: [],
+    status: 'active', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+  },
+  {
+    id: 'journal-2', publisher_id: 'publisher-2', name: 'Journal B', platform_code: 'MANUAL_PLATFORM',
+    issn: null, eissn: null, website_url: null, subject_categories: [], article_types: [], requirements: [],
+    status: 'active', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+  },
+]
+
+function submissionRecord(overrides: Partial<Submission> = {}): Submission {
+  return {
+    id: 'submission-1', manuscript_id: 'm1', author_id: 'a1', journal_id: 'journal-1',
+    journal_name: 'Journal A', publisher_name: 'Publisher A', portal_id: 'portal-1',
+    platform_code: 'EDITORIAL_MANAGER', round_number: 1, status: 'planned',
+    external_manuscript_id: null, external_status: null, notes: null, submitted_at: null,
+    last_checked_at: null, allowed_transitions: ['submitted', 'cancelled'],
+    created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', created_by: 'u1',
+    ...overrides,
+  }
+}
+
+function submissionReadResponse(config: InternalAxiosRequestConfig): AxiosResponse | null {
+  if (config.method === 'get' && config.url === '/journals') {
+    return success(config, { items: journals, page: 1, page_size: 100, total: journals.length })
+  }
+  if (config.method === 'get' && /^\/manuscripts\/[^/]+\/submissions$/.test(config.url ?? '')) {
+    return success(config, { items: [], page: 1, page_size: 100, total: 0 })
+  }
+  return null
+}
+
 describe('ManuscriptDetailView', () => {
   let adapter: ReturnType<typeof vi.fn<AxiosAdapter>>
 
@@ -72,6 +109,8 @@ describe('ManuscriptDetailView', () => {
     setActivePinia(createPinia())
     useAuthStore().setSession(operator, 'csrf')
     adapter = vi.fn<AxiosAdapter>(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.url === '/manuscripts/m1') return success(config, manuscript)
       if (config.url === '/manuscripts/m1/versions') return success(config, { items: versions, page: 1, page_size: 20, total: 2 })
       if (config.url === '/manuscripts/m1/versions/v2') return success(config, versions[0])
@@ -90,6 +129,174 @@ describe('ManuscriptDetailView', () => {
       global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, teleport: true, transition: false } },
     })
   }
+
+  it('loads and creates multiple journal rounds in the manuscript workspace', async () => {
+    const created: Submission[] = []
+    let manuscriptStatus = 'draft'
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        return success(config, { items: [...created], page: 1, page_size: 100, total: created.length })
+      }
+      if (config.method === 'get' && config.url === '/manuscripts/m1') {
+        return success(config, { ...manuscript, status: manuscriptStatus })
+      }
+      if (config.method === 'get' && /^\/journals\/journal-[12]\/submission-portals$/.test(config.url ?? '')) {
+        const journalId = config.url!.includes('journal-1') ? 'journal-1' : 'journal-2'
+        const number = journalId === 'journal-1' ? 1 : 2
+        return success(config, { items: [{
+          id: `portal-${number}`, journal_id: journalId,
+          platform_code: number === 1 ? 'EDITORIAL_MANAGER' : 'MANUAL_PLATFORM',
+          final_url: `https://journal-${number}.example/submit`,
+        }] })
+      }
+      if (config.method === 'post' && config.url === '/manuscripts/m1/submissions') {
+        const payload = JSON.parse(String(config.data))
+        const number = payload.journal_id === 'journal-1' ? 1 : 2
+        const record = submissionRecord({
+          id: `submission-${number}`, journal_id: payload.journal_id, journal_name: `Journal ${number === 1 ? 'A' : 'B'}`,
+          publisher_name: `Publisher ${number === 1 ? 'A' : 'B'}`, portal_id: payload.portal_id,
+          platform_code: number === 1 ? 'EDITORIAL_MANAGER' : 'MANUAL_PLATFORM', notes: payload.notes,
+        })
+        created.push(record)
+        manuscriptStatus = 'active'
+        return success(config, record, 201)
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="submission-workspace"]').exists()).toBe(true)
+    for (const number of [1, 2]) {
+      await wrapper.find('[data-test="add-submission"]').trigger('click')
+      expect(wrapper.find('[data-test="submission-create-form"]').exists()).toBe(true)
+      await wrapper.get('[data-test="submission-journal"]').setValue(`journal-${number}`)
+      await flushPromises()
+      await wrapper.get('[data-test="submission-portal"]').setValue(`portal-${number}`)
+      await wrapper.get('[data-test="submission-notes"]').setValue(`Target ${number}`)
+      await wrapper.get('[data-test="submission-create-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.find('[data-test="submission-create-form"]').exists()).toBe(false)
+    }
+
+    const workspace = wrapper.get('[data-test="submission-workspace"]').text()
+    expect(workspace).toContain('Journal A')
+    expect(workspace).toContain('Journal B')
+    expect(workspace).toContain('MANUAL_PLATFORM')
+    expect(wrapper.text()).toContain('进行中')
+    expect(adapter.mock.calls.filter(([config]) => config.method === 'post' && config.url === '/manuscripts/m1/submissions')).toHaveLength(2)
+    expect(adapter.mock.calls.filter(([config]) => config.method === 'get' && config.url === '/manuscripts/m1')).toHaveLength(3)
+  })
+
+  it('does not request automation for an unsupported platform', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        const item = submissionRecord({ platform_code: 'MANUAL_PLATFORM' })
+        return success(config, { items: [item], page: 1, page_size: 100, total: 1 })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="submission-workspace"]').text()).toContain('MANUAL_PLATFORM')
+    expect(wrapper.find('[data-test="prepare-submission"]').exists()).toBe(false)
+    expect(adapter.mock.calls.some(([config]) => config.url?.includes('prepare'))).toBe(false)
+  })
+
+  it('locks the status dialog while submitting and refreshes submissions and manuscript state', async () => {
+    let current = submissionRecord()
+    let finishTransition!: () => void
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        return success(config, { items: [current], page: 1, page_size: 100, total: 1 })
+      }
+      if (config.method === 'post' && config.url === '/submissions/submission-1/transitions') {
+        return new Promise<AxiosResponse>((resolve) => {
+          finishTransition = () => {
+            const payload = JSON.parse(String(config.data))
+            current = submissionRecord({
+              status: 'submitted', submitted_at: payload.submitted_at,
+              external_manuscript_id: payload.external_manuscript_id,
+              external_status: payload.external_status, allowed_transitions: ['under_review'],
+            })
+            resolve(success(config, current))
+          }
+        })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+    await wrapper.get('[data-test="status-submission-1"]').trigger('click')
+    await wrapper.get('[data-test="transition-target"]').setValue('submitted')
+    await wrapper.get('[data-test="transition-submitted-at"]').setValue('2026-11-21T08:00')
+    await wrapper.get('[data-test="transition-external-id"]').setValue('EM-2026-1')
+    await wrapper.get('[data-test="transition-external-status"]').setValue('Submitted')
+    await wrapper.get('[data-test="transition-note"]').setValue('Submitted directly')
+    await wrapper.get('[data-test="submission-status-form"]').trigger('submit')
+    await vi.waitFor(() => expect(adapter.mock.calls.some(([config]) => config.url === '/submissions/submission-1/transitions')).toBe(true))
+
+    expect(wrapper.get('[data-test="transition-submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="add-submission"]').attributes('disabled')).toBeDefined()
+    finishTransition()
+    await flushPromises()
+
+    const transition = adapter.mock.calls.find(([config]) => config.url === '/submissions/submission-1/transitions')
+    expect(JSON.parse(String(transition?.[0].data))).toEqual({
+      target: 'submitted', note: 'Submitted directly',
+      submitted_at: new Date('2026-11-21T08:00').toISOString(),
+      external_manuscript_id: 'EM-2026-1', external_status: 'Submitted',
+    })
+    expect(wrapper.find('[data-test="submission-status-form"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="submission-workspace"]').text()).toContain('EM-2026-1')
+    expect(adapter.mock.calls.filter(([config]) => config.method === 'get' && config.url === '/manuscripts/m1/submissions')).toHaveLength(2)
+    expect(adapter.mock.calls.filter(([config]) => config.method === 'get' && config.url === '/manuscripts/m1')).toHaveLength(2)
+    expectSaveSuccessToast()
+  })
+
+  it('keeps a create conflict in the modal and restores actions after failure', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/journals/journal-1/submission-portals') {
+        return success(config, { items: [{ id: 'portal-1', journal_id: 'journal-1', platform_code: 'EDITORIAL_MANAGER', final_url: 'https://journal-1.example/submit' }] })
+      }
+      if (config.method === 'post' && config.url === '/manuscripts/m1/submissions') {
+        throw new Error('SUBMISSION_ROUND_ACTIVE')
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-1')
+    await flushPromises()
+    await wrapper.get('[data-test="submission-portal"]').setValue('portal-1')
+    await wrapper.get('[data-test="submission-create-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="submission-create-form"]').exists()).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('无法创建投稿计划')
+    expect(wrapper.findComponent(SubmissionCreateForm).props('submitting')).toBe(false)
+    expect(wrapper.get('[data-test="add-submission"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('closes submission dialogs and hides management actions when permission is revoked', async () => {
+    const wrapper = mountDetail()
+    await flushPromises()
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    expect(wrapper.find('[data-test="submission-create-form"]').exists()).toBe(true)
+
+    useAuthStore().setSession({ ...operator, roles: [] }, 'csrf')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="submission-create-form"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="add-submission"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="submission-workspace"]').exists()).toBe(true)
+  })
 
   it('renders stored snapshot positions without a second ordered-list marker', async () => {
     const wrapper = mountDetail()
@@ -127,6 +334,8 @@ describe('ManuscriptDetailView', () => {
     delete safeFile.storage_path
     const responses: unknown[] = []
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       let data: unknown
       if (config.url === '/manuscripts/m1') data = manuscript
       else if (config.url === '/manuscripts/m1/versions') data = { items: versions, page: 1, page_size: 20, total: 2 }
@@ -162,6 +371,8 @@ describe('ManuscriptDetailView', () => {
 
   it('updates language and extended metadata through the working form', async () => {
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'patch') {
         return success(config, { ...manuscript, language: 'zh', ...extendedMetadata })
       }
@@ -197,6 +408,8 @@ describe('ManuscriptDetailView', () => {
 
   it('updates working metadata without rewriting an immutable snapshot', async () => {
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'patch') return success(config, { ...manuscript, title: 'Updated working title' })
       if (config.url === '/manuscripts/m1') return success(config, manuscript)
       if (config.url === '/manuscripts/m1/versions') return success(config, { items: versions, page: 1, page_size: 20, total: 2 })
@@ -229,6 +442,8 @@ describe('ManuscriptDetailView', () => {
       ...authorOptions[0], id: 'a2', display_name: 'Owner Two',
     }
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.url === '/manuscripts/m1') return success(config, manuscript)
       if (config.url === '/manuscripts/m1/versions') return success(config, { items: versions, page: 1, page_size: 100, total: 2 })
       if (config.url === '/manuscripts/m1/versions/v2') return success(config, versions[0])
@@ -261,6 +476,8 @@ describe('ManuscriptDetailView', () => {
 
   it('replaces authorship with ids, positions, flags, and confirmation only', async () => {
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'put') return success(config, [coauthor, owner])
       if (config.url === '/manuscripts/m1') return success(config, manuscript)
       if (config.url === '/manuscripts/m1/versions') return success(config, { items: versions, page: 1, page_size: 20, total: 2 })
@@ -302,6 +519,8 @@ describe('ManuscriptDetailView', () => {
   it('creates a new immutable version and refreshes its current files', async () => {
     const third = { ...versions[0], id: 'v3', version_number: 3, label: 'Revision three' }
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'post') return success(config, third, 201)
       if (config.url === '/manuscripts/m1') return success(config, { ...manuscript, current_version_id: 'v3' })
       if (config.url === '/manuscripts/m1/versions') return success(config, { items: [third, ...versions], page: 1, page_size: 20, total: 3 })
@@ -329,6 +548,8 @@ describe('ManuscriptDetailView', () => {
     const baseAdapter = adapter.getMockImplementation()!
     let finishPatch!: (config: InternalAxiosRequestConfig) => void
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'patch') {
         return new Promise<AxiosResponse>((resolve) => {
           finishPatch = () => resolve(success(config, { ...manuscript, title: 'Stale response title' }))
@@ -384,6 +605,8 @@ describe('ManuscriptDetailView', () => {
     let finishPatch!: () => void
     let finishAuthorship!: () => void
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'patch') {
         return new Promise<AxiosResponse>((resolve) => {
           finishPatch = () => resolve(success(config, { ...manuscript, title: 'Updated working title' }))
@@ -421,6 +644,8 @@ describe('ManuscriptDetailView', () => {
     let created = false
     let finishCreate!: () => void
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'post') {
         if (!finishCreate) {
           return new Promise<AxiosResponse>((resolve) => {
@@ -473,6 +698,8 @@ describe('ManuscriptDetailView', () => {
     let holdNextLoad = false
     let finishStaleLoad!: () => void
     adapter.mockImplementation(async (config) => {
+      const submissionRead = submissionReadResponse(config)
+      if (submissionRead) return submissionRead
       if (config.method === 'post') {
         created = true
         holdNextLoad = true

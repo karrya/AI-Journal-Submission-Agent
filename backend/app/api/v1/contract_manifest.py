@@ -174,6 +174,73 @@ CONTRACTS: tuple[RouteContract, ...] = (
     RouteContract("PUT", "/manuscript-documents/{document_id}", "ManuscriptDocumentResponse"),
     RouteContract("POST", "/manuscript-documents/{document_id}/approve", "GenerationJobResponse"),
     RouteContract("POST", "/manuscript-documents/{document_id}/regenerate", "GenerationJobResponse"),
+    RouteContract(
+        "GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"
+    ),
+    RouteContract(
+        "POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"
+    ),
+    RouteContract("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"
+    ),
+    RouteContract(
+        "GET",
+        "/submissions/{submission_id}/confirmation-context",
+        "SubmissionConfirmationContextResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/confirmation-challenges",
+        "SubmissionConfirmationChallengeResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/confirm-submission",
+        "SubmissionTaskResponse",
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/reconcile", "SubmissionResponse"
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/cancel", "SubmissionTaskResponse"
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/retry", "SubmissionTaskResponse"
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/resume", "SubmissionTaskResponse"
+    ),
+    RouteContract(
+        "POST", "/submissions/{submission_id}/transitions", "SubmissionResponse"
+    ),
+    RouteContract(
+        "GET",
+        "/submissions/{submission_id}/history",
+        "SubmissionHistoryListResponse",
+    ),
+    RouteContract(
+        "POST",
+        "/submissions/{submission_id}/evidence",
+        "SubmissionEvidenceResponse",
+    ),
+    RouteContract(
+        "GET",
+        "/submissions/{submission_id}/evidence/{evidence_id}",
+        "EvidenceContent",
+    ),
+    RouteContract(
+        "POST", "/manuscripts/{manuscript_id}/archive", "ManuscriptResponse"
+    ),
+    RouteContract("GET", "/journal-accounts", "JournalAccountPage"),
+    RouteContract("POST", "/journal-accounts", "JournalAccountResponse"),
+    RouteContract("GET", "/journal-accounts/{account_id}", "JournalAccountResponse"),
+    RouteContract("PATCH", "/journal-accounts/{account_id}", "JournalAccountResponse"),
+    RouteContract(
+        "POST",
+        "/journal-accounts/{account_id}/revoke-session",
+        "JournalAccountResponse",
+    ),
     RouteContract("GET", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     RouteContract("PUT", "/manuscripts/{manuscript_id}/authors", "ManuscriptAuthorList"),
     RouteContract("GET", "/manuscripts/{manuscript_id}/versions", "ManuscriptVersionPage"),

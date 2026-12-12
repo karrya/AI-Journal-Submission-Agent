@@ -32,6 +32,22 @@
     {
       "key": "expired_author_id",
       "value": "00000000-0000-4000-8000-000000000005"
+    },
+    {
+      "key": "submission_journal_a_id",
+      "value": "00000000-0000-4000-8000-000000000103"
+    },
+    {
+      "key": "submission_journal_b_id",
+      "value": "00000000-0000-4000-8000-000000000104"
+    },
+    {
+      "key": "submission_portal_a_id",
+      "value": "00000000-0000-4000-8000-000000000105"
+    },
+    {
+      "key": "submission_portal_b_id",
+      "value": "00000000-0000-4000-8000-000000000106"
     }
   ],
   "item": [
@@ -1485,6 +1501,215 @@
                   "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
                   "pm.test(\"conflict uses the standard error code\", function () {",
                   "    pm.expect(pm.response.json().code).to.eql(\"CONFLICT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Manual multi-journal submissions",
+      "item": [
+        {
+          "name": "Create journal A round one",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Contract target A\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"journal A starts with planned round one\", function () {",
+                  "    pm.expect(body.status).to.eql(\"planned\");",
+                  "    pm.expect(body.round_number).to.eql(1);",
+                  "});",
+                  "pm.test(\"journal A identity is returned\", function () {",
+                  "    pm.expect(body.journal_name).to.eql(\"Contract Journal A\");",
+                  "    pm.expect(body.publisher_name).to.eql(\"Contract Publisher A\");",
+                  "});",
+                  "pm.collectionVariables.set(\"submission_a_id\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create journal B round one",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_b_id}}\",\n  \"portal_id\": \"{{submission_portal_b_id}}\",\n  \"notes\": \"Contract target B\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"manual journal B starts with planned round one\", function () {",
+                  "    pm.expect(body.status).to.eql(\"planned\");",
+                  "    pm.expect(body.round_number).to.eql(1);",
+                  "    pm.expect(body.platform_code).to.eql(\"MANUAL_PLATFORM\");",
+                  "});",
+                  "pm.test(\"journal B identity is returned\", function () {",
+                  "    pm.expect(body.journal_name).to.eql(\"Contract Journal B\");",
+                  "    pm.expect(body.publisher_name).to.eql(\"Contract Publisher B\");",
+                  "});",
+                  "pm.collectionVariables.set(\"submission_b_id\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List distinct journal rounds",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions?page=1&page_size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"two journals have independent first rounds\", function () {",
+                  "    pm.expect(body.total).to.eql(2);",
+                  "    pm.expect(body.items).to.have.length(2);",
+                  "    pm.expect(body.items.map((item) => item.round_number)).to.eql([1, 1]);",
+                  "    pm.expect(body.items.map((item) => item.journal_name).sort()).to.eql([\"Contract Journal A\", \"Contract Journal B\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate active journal round conflicts",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Duplicate active round\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", function () { pm.response.to.have.status(409); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"active same-journal round is rejected\", function () {",
+                  "    pm.expect(body.code).to.eql(\"SUBMISSION_ROUND_ACTIVE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register manual submission for journal B",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/submissions/{{submission_b_id}}/transitions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"submitted\",\n  \"note\": \"Submitted directly on the manual journal site\",\n  \"submitted_at\": \"2026-11-21T08:00:00Z\",\n  \"external_manuscript_id\": \"MANUAL-2026-001\",\n  \"external_status\": \"Submitted\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"manual journal B remains round one and becomes submitted\", function () {",
+                  "    pm.expect(body.status).to.eql(\"submitted\");",
+                  "    pm.expect(body.round_number).to.eql(1);",
+                  "    pm.expect(body.platform_code).to.eql(\"MANUAL_PLATFORM\");",
+                  "});",
+                  "pm.test(\"actual submission and external identifiers are recorded\", function () {",
+                  "    pm.expect(body.submitted_at).to.eql(\"2026-11-21T08:00:00Z\");",
+                  "    pm.expect(body.external_manuscript_id).to.eql(\"MANUAL-2026-001\");",
+                  "    pm.expect(body.external_status).to.eql(\"Submitted\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read manual submission status history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/{{submission_b_id}}/history"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"history records planned to submitted manually\", function () {",
+                  "    pm.expect(body.items).to.have.length(1);",
+                  "    pm.expect(body.items[0].from_status).to.eql(\"planned\");",
+                  "    pm.expect(body.items[0].to_status).to.eql(\"submitted\");",
+                  "    pm.expect(body.items[0].source).to.eql(\"manual\");",
+                  "});",
+                  "pm.test(\"history keeps submission identity and note\", function () {",
+                  "    pm.expect(body.items[0].submission_id).to.eql(pm.collectionVariables.get(\"submission_b_id\"));",
+                  "    pm.expect(body.items[0].note).to.eql(\"Submitted directly on the manual journal site\");",
                   "});"
                 ]
               }

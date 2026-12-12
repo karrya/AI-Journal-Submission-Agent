@@ -43,9 +43,9 @@ def unique_column_sets(table):
 
 def test_registration_schema_is_at_current_head(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
     table_names = set(inspect(db_engine).get_table_names())
-    assert len(table_names - {"alembic_version"}) == 30
+    assert len(table_names - {"alembic_version"}) == 37
     assert {
         "registration_tasks",
         "registration_confirmations",

@@ -606,7 +606,7 @@ Expected: FAIL，账号模型和凭据服务不存在。
 
 `JournalAccount` 保存作者、入口、脱敏登录名、随机 `credential_ref`、可选 `session_ref`、状态、最近登录／验证时间和审计字段；唯一键为 `(author_id, portal_id, normalized_login_name)`。
 
-`CredentialStore` 使用 `keyring` 访问 macOS Keychain，依赖版本锁定为 `keyring==25.6.2`。生产代码不提供明文数据库或环境变量备用存储；测试注入内存实现。
+`CredentialStore` 使用 `keyring` 访问 macOS Keychain，依赖版本锁定为 `keyring==25.7.0`。生产代码不提供明文数据库或环境变量备用存储；测试注入内存实现。
 
 ```python
 class SessionCipher:

@@ -30,6 +30,18 @@ from app.models.registration import (
     RegistrationMailboxAuthorization,
     RegistrationTask,
 )
+from app.models.submission_accounts import JournalAccount
+from app.models.submission_automation import (
+    SubmissionConfirmation,
+    SubmissionEvidence,
+    SubmissionFile,
+    SubmissionTask,
+)
+from app.models.submissions import (
+    TERMINAL_SUBMISSION_STATUSES,
+    Submission,
+    SubmissionStatusHistory,
+)
 
 __all__ = [
     "Author",
@@ -43,6 +55,7 @@ __all__ = [
     "Institution",
     "Journal",
     "JournalDiscoveryLog",
+    "JournalAccount",
     "JournalSourceSnapshot",
     "JournalSubmissionPortal",
     "Manuscript",
@@ -61,6 +74,13 @@ __all__ = [
     "RegistrationMailboxAuthorization",
     "RegistrationTask",
     "Role",
+    "Submission",
+    "SubmissionConfirmation",
+    "SubmissionEvidence",
+    "SubmissionFile",
+    "SubmissionStatusHistory",
+    "SubmissionTask",
+    "TERMINAL_SUBMISSION_STATUSES",
     "User",
     "UserRole",
     "new_uuid",

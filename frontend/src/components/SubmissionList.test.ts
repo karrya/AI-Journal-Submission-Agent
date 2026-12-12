@@ -1,0 +1,67 @@
+import { mount } from '@vue/test-utils'
+import type { Submission } from '../api/submissions'
+import SubmissionList from './SubmissionList.vue'
+
+const submission: Submission = {
+  id: 'submission-1',
+  manuscript_id: 'manuscript-1',
+  author_id: 'author-1',
+  journal_id: 'journal-1',
+  journal_name: 'Journal A',
+  publisher_name: 'Elsevier',
+  portal_id: 'portal-1',
+  platform_code: 'editorial_manager',
+  round_number: 1,
+  status: 'under_review',
+  external_manuscript_id: 'EM-2026-1',
+  external_status: 'Under review',
+  notes: null,
+  submitted_at: '2026-11-21T08:00:00Z',
+  last_checked_at: null,
+  allowed_transitions: ['revision_requested', 'accepted'],
+  created_at: '2026-11-20T08:00:00Z',
+  updated_at: '2026-11-21T09:00:00Z',
+  created_by: 'user-1',
+}
+
+describe('SubmissionList', () => {
+  it('shows publisher, journal, round and independent status', () => {
+    const wrapper = mount(SubmissionList, { props: { items: [submission], busy: false } })
+
+    expect(wrapper.text()).toContain('Elsevier')
+    expect(wrapper.text()).toContain('Journal A')
+    expect(wrapper.text()).toContain('第 1 轮')
+    expect(wrapper.text()).toContain('审稿中')
+    expect(wrapper.text()).toContain('editorial_manager')
+    expect(wrapper.text()).toContain('EM-2026-1')
+  })
+
+  it('emits create and status actions without deriving transition targets', async () => {
+    const wrapper = mount(SubmissionList, { props: { items: [submission], busy: false } })
+
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await wrapper.get('[data-test="status-submission-1"]').trigger('click')
+
+    expect(wrapper.emitted('create')).toEqual([[]])
+    expect(wrapper.emitted('status')).toEqual([[submission]])
+  })
+
+  it('disables actions while busy and hides management actions without permission', async () => {
+    const wrapper = mount(SubmissionList, {
+      props: { items: [{ ...submission, allowed_transitions: [] }], busy: true },
+    })
+
+    expect(wrapper.get('[data-test="add-submission"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="status-submission-1"]').exists()).toBe(false)
+
+    await wrapper.setProps({ items: [submission], busy: false, canManage: false })
+    expect(wrapper.find('[data-test="add-submission"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="status-submission-1"]').exists()).toBe(false)
+  })
+
+  it('renders an empty state when the manuscript has no journal rounds', () => {
+    const wrapper = mount(SubmissionList, { props: { items: [], busy: false } })
+
+    expect(wrapper.text()).toContain('暂无投稿记录')
+  })
+})

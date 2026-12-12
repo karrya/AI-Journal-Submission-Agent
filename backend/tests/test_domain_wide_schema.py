@@ -38,6 +38,13 @@ EXPECTED_TABLES = {
     "manuscript_generation_jobs",
     "manuscript_documents",
     "manuscript_document_renditions",
+    "submissions",
+    "submission_status_history",
+    "journal_accounts",
+    "submission_tasks",
+    "submission_files",
+    "submission_confirmations",
+    "submission_evidence",
 }
 
 

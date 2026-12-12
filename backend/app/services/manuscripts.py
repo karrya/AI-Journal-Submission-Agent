@@ -21,6 +21,8 @@ from app.models import (
     ManuscriptImportJob,
     ManuscriptMetadataCandidate,
     ManuscriptVersion,
+    Submission,
+    SubmissionTask,
     User,
     utc_now,
 )
@@ -74,6 +76,7 @@ _AUDIT_FIELDS = frozenset(
         "version_number",
         "label",
         "deleted",
+        "status",
     }
 )
 
@@ -617,6 +620,52 @@ class ManuscriptService(DomainService):
                 after={"deleted": True},
             )
             self._commit()
+        except Exception as exc:
+            self._rollback_exception(exc)
+            raise
+
+    def archive(self, manuscript_id: str) -> ManuscriptResponse:
+        try:
+            manuscript = self.get_owned_manuscript(
+                manuscript_id,
+                Permission.MANUSCRIPT_UPDATE,
+                Permission.MANUSCRIPT_READ,
+                lock=True,
+            )
+            if manuscript.status not in {"draft", "active"}:
+                raise _invalid_state()
+            submission_ids = select(Submission.id).where(
+                Submission.manuscript_id == manuscript.id
+            )
+            active_task = self.db.scalar(
+                select(SubmissionTask.id)
+                .where(
+                    SubmissionTask.submission_id.in_(submission_ids),
+                    SubmissionTask.active_scope == "BLOCKED",
+                )
+                .limit(1)
+                .with_for_update()
+            )
+            if active_task is not None:
+                raise AppError(
+                    409,
+                    "MANUSCRIPT_AUTOMATION_ACTIVE",
+                    "存在活动或待核查的投稿自动化任务，不能归档稿件",
+                )
+            previous_status = manuscript.status
+            manuscript.status = "archived"
+            self._flush()
+            self._audit(
+                action="manuscript.archive",
+                target_type="manuscript",
+                target_id=manuscript.id,
+                author_id=manuscript.owner_author_id,
+                before={"status": previous_status},
+                after={"status": "archived"},
+            )
+            response = self._response(manuscript)
+            self._commit()
+            return response
         except Exception as exc:
             self._rollback_exception(exc)
             raise

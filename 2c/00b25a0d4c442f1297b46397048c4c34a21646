@@ -1,0 +1,39 @@
+docs/api/v0.1-openapi.json
+  s_1a5b64cad0d7ba::t_6145c06a6b474c 2743-2911,14650-14666,14750-14778,15480-15486
+backend/app/api/v1/contract_manifest.py
+  s_1a5b64cad0d7ba::t_610f9279b68711 122-127
+backend/app/services/submission_evidence.py
+  s_1a5b64cad0d7ba::t_68eb934dae71a7 16-19,197-206,208
+backend/app/services/submissions.py
+  s_1a5b64cad0d7ba::t_2f3d374b5cc0f5 343-354
+backend/tests/test_contract_manifest.py
+  s_1a5b64cad0d7ba::t_d2705e159289cb 123-124
+frontend/src/api/manuscripts.test.ts
+  s_1a5b64cad0d7ba::t_5c94656b096d03 6,56-63
+frontend/src/api/manuscripts.ts
+  s_1a5b64cad0d7ba::t_d68e1def409dfa 117-121
+frontend/src/api/submissionAccounts.ts
+  s_1a5b64cad0d7ba::t_5b8c52d1298f9a 1-49
+frontend/src/components/SubmissionList.test.ts
+  s_1a5b64cad0d7ba::t_b5f49e282f416b 62-75
+frontend/src/components/SubmissionPrepareForm.vue
+  s_1a5b64cad0d7ba::t_e384710083e896 1-169
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_1a5b64cad0d7ba::t_d6a53435215b6c 822-866
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "2c00b25a0d4c442f1297b46397048c4c34a21646",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

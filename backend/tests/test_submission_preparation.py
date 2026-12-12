@@ -93,6 +93,7 @@ def test_prepare_freezes_version_files_authors_account_and_declarations(
             "is_corresponding": True,
         }
     ]
+    assert "gender" not in task.authors_snapshot[0]
     assert task.declarations == {"original_work": True}
     assert len(task.payload_hash) == 64
     assert len(task.request_hash) == 64
@@ -105,6 +106,92 @@ def test_prepare_freezes_version_files_authors_account_and_declarations(
     assert snapshot.sha256 == manuscript_file.sha256
     stored_submission = db_session.get(Submission, str(prepared_submission.id))
     assert stored_submission.status == "preparing"
+
+
+def test_prepare_freezes_gender_only_when_platform_declares_control(
+    db_session,
+    operator,
+    prepared_submission,
+    manuscript_version,
+    manuscript_file,
+    journal_account,
+    submission_records,
+):
+    submission_records.author.gender = "female"
+    submission_records.portal.adapter_capability_config = {
+        "selectors": {"author_gender": "#author-{position}-gender"}
+    }
+    db_session.commit()
+    task = prepare(
+        db_session,
+        operator,
+        prepared_submission,
+        prepare_input(
+            prepared_submission,
+            manuscript_version,
+            manuscript_file,
+            journal_account,
+            key="prepare-key-with-gender",
+        ),
+    )
+    assert task.authors_snapshot[0]["gender"] == "female"
+
+
+def test_prepare_rejects_missing_declared_gender_before_creating_task(
+    db_session,
+    operator,
+    prepared_submission,
+    manuscript_version,
+    manuscript_file,
+    journal_account,
+    submission_records,
+):
+    submission_records.portal.adapter_capability_config = {
+        "selectors": {"author_gender": "#author-{position}-gender"}
+    }
+    db_session.commit()
+    with pytest.raises(AppError) as caught:
+        prepare(
+            db_session,
+            operator,
+            prepared_submission,
+            prepare_input(
+                prepared_submission,
+                manuscript_version,
+                manuscript_file,
+                journal_account,
+                key="prepare-key-missing-gender",
+            ),
+        )
+    assert caught.value.status_code == 422
+    assert caught.value.code == "SUBMISSION_PROFILE_INCOMPLETE"
+    assert db_session.scalar(select(func.count(SubmissionTask.id))) == 0
+
+
+def test_prepare_treats_missing_adapter_config_as_no_gender_control(
+    db_session,
+    operator,
+    prepared_submission,
+    manuscript_version,
+    manuscript_file,
+    journal_account,
+    submission_records,
+):
+    submission_records.portal.adapter_capability_config = None
+    db_session.commit()
+    task = prepare(
+        db_session,
+        operator,
+        prepared_submission,
+        prepare_input(
+            prepared_submission,
+            manuscript_version,
+            manuscript_file,
+            journal_account,
+            key="prepare-key-null-capability-config",
+        ),
+    )
+    assert "gender" not in task.authors_snapshot[0]
 
 
 def test_prepare_rejects_file_from_another_version(

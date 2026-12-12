@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
@@ -47,7 +48,8 @@ _FIXED_SELECTORS = frozenset(
 _UPLOAD_SELECTORS = frozenset(
     {"upload:main_document", "upload:cover_letter", "upload:supplementary"}
 )
-_ALLOWED_SELECTORS = _FIXED_SELECTORS | _UPLOAD_SELECTORS
+_OPTIONAL_SELECTORS = frozenset({"author_gender"})
+_ALLOWED_SELECTORS = _FIXED_SELECTORS | _UPLOAD_SELECTORS | _OPTIONAL_SELECTORS
 _DECLARATION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -60,6 +62,8 @@ class EditorialManagerAdapterConfig(InputModel):
     dom_version: str = Field(min_length=1)
     selectors: dict[str, str]
     required_declarations: list[str] = Field(min_length=1)
+    author_gender_control: Literal["input", "select"] = "input"
+    author_gender_values: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("login_path", "new_submission_path", "draft_path", "receipt_path")
     @classmethod
@@ -127,4 +131,19 @@ class EditorialManagerAdapterConfig(InputModel):
         ):
             if self.selectors[key].count(placeholder) != 1:
                 raise ValueError(f"{key} selector requires one {placeholder} placeholder")
+        if (
+            "author_gender" in self.selectors
+            and self.selectors["author_gender"].count("{position}") != 1
+        ):
+            raise ValueError("author_gender selector requires one {position} placeholder")
+        if "author_gender" in self.selectors:
+            expected_genders = {"male", "female", "other"}
+            if set(self.author_gender_values) != expected_genders or any(
+                not value.strip() for value in self.author_gender_values.values()
+            ):
+                raise ValueError(
+                    "author_gender_values must map male, female and other explicitly"
+                )
+        elif self.author_gender_values:
+            raise ValueError("author_gender_values require an author_gender selector")
         return self

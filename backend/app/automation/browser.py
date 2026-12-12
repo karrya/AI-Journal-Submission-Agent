@@ -128,6 +128,10 @@ class AutomationBrowser:
         self._raise_route_error()
         self._page.locator(selector).fill(value)
 
+    def select_option(self, selector: str, value: str) -> None:
+        self._raise_route_error()
+        self._page.locator(selector).select_option(value=value)
+
     def click(self, selector: str) -> None:
         self._raise_route_error()
         try:

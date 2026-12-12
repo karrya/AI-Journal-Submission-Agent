@@ -169,7 +169,9 @@ class SubmissionPreparationService(SubmissionService):
             )
         return portal
 
-    def _authors_snapshot(self, manuscript_id: str) -> list[dict[str, Any]]:
+    def _authors_snapshot(
+        self, manuscript_id: str, *, include_gender: bool = False
+    ) -> list[dict[str, Any]]:
         rows = self.db.execute(
             select(ManuscriptAuthor, Author)
             .join(Author, Author.id == ManuscriptAuthor.author_id)
@@ -187,6 +189,7 @@ class SubmissionPreparationService(SubmissionService):
                 "author_id": author.id,
                 "display_name": author.display_name,
                 "alternate_names": deepcopy(author.alternate_names),
+                **({"gender": author.gender} if include_gender else {}),
                 "position": link.position,
                 "is_corresponding": link.is_corresponding,
             }
@@ -322,7 +325,20 @@ class SubmissionPreparationService(SubmissionService):
                 )
 
             metadata_snapshot = deepcopy(version.metadata_snapshot)
-            authors_snapshot = self._authors_snapshot(manuscript.id)
+            capability_config = portal.adapter_capability_config or {}
+            selectors = capability_config.get("selectors", {})
+            include_gender = isinstance(selectors, dict) and "author_gender" in selectors
+            authors_snapshot = self._authors_snapshot(
+                manuscript.id, include_gender=include_gender
+            )
+            if include_gender:
+                for author in authors_snapshot:
+                    if author.get("gender") not in {"male", "female", "other"}:
+                        raise AppError(
+                            422,
+                            "SUBMISSION_PROFILE_INCOMPLETE",
+                            f"作者 {author['author_id']} 缺少有效的明确性别",
+                        )
             declarations = deepcopy(payload.declarations)
             frozen_payload = {
                 **request_material,

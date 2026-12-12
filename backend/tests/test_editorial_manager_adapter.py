@@ -5,6 +5,7 @@ import json
 import secrets
 from hashlib import sha256
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi import Request
@@ -107,6 +108,21 @@ def _adapter_draft(request: Request, submission_id: str) -> dict | None:
     return request.app.state.adapter_drafts.get(submission_id)
 
 
+def _gender_input(app, index: int, author: dict) -> str:
+    if not app.state.adapter_author_gender:
+        return ""
+    name = f"author-{index}-gender"
+    value = str(author.get("gender", ""))
+    if app.state.adapter_gender_control == "select":
+        options = "".join(
+            f'<option value="{option}"'
+            f'{" selected" if value == option else ""}>{option}</option>'
+            for option in ("", "F", "M", "O")
+        )
+        return f'<select id="{name}" name="{name}">{options}</select>'
+    return f'<input id="{name}" name="{name}" value="{html.escape(value)}">'
+
+
 def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
     app = request.app
     draft = app.state.adapter_drafts[draft_id]
@@ -124,6 +140,7 @@ def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
         f'<input id="author-{index}-corresponding" '
         f'name="author-{index}-corresponding" '
         f'value="{str(author.get("is_corresponding", False)).lower()}">'
+        + _gender_input(app, index, author)
         for index, author in enumerate(authors or [{}], start=1)
     )
     declaration_input = (
@@ -180,6 +197,9 @@ def _review_page(request: Request, draft_id: str) -> HTMLResponse:
         if not app.state.adapter_include_hash:
             displayed.pop("platform_sha256", None)
         files.append(displayed)
+    authors = [dict(author) for author in draft["authors"]]
+    if app.state.adapter_review_gender_override is not None and authors:
+        authors[0]["gender"] = app.state.adapter_review_gender_override
     body = (
         f'<div id="submission-id">{draft_id}</div>'
         f'<div id="review-article-type">{html.escape(metadata.get("article_type", ""))}</div>'
@@ -187,7 +207,7 @@ def _review_page(request: Request, draft_id: str) -> HTMLResponse:
         f'<div id="review-abstract">{html.escape(metadata.get("abstract", ""))}</div>'
         f'<div id="review-keywords">{_json(metadata.get("keywords", []))}</div>'
         f'<div id="review-language">{html.escape(metadata.get("language", ""))}</div>'
-        f'<div id="review-authors">{_json(draft["authors"])}</div>'
+        f'<div id="review-authors">{_json(authors)}</div>'
         f'<div id="review-declarations">{_json(draft["declarations"])}</div>'
         f'<div id="review-files">{_json(files)}</div>'
         f'<form method="post" action="/adapter/submission/{draft_id}/submit">'
@@ -214,6 +234,9 @@ def install_adapter_pages(em_server) -> None:
     app.state.adapter_review_metadata_overrides = {}
     app.state.adapter_redirect_stage = None
     app.state.adapter_multi_file = False
+    app.state.adapter_author_gender = False
+    app.state.adapter_gender_control = "input"
+    app.state.adapter_review_gender_override = None
 
     def new_draft(account: str) -> dict:
         for draft in app.state.adapter_drafts.values():
@@ -317,16 +340,18 @@ def install_adapter_pages(em_server) -> None:
             name = form.get(f"author-{position}-name")
             if name is None:
                 continue
-            authors.append(
-                {
-                    "display_name": str(name),
-                    "position": position,
-                    "is_corresponding": form.get(
-                        f"author-{position}-corresponding"
-                    )
-                    == "true",
-                }
-            )
+            author = {
+                "display_name": str(name),
+                "position": position,
+                "is_corresponding": form.get(
+                    f"author-{position}-corresponding"
+                )
+                == "true",
+            }
+            gender = form.get(f"author-{position}-gender")
+            if gender is not None:
+                author["gender"] = str(gender)
+            authors.append(author)
         draft["authors"] = authors
         if app.state.adapter_redirect_stage == "authors":
             return RedirectResponse(
@@ -481,6 +506,32 @@ def adapter(em_server):
         )
 
 
+def _context_with_gender(
+    adapter,
+    context: AdapterContext,
+    gender,
+    *,
+    control="input",
+    values=None,
+) -> AdapterContext:
+    selectors = dict(adapter.config.selectors)
+    selectors["author_gender"] = "#author-{position}-gender"
+    adapter.config = adapter.config.model_copy(
+        update={
+            "selectors": selectors,
+            "author_gender_control": control,
+            "author_gender_values": values
+            or {"male": "male", "female": "female", "other": "other"},
+        }
+    )
+    return AdapterContext(
+        **{
+            **context.__dict__,
+            "authors": tuple({**author, "gender": gender} for author in context.authors),
+        }
+    )
+
+
 def test_editorial_manager_prepares_exact_snapshot(adapter, adapter_context):
     result = adapter.prepare(adapter_context)
 
@@ -501,6 +552,154 @@ def test_editorial_manager_prepares_exact_snapshot(adapter, adapter_context):
     assert result.evidence[0].content.startswith(b"\x89PNG\r\n\x1a\n")
     assert set(result.checkpoint) == {"draft_id"}
     assert "test-password" not in repr(result.checkpoint)
+
+
+def test_editorial_manager_fills_and_reviews_declared_gender(
+    em_server, adapter, adapter_context
+):
+    em_server.app.state.adapter_author_gender = True
+    context = _context_with_gender(adapter, adapter_context, "female")
+    result = adapter.prepare(context)
+    assert result.summary["authors"] == [
+        {
+            "display_name": "Submission Author",
+            "position": 1,
+            "is_corresponding": True,
+            "gender": "female",
+        }
+    ]
+
+
+def test_editorial_manager_selects_exact_mapped_gender(
+    em_server, adapter, adapter_context
+):
+    em_server.app.state.adapter_author_gender = True
+    em_server.app.state.adapter_gender_control = "select"
+    context = _context_with_gender(
+        adapter,
+        adapter_context,
+        "female",
+        control="select",
+        values={"male": "M", "female": "F", "other": "O"},
+    )
+    result = adapter.prepare(context)
+    assert result.summary["authors"][0]["gender"] == "F"
+
+
+def test_expected_authors_include_gender_only_when_declared(adapter, adapter_context):
+    context = _context_with_gender(adapter, adapter_context, "female")
+    assert adapter._expected_authors(context)[0]["gender"] == "female"
+
+
+@pytest.mark.parametrize("gender", [None, "unknown"])
+def test_fill_authors_rejects_missing_or_unknown_gender_before_any_fill(
+    adapter_context, gender
+):
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-{position}-gender"
+    values["author_gender_values"] = {"male": "male", "female": "female", "other": "other"}
+    config = EditorialManagerAdapterConfig.model_validate(values)
+    context = AdapterContext(
+        **{
+            **adapter_context.__dict__,
+            "authors": tuple(
+                {**author, "gender": gender} for author in adapter_context.authors
+            ),
+        }
+    )
+
+    class RecordingBrowser:
+        def __init__(self):
+            self._page = SimpleNamespace(
+                url=context.portal_url + config.new_submission_path
+            )
+            self.fills = []
+
+        def fill(self, selector, value):
+            self.fills.append((selector, value))
+
+        def click(self, selector):
+            pass
+
+    browser = RecordingBrowser()
+    adapter = EditorialManagerAdapter(browser, config=config)
+    with pytest.raises(AdapterContractError):
+        adapter._fill_authors(context)
+    assert browser.fills == []
+
+
+def test_fill_authors_uses_select_option_with_exact_platform_mapping(adapter_context):
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-{position}-gender"
+    values["author_gender_control"] = "select"
+    values["author_gender_values"] = {"male": "M", "female": "F", "other": "O"}
+    config = EditorialManagerAdapterConfig.model_validate(values)
+    context = AdapterContext(
+        **{
+            **adapter_context.__dict__,
+            "authors": tuple(
+                {**author, "gender": "female"} for author in adapter_context.authors
+            ),
+        }
+    )
+
+    class SelectBrowser:
+        def __init__(self):
+            parsed = urlsplit(context.portal_url)
+            self._page = SimpleNamespace(
+                url=f"{parsed.scheme}://{parsed.netloc}{config.new_submission_path}"
+            )
+            self.selects = []
+
+        def fill(self, selector, value):
+            pass
+
+        def select_option(self, selector, value):
+            self.selects.append((selector, value))
+
+        def click(self, selector):
+            pass
+
+    browser = SelectBrowser()
+    adapter = EditorialManagerAdapter(browser, config=config)
+    adapter._fill_authors(context)
+    assert browser.selects == [("#author-1-gender", "F")]
+
+
+def test_prepare_rejects_invalid_gender_before_any_browser_operation(adapter_context):
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-{position}-gender"
+    values["author_gender_values"] = {"male": "male", "female": "female", "other": "other"}
+    config = EditorialManagerAdapterConfig.model_validate(values)
+    context = AdapterContext(
+        **{
+            **adapter_context.__dict__,
+            "authors": tuple(
+                {**author, "gender": None} for author in adapter_context.authors
+            ),
+        }
+    )
+
+    class GuardBrowser:
+        def __init__(self):
+            self.calls = []
+
+        def goto(self, url):
+            self.calls.append(("goto", url))
+
+    browser = GuardBrowser()
+    adapter = EditorialManagerAdapter(browser, config=config)
+    with pytest.raises(AdapterContractError):
+        adapter.prepare(context)
+    assert browser.calls == []
+
+
+def test_prepare_rejects_altered_review_gender(em_server, adapter, adapter_context):
+    em_server.app.state.adapter_author_gender = True
+    em_server.app.state.adapter_review_gender_override = "male"
+    context = _context_with_gender(adapter, adapter_context, "female")
+    with pytest.raises(AdapterContractError):
+        adapter.prepare(context)
 
 
 def test_platform_hash_is_optional_and_not_claimed_when_absent(
@@ -691,6 +890,28 @@ def test_config_rejects_absolute_or_escaping_paths(path):
 def test_config_rejects_empty_or_unknown_selectors(key, value):
     values = adapter_config()
     values["selectors"][key] = value
+    with pytest.raises(ValidationError):
+        EditorialManagerAdapterConfig.model_validate(values)
+
+
+def test_config_accepts_optional_author_gender_selector():
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-{position}-gender"
+    values["author_gender_values"] = {"male": "male", "female": "female", "other": "other"}
+    config = EditorialManagerAdapterConfig.model_validate(values)
+    assert config.selectors["author_gender"] == "#author-{position}-gender"
+
+
+def test_config_requires_explicit_gender_value_mapping():
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-{position}-gender"
+    with pytest.raises(ValidationError):
+        EditorialManagerAdapterConfig.model_validate(values)
+
+
+def test_config_rejects_author_gender_without_position_placeholder():
+    values = adapter_config()
+    values["selectors"]["author_gender"] = "#author-gender"
     with pytest.raises(ValidationError):
         EditorialManagerAdapterConfig.model_validate(values)
 

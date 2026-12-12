@@ -152,10 +152,19 @@ class EditorialManagerAdapter:
         self.browser.click(self._selector("save_metadata"))
         self._assert_current_url(context, self.config.new_submission_path)
 
+    def _validate_author_gender(self, context: AdapterContext) -> None:
+        if "author_gender" not in self.config.selectors:
+            return
+        for author in context.authors:
+            if author.get("gender") not in {"male", "female", "other"}:
+                raise self._contract_error()
+
     def _fill_authors(self, context: AdapterContext) -> None:
         authors = context.authors
         if not authors:
             raise self._contract_error()
+        self._validate_author_gender(context)
+        include_gender = "author_gender" in self.config.selectors
         for position, author in enumerate(authors, start=1):
             if (
                 author.get("position") != position
@@ -172,6 +181,16 @@ class EditorialManagerAdapter:
                 self._selector("author_corresponding", position=position),
                 str(author["is_corresponding"]).lower(),
             )
+            if include_gender:
+                value = self.config.author_gender_values[author["gender"]]
+                if self.config.author_gender_control == "select":
+                    self.browser.select_option(
+                        self._selector("author_gender", position=position), value
+                    )
+                else:
+                    self.browser.fill(
+                        self._selector("author_gender", position=position), value
+                    )
         self.browser.click(self._selector("save_authors"))
         self._assert_current_url(context, self.config.new_submission_path)
 
@@ -219,13 +238,18 @@ class EditorialManagerAdapter:
                 context, self._draft_url_path(self.config.draft_path, draft_id)
             )
 
-    @staticmethod
-    def _expected_authors(context: AdapterContext) -> list[dict[str, Any]]:
+    def _expected_authors(self, context: AdapterContext) -> list[dict[str, Any]]:
+        include_gender = "author_gender" in self.config.selectors
         return [
             {
                 "display_name": author["display_name"],
                 "position": position,
                 "is_corresponding": author["is_corresponding"],
+                **(
+                    {"gender": self.config.author_gender_values[author["gender"]]}
+                    if include_gender
+                    else {}
+                ),
             }
             for position, author in enumerate(context.authors, start=1)
         ]
@@ -310,6 +334,7 @@ class EditorialManagerAdapter:
 
     def prepare(self, context: AdapterContext) -> PreparationResult:
         try:
+            self._validate_author_gender(context)
             self._login(context)
             draft_id = self._start_draft(context)
             self._fill_metadata(context)

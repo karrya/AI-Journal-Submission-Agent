@@ -28,6 +28,7 @@ _TASK_STATUSES = frozenset(
         "REGISTERED",
         "DELETED",
         "NEEDS_MANUAL_REVIEW",
+        "NEEDS_MANUAL_ACTION",
         "FAILED",
         "CANCELLED",
         "EXPIRED",
@@ -36,7 +37,16 @@ _TASK_STATUSES = frozenset(
 _ALLOWED_TRANSITIONS = {
     "PENDING": frozenset({"PROCESSING", "CHECKING_AUTHORIZATION", "CANCELLED"}),
     "PROCESSING": frozenset(
-        {"PENDING", "NEEDS_MANUAL_REVIEW", "FAILED", "CANCELLED", "SUBMISSION_UNKNOWN", "REGISTERED"}
+        {
+            "PENDING",
+            "READY_TO_SUBMIT",
+            "NEEDS_MANUAL_REVIEW",
+            "NEEDS_MANUAL_ACTION",
+            "FAILED",
+            "CANCELLED",
+            "SUBMISSION_UNKNOWN",
+            "REGISTERED",
+        }
     ),
     "CHECKING_AUTHORIZATION": frozenset(
         {"OPENING_PAGE", "NEEDS_MANUAL_REVIEW", "FAILED", "CANCELLED"}
@@ -51,7 +61,7 @@ _ALLOWED_TRANSITIONS = {
         {"READY_TO_SUBMIT", "WAITING_CAPTCHA", "NEEDS_MANUAL_REVIEW", "FAILED", "CANCELLED"}
     ),
     "WAITING_CAPTCHA": frozenset({"FILLING_FORM", "NEEDS_MANUAL_REVIEW", "CANCELLED"}),
-    "READY_TO_SUBMIT": frozenset({"SUBMITTING", "CANCELLED", "EXPIRED"}),
+    "READY_TO_SUBMIT": frozenset({"PENDING", "SUBMITTING", "CANCELLED", "EXPIRED"}),
     "SUBMITTING": frozenset({"SUBMITTED", "SUBMISSION_UNKNOWN"}),
     "SUBMITTED": frozenset({"WAITING_EMAIL", "REGISTERED", "CANCELLED"}),
     "SUBMISSION_UNKNOWN": frozenset(
@@ -67,6 +77,7 @@ _ALLOWED_TRANSITIONS = {
     "REGISTERED": frozenset({"DELETED"}),
     "DELETED": frozenset(),
     "NEEDS_MANUAL_REVIEW": frozenset({"PENDING", "CANCELLED", "REGISTERED"}),
+    "NEEDS_MANUAL_ACTION": frozenset({"PENDING", "CANCELLED"}),
     "FAILED": frozenset({"PENDING"}),
     "CANCELLED": frozenset({"PENDING"}),
     "EXPIRED": frozenset(),
@@ -81,7 +92,9 @@ _DEDICATED_TARGETS = frozenset(
         "REGISTERED",
     }
 )
-_WORKER_RESULTS = frozenset({"NEEDS_MANUAL_REVIEW", "REGISTERED", "SUBMITTED"})
+_WORKER_RESULTS = frozenset(
+    {"NEEDS_MANUAL_REVIEW", "NEEDS_MANUAL_ACTION", "READY_TO_SUBMIT", "REGISTERED", "SUBMITTED"}
+)
 
 
 def _invalid_state() -> NoReturn:
@@ -247,7 +260,7 @@ class RegistrationWorkflowService:
     ) -> None:
         if target not in _WORKER_RESULTS:
             _invalid_state()
-        if target in {"REGISTERED", "SUBMITTED"}:
+        if target in {"READY_TO_SUBMIT", "REGISTERED", "SUBMITTED"}:
             self._require_evidence(task, evidence_ref)
         self.validate_transition(task, target)
 
@@ -262,6 +275,33 @@ class RegistrationWorkflowService:
             return task
         self._transition(task, "CANCELLED", reason=reason)
         task.cancel_requested = True
+        return task
+
+    def resume(
+        self,
+        task: RegistrationTask,
+        *,
+        actor_id: str,
+        reason: str = "本地人工接管已完成",
+    ) -> RegistrationTask:
+        if task.last_external_action is not None:
+            raise AppError(
+                409,
+                "PLATFORM_RECONCILIATION_REQUIRED",
+                "涉及外部动作的恢复必须先核查平台实际状态",
+            )
+        if task.task_status != "NEEDS_MANUAL_ACTION":
+            _invalid_state()
+        self._transition(task, "PENDING", reason=reason)
+        now = utc_now()
+        task.cancel_requested = False
+        task.retryable = False
+        task.worker_id = None
+        task.lease_expires_at = None
+        task.available_at = now
+        task.completed_at = None
+        task.error_code = None
+        task.error_message = None
         return task
 
     def restart(

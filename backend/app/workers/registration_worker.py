@@ -497,11 +497,20 @@ class RegistrationWorker:
             task.platform_code,
         )
 
-    @staticmethod
-    def _default_executor(task, session) -> RegistrationExecutionResult:
+    def _default_executor(self, task, session) -> RegistrationExecutionResult:
+        if task.platform_code == "EDITORIAL_MANAGER":
+            from app.automation.browser import AutomationBrowser
+            from app.automation.editorial_manager_registration import (
+                EditorialManagerRegistrationExecutor,
+            )
+
+            return EditorialManagerRegistrationExecutor(AutomationBrowser).execute(
+                task, session
+            )
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         receipt = registration_handoff(
             "HANDOFF_MANUAL_REVIEW", portal.final_url if portal else ""
+        )
         )
         return RegistrationExecutionResult(receipt.status, receipt.checkpoint)
 

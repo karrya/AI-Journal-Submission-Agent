@@ -2,6 +2,7 @@
 
 import hashlib
 from collections.abc import Mapping
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -17,6 +18,13 @@ from app.automation.registration_data import (
 )
 from app.automation.trust_domains import derive_trust_domains, registrable_domain
 from app.core.config import get_settings
+from app.automation.handoff import (
+    HandoffCoordinator,
+    HandoffReason,
+    HandoffRequest,
+    LocalHandoffCoordinator,
+)
+
 from app.core.errors import AppError
 from app.models import (
     Author,
@@ -32,6 +40,7 @@ from app.models import (
 )
 from app.repositories.authorizations import AuthorizationRepository
 from app.repositories.registration import RegistrationRepository
+from app.schemas.confirmation import ConfirmationChallenge
 from app.schemas.registration import (
     RegistrationAccountItem,
     RegistrationTaskCreate,
@@ -49,6 +58,7 @@ from app.services.registration_admission import (
     require_supported_registration_target,
 )
 from app.services.registration_authorization import require_registration_consent
+from app.services.registration_confirmation import ConfirmationService
 from app.services.registration_workflow import RegistrationWorkflowService
 
 _AUDIT_FIELDS = frozenset(
@@ -1090,6 +1100,71 @@ class RegistrationService:
                     "evidence_sha256": hashlib.sha256(
                         evidence.encode("utf-8")
                     ).hexdigest(),
+    def create_confirmation_challenge(self, task_id: str) -> ConfirmationChallenge:
+        try:
+            task = self._task_for_update(task_id)
+            if task.task_status != "READY_TO_SUBMIT":
+                raise AppError(
+                    409, "INVALID_TASK_STATE", "当前注册任务不能签发提交确认"
+                )
+            from app.automation.editorial_manager_registration import (
+                registration_confirmation_summary,
+            )
+
+            challenge = ConfirmationService(self.db).create_challenge(
+                task=task,
+                action_type="SUBMIT_REGISTRATION",
+                summary=registration_confirmation_summary(task),
+                user=self.user,
+            )
+            self._audit(
+                action="registration.confirmation_challenge",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                after={"task_status": task.task_status},
+            )
+            self.db.commit()
+            return challenge
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def confirm_submission(
+        self,
+        task_id: str,
+        *,
+        confirmation_id: str,
+        token: str,
+        summary_hash: str,
+    ) -> RegistrationTask:
+        task = self._task_for_update(task_id)
+        try:
+            ConfirmationService(self.db).consume(
+                task,
+                confirmation_id,
+                token,
+                summary_hash,
+                self.user,
+                expected_action="SUBMIT_REGISTRATION",
+                legal_states={"READY_TO_SUBMIT"},
+            )
+            self.workflow._transition(
+                task, "PENDING", reason="SUBMISSION_CONFIRMED"
+            )
+            now = utc_now()
+            task.available_at = now
+            task.completed_at = None
+            task.retryable = False
+            self._audit(
+                action="registration.confirm_submission",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "retryable": False,
                 },
             )
             self.db.commit()
@@ -1106,3 +1181,100 @@ class RegistrationService:
             )
             self.db.commit()
             raise
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def open_local_handoff(
+        self,
+        task_id: str,
+        reason: HandoffReason,
+        *,
+        coordinator: HandoffCoordinator | None = None,
+    ) -> str:
+        try:
+            task = self._task_for_update(task_id)
+            if task.task_status != "NEEDS_MANUAL_ACTION":
+                raise AppError(
+                    409, "INVALID_TASK_STATE", "当前注册任务不需要本地人工接管"
+                )
+            if task.last_external_action is not None:
+                raise AppError(
+                    409,
+                    "PLATFORM_RECONCILIATION_REQUIRED",
+                    "涉及外部动作的接管必须先核查平台实际状态",
+                )
+            portal = self.db.get(JournalSubmissionPortal, task.portal_id)
+            if portal is None:
+                raise AppError(404, "RESOURCE_NOT_FOUND", "资源不存在")
+            request = HandoffRequest(
+                id=str(uuid4()),
+                task_id=task.id,
+                reason=reason,
+                expires_at=datetime.now(UTC) + timedelta(minutes=30),
+                portal_url=portal.final_url,
+                allowed_hosts=tuple(portal.adapter_allowed_domains or []),
+            )
+            (coordinator or LocalHandoffCoordinator()).open(request)
+            task.browser_handoff_id = request.id
+            task.current_step = f"HANDOFF_{reason.upper()}"
+            task.last_activity_at = utc_now()
+            self._audit(
+                action="registration.handoff.open",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                },
+            )
+            self.db.commit()
+            return request.id
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def resume_task(
+        self,
+        task_id: str,
+        *,
+        coordinator: HandoffCoordinator | None = None,
+    ) -> RegistrationTask:
+        try:
+            task = self._task_for_update(task_id)
+            if task.browser_handoff_id is not None:
+                (coordinator or LocalHandoffCoordinator()).complete(
+                    task.browser_handoff_id
+                )
+            self.workflow.resume(task, actor_id=self.user.id)
+            task.browser_handoff_id = None
+            self._audit(
+                action="registration.handoff.resume",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "retryable": False,
+                },
+            )
+            self.db.commit()
+            return task
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def request_remote_handoff(
+        self, task_id: str, reason: HandoffReason
+    ) -> RegistrationTask:
+        try:
+            self._task_for_update(task_id)
+            raise AppError(
+                409,
+                "HANDOFF_LOCAL_ONLY",
+                "请在 Worker 主机完成浏览器人工接管",
+            )
+        finally:
+            self.db.rollback()

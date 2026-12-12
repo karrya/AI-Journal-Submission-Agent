@@ -76,6 +76,13 @@ class RegistrationTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     registration_email_hash: Mapped[str | None] = mapped_column(
         CHAR(64), nullable=True
     )
+    submission_id: Mapped[str | None] = mapped_column(
+        CHAR(36), ForeignKey("submissions.id", ondelete="RESTRICT"), nullable=True
+    )
+    journal_account_id: Mapped[str | None] = mapped_column(
+        CHAR(36), ForeignKey("journal_accounts.id", ondelete="RESTRICT"), nullable=True
+    )
+    )
     platform_code: Mapped[str] = mapped_column(VARCHAR(64), nullable=False)
     adapter_code: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
     adapter_version: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)

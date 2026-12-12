@@ -16,8 +16,10 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.models import (
     Author,
+    AuthorAuthorization,
     JournalSubmissionPortal,
     ManuscriptAuthor,
+    RegistrationTask,
     Submission,
     SubmissionFile,
     SubmissionStatusHistory,
@@ -26,7 +28,9 @@ from app.models import (
     utc_now,
 )
 from app.schemas.submissions import SubmissionPrepare
+from app.repositories.authorizations import AuthorizationRepository
 from app.services.permissions import Permission
+from app.services.registration_authorization import require_registration_consent
 from app.services.storage import StorageService
 from app.services.submissions import SubmissionService, _not_found, _validation
 
@@ -231,6 +235,69 @@ class SubmissionPreparationService(SubmissionService):
         self.db.commit()
         return existing
 
+    def _link_required_registration(
+        self,
+        *,
+        submission: Submission,
+        publisher_id: str,
+        account,
+        portal: JournalSubmissionPortal,
+        task: SubmissionTask,
+    ) -> None:
+        active_grants = AuthorizationRepository.active_grant_query(
+            user_id=self.user.id,
+            author_id=submission.author_id,
+            permission="account:register",
+            now_utc=utc_now(),
+        )
+        candidates = self.db.scalars(
+            select(AuthorAuthorization)
+            .where(AuthorAuthorization.id.in_(active_grants))
+            .order_by(AuthorAuthorization.created_at, AuthorAuthorization.id)
+        )
+        authorization_id = None
+        for candidate in candidates:
+            try:
+                require_registration_consent(
+                    self.db,
+                    self.user,
+                    submission.author_id,
+                    candidate.id,
+                    {"account:register", "credential:use"},
+                    self.request_id,
+                )
+            except AppError:
+                continue
+            authorization_id = candidate.id
+            break
+        if authorization_id is None:
+            raise AppError(
+                403,
+                "AUTHORIZATION_INVALID",
+                "缺少可用于账号注册和凭据使用的有效作者授权",
+            )
+        registration = RegistrationTask(
+            author_id=submission.author_id,
+            publisher_id=publisher_id,
+            journal_id=submission.journal_id,
+            portal_id=portal.id,
+            submission_id=submission.id,
+            journal_account_id=account.id,
+            authorization_id=authorization_id,
+            platform_code=portal.platform_code,
+            adapter_code=portal.adapter_code,
+            adapter_version=portal.adapter_version,
+            task_status="PENDING",
+            idempotency_key=f"submission-registration-{task.id}",
+            created_by=self.user.id,
+            available_at=utc_now(),
+        )
+        self.db.add(registration)
+        self.db.flush()
+        task.registration_task_id = registration.id
+        task.task_status = "NEEDS_MANUAL_ACTION"
+        task.current_step = "WAITING_FOR_ACCOUNT_REGISTRATION"
+
     def prepare(self, submission_id: str, payload: SubmissionPrepare) -> SubmissionTask:
         submission_id = str(submission_id)
         request_material = self._request_material(submission_id, payload)
@@ -272,7 +339,7 @@ class SubmissionPreparationService(SubmissionService):
                 account is None
                 or account.author_id != submission.author_id
                 or account.portal_id != submission.portal_id
-                or account.status != "active"
+                or account.status not in {"active", "pending_verification"}
             ):
                 raise _validation("期刊账号与投稿作者、入口不匹配或不可用")
             self._reject_active(submission.id, account.id)
@@ -380,6 +447,14 @@ class SubmissionPreparationService(SubmissionService):
             )
             self.db.add(task)
             self.db.flush()
+            if account.status == "pending_verification":
+                self._link_required_registration(
+                    submission=submission,
+                    publisher_id=journal.publisher_id,
+                    account=account,
+                    portal=portal,
+                    task=task,
+                )
             self.db.add_all(
                 [
                     SubmissionFile(

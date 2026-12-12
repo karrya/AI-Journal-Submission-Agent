@@ -110,6 +110,17 @@ EXPECTED_ROUTES = {
         "MailboxAuthorizationResponse",
     ),
     (
+        "POST",
+        "/registration/tasks/{task_id}/confirmation-challenges",
+        "RegistrationConfirmationChallengeResponse",
+    ),
+    (
+        "POST",
+        "/registration/tasks/{task_id}/confirm-submission",
+        "RegistrationTaskResponse",
+    ),
+    ("POST", "/registration/tasks/{task_id}/handoff", "RegistrationTaskResponse"),
+    (
         "PATCH",
         "/registration/submission-portals/{portal_id}",
         "SubmissionPortalResponse",

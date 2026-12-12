@@ -51,6 +51,71 @@ _UPLOAD_SELECTORS = frozenset(
 _OPTIONAL_SELECTORS = frozenset({"author_gender"})
 _ALLOWED_SELECTORS = _FIXED_SELECTORS | _UPLOAD_SELECTORS | _OPTIONAL_SELECTORS
 _DECLARATION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_REGISTRATION_SELECTORS = frozenset(
+    {
+        "challenges",
+        "display_name",
+        "login_name",
+        "password",
+        "submit",
+        "account_id",
+        "status",
+    }
+)
+
+
+def _relative_path(value: str) -> str:
+    parsed = urlsplit(value)
+    if (
+        not value.startswith("/")
+        or value.startswith("//")
+        or parsed.scheme
+        or parsed.netloc
+        or parsed.query
+        or parsed.fragment
+        or "\\" in value
+        or any(part in {"", ".", ".."} for part in parsed.path.split("/")[1:])
+    ):
+        raise ValueError("adapter paths must be clean site-relative paths")
+    return value
+
+
+class EditorialManagerRegistrationConfig(InputModel):
+    path: str
+    receipt_path: str
+    selectors: dict[str, str]
+
+    @field_validator("path", "receipt_path")
+    @classmethod
+    def validate_paths(cls, value: str) -> str:
+        return _relative_path(value)
+
+    @field_validator("path")
+    @classmethod
+    def reject_path_template(cls, value: str) -> str:
+        if "{" in value or "}" in value:
+            raise ValueError("registration path must be static")
+        return value
+
+    @field_validator("receipt_path")
+    @classmethod
+    def validate_receipt_template(cls, value: str) -> str:
+        if value.count("{account_id}") != 1 or value.replace(
+            "{account_id}", ""
+        ).find("{") >= 0:
+            raise ValueError("receipt_path requires one account_id placeholder")
+        if "}" in value.replace("{account_id}", ""):
+            raise ValueError("receipt_path contains an unknown placeholder")
+        return value
+
+    @field_validator("selectors")
+    @classmethod
+    def validate_registration_selectors(cls, value: dict[str, str]) -> dict[str, str]:
+        if set(value) != _REGISTRATION_SELECTORS or any(
+            not item or not item.strip() for item in value.values()
+        ):
+            raise ValueError("registration selectors must be complete and non-empty")
+        return value
 
 
 class EditorialManagerAdapterConfig(InputModel):
@@ -64,23 +129,12 @@ class EditorialManagerAdapterConfig(InputModel):
     required_declarations: list[str] = Field(min_length=1)
     author_gender_control: Literal["input", "select"] = "input"
     author_gender_values: dict[str, str] = Field(default_factory=dict)
+    registration: EditorialManagerRegistrationConfig | None = None
 
     @field_validator("login_path", "new_submission_path", "draft_path", "receipt_path")
     @classmethod
     def validate_relative_path(cls, value: str) -> str:
-        parsed = urlsplit(value)
-        if (
-            not value.startswith("/")
-            or value.startswith("//")
-            or parsed.scheme
-            or parsed.netloc
-            or parsed.query
-            or parsed.fragment
-            or "\\" in value
-            or any(part in {"", ".", ".."} for part in parsed.path.split("/")[1:])
-        ):
-            raise ValueError("adapter paths must be clean site-relative paths")
-        return value
+        return _relative_path(value)
 
     @field_validator("login_path", "new_submission_path")
     @classmethod

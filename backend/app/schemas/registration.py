@@ -123,6 +123,90 @@ class MailboxAuthorizationListResponse(OutputModel):
     items: list[MailboxAuthorizationResponse]
 
 
+class RegistrationConfirmationChallengeResponse(OutputModel):
+    author_id: UUID
+    author_name: str
+    publisher_id: UUID
+    publisher_name: str
+    journal_id: UUID | None
+    journal_name: str
+    registration_email: str
+    result: Literal["SUCCESS", "FAILED", "PENDING", "CANCELLED"]
+    task_status: str
+    current_step: str | None
+    last_activity_at: datetime
+    success_count: int
+    failed_count: int
+    cancelled_count: int
+    total_count: int
+
+
+RegistrationAccountPage = Page[RegistrationAccountItem]
+
+
+class ManualRegistrationConfirmRequest(InputModel):
+    evidence_ref: str = Field(
+        min_length=1, max_length=255, title="人工注册证据"
+    )
+
+
+class ManualBrowserResponse(OutputModel):
+    status: Literal["STARTED", "FOCUSED", "CDP_STARTED"]
+
+
+class RegistrationHandoffResponse(OutputModel):
+    task_id: UUID
+    reason: str
+    manual_url: str
+    browser_handoff_id: str | None
+    current_step: str
+    resumable: bool
+
+
+class MailboxAuthorizationCreate(InputModel):
+    author_id: UUID
+    authorization_id: UUID
+    mailbox_email: str = Field(min_length=1, max_length=254)
+    imap_host: str = Field(min_length=1, max_length=255)
+    imap_port: int = Field(default=993, ge=1, le=65535)
+    use_tls: bool = True
+    username: str = Field(min_length=1, max_length=255)
+    password: str = Field(min_length=1, max_length=1024)
+
+
+class MailboxAuthorizationResponse(OutputModel):
+    id: UUID
+    author_id: UUID
+    provider: str
+    masked_email: str
+    imap_host: str
+    imap_port: int
+    use_tls: bool
+    status: str
+    last_used_at: datetime | None
+    created_at: datetime
+
+
+class MailboxAuthorizationListResponse(OutputModel):
+    items: list[MailboxAuthorizationResponse]
+
+
+class RegistrationConfirmationChallengeResponse(OutputModel):
+    id: UUID
+    token: str
+    summary_hash: str = Field(min_length=64, max_length=64)
+
+
+class RegistrationConfirmationRequest(InputModel):
+    confirmation_id: UUID
+    token: str = Field(min_length=1, max_length=512)
+    summary_hash: str = Field(min_length=64, max_length=64)
+
+
+class RegistrationHandoffRequest(InputModel):
+    reason: Literal["captcha", "mfa", "email_verification"]
+
+
 class PublisherSupportResponse(OutputModel):
     id: UUID
     publisher_id: UUID

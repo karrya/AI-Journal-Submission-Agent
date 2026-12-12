@@ -31,6 +31,9 @@ class SubmissionTask(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, Base):
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_submission_tasks_idempotency"),
         UniqueConstraint(
+            "registration_task_id", name="uq_submission_tasks_registration_task"
+        ),
+        UniqueConstraint(
             "submission_id",
             "active_scope",
             name="uq_submission_tasks_submission_active",

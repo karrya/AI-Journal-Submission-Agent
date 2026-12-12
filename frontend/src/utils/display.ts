@@ -25,6 +25,12 @@ export const AUTHOR_STATUS_LABELS: Readonly<Record<string, string>> = {
   inactive: '停用',
 }
 
+export const AUTHOR_GENDER_LABELS: Readonly<Record<string, string>> = {
+  male: '男',
+  female: '女',
+  other: '其他',
+}
+
 export const MANUSCRIPT_STATUS_LABELS: Readonly<Record<string, string>> = {
   draft: '草稿',
   active: '进行中',

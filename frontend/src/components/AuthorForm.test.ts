@@ -30,6 +30,18 @@ const fullAuthor: AuthorProfileResponse = {
   affiliation_en: 'Example University, School of Physical Education',
   biography_zh: '中文简介',
   biography_en: 'English biography',
+  birth_date: '1978-04',
+  gender: 'female',
+  ethnicity_zh: '汉',
+  ethnicity_en: 'Han',
+  native_place_zh: '河南新乡',
+  native_place_en: 'Xinxiang, Henan',
+  degree_zh: '硕士',
+  degree_en: "Master's degree",
+  professional_title_zh: '副教授',
+  professional_title_en: 'Associate Professor',
+  research_areas_zh: ['体育教育', '体育养生'],
+  research_areas_en: ['Physical education', 'Health preservation'],
   notes: '内部备注',
   status: 'active',
   primary_email: primaryEmail,
@@ -102,6 +114,18 @@ describe('AuthorForm', () => {
     await wrapper.get('[data-test="affiliation-en"]').setValue(fullAuthor.affiliation_en!)
     await wrapper.get('[data-test="biography-zh"]').setValue(fullAuthor.biography_zh!)
     await wrapper.get('[data-test="biography-en"]').setValue(fullAuthor.biography_en!)
+    await wrapper.get('[data-test="birth-date"]').setValue(fullAuthor.birth_date!)
+    await wrapper.get('[data-test="gender"]').setValue(fullAuthor.gender!)
+    await wrapper.get('[data-test="ethnicity-zh"]').setValue(fullAuthor.ethnicity_zh!)
+    await wrapper.get('[data-test="ethnicity-en"]').setValue(fullAuthor.ethnicity_en!)
+    await wrapper.get('[data-test="native-place-zh"]').setValue(fullAuthor.native_place_zh!)
+    await wrapper.get('[data-test="native-place-en"]').setValue(fullAuthor.native_place_en!)
+    await wrapper.get('[data-test="degree-zh"]').setValue(fullAuthor.degree_zh!)
+    await wrapper.get('[data-test="degree-en"]').setValue(fullAuthor.degree_en!)
+    await wrapper.get('[data-test="professional-title-zh"]').setValue(fullAuthor.professional_title_zh!)
+    await wrapper.get('[data-test="professional-title-en"]').setValue(fullAuthor.professional_title_en!)
+    await wrapper.get('[data-test="research-areas-zh"]').setValue(fullAuthor.research_areas_zh!.join('\n'))
+    await wrapper.get('[data-test="research-areas-en"]').setValue(fullAuthor.research_areas_en!.join('\n'))
     await wrapper.get('[data-test="notes"]').setValue(fullAuthor.notes!)
     await wrapper.get('[data-test="email-authorized"]').setValue(true)
     await wrapper.get('[data-test="registration-password"]').setValue(password)
@@ -121,6 +145,18 @@ describe('AuthorForm', () => {
       affiliation_en: fullAuthor.affiliation_en,
       biography_zh: fullAuthor.biography_zh,
       biography_en: fullAuthor.biography_en,
+      birth_date: fullAuthor.birth_date,
+      gender: fullAuthor.gender,
+      ethnicity_zh: fullAuthor.ethnicity_zh,
+      ethnicity_en: fullAuthor.ethnicity_en,
+      native_place_zh: fullAuthor.native_place_zh,
+      native_place_en: fullAuthor.native_place_en,
+      degree_zh: fullAuthor.degree_zh,
+      degree_en: fullAuthor.degree_en,
+      professional_title_zh: fullAuthor.professional_title_zh,
+      professional_title_en: fullAuthor.professional_title_en,
+      research_areas_zh: fullAuthor.research_areas_zh,
+      research_areas_en: fullAuthor.research_areas_en,
       notes: fullAuthor.notes,
       primary_email: primaryEmail,
       email_authorized: true,
@@ -130,6 +166,32 @@ describe('AuthorForm', () => {
     })
     expect(payload).not.toHaveProperty('email_verification_status')
     expect(payload).not.toHaveProperty('registration_password_set')
+  })
+
+  it('submits null for unspecified gender and empty arrays for research areas', async () => {
+    const wrapper = mount(AuthorForm)
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="registration-password"]').setValue(password)
+    await wrapper.get('form').trigger('submit')
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload.gender).toBeNull()
+    expect(payload.research_areas_zh).toEqual([])
+    expect(payload.research_areas_en).toEqual([])
+  })
+
+  it('loads extended fields and tracks research list edits as dirty', async () => {
+    const wrapper = mount(AuthorForm, { props: { author: fullAuthor } })
+    expect(
+      (wrapper.get('[data-test="birth-date"]').element as HTMLInputElement).value,
+    ).toBe('1978-04')
+    expect(
+      (wrapper.get('[data-test="gender"]').element as HTMLSelectElement).value,
+    ).toBe('female')
+    expect(
+      (wrapper.get('[data-test="research-areas-zh"]').element as HTMLTextAreaElement).value,
+    ).toBe('体育教育\n体育养生')
+    await wrapper.get('[data-test="research-areas-zh"]').setValue('体育教育\n运动心理')
+    expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
   })
 
   it('combines English name parts until the display name is manually edited', async () => {
@@ -173,16 +235,21 @@ describe('AuthorForm', () => {
       draft: {
         affiliation_zh: '导入覆盖单位',
         affiliation_en: 'Imported English affiliation',
+        gender: 'male',
+        research_areas_en: ['Imported research'],
         primary_email: primaryEmail,
         registration_password: password,
       },
       warnings: [],
+      warning_fields: [],
     })
     const wrapper = mount(AuthorForm, {
       props: {
         author: {
           ...fullAuthor,
           affiliation_en: null,
+          gender: null,
+          research_areas_en: [],
           primary_email: null,
           registration_password_set: false,
           email_verification_status: 'unverified',
@@ -192,7 +259,6 @@ describe('AuthorForm', () => {
     })
     await selectImportFile(wrapper)
     await flushPromises()
-    await wrapper.get('[data-test="apply-import"]').trigger('click')
 
     expect(
       (wrapper.get('[data-test="affiliation-zh"]').element as HTMLTextAreaElement).value,
@@ -203,11 +269,38 @@ describe('AuthorForm', () => {
     expect(
       (wrapper.get('[data-test="primary-email"]').element as HTMLInputElement).value,
     ).toBe(primaryEmail)
+    expect(
+      (wrapper.get('[data-test="gender"]').element as HTMLSelectElement).value,
+    ).toBe('male')
+    expect(
+      (wrapper.get('[data-test="research-areas-en"]').element as HTMLTextAreaElement).value,
+    ).toBe('Imported research')
     const passwordInput = wrapper.get('[data-test="registration-password"]')
     expect(passwordInput.attributes('type')).toBe('password')
     expect((passwordInput.element as HTMLInputElement).value).toBe(password)
     expect(wrapper.emitted('submit')).toBeUndefined()
     expect(wrapper.emitted('dirty-change')?.at(-1)).toEqual([true])
+  })
+
+  it('marks imported warning fields red and exposes aria-invalid', async () => {
+    parseMock.mockResolvedValue({
+      draft: {
+        gender: 'female',
+        family_name: 'San',
+        research_areas_zh: ['体育教育'],
+      },
+      warnings: ['请确认英文姓', '请确认研究方向'],
+      warning_fields: ['gender', 'family_name', 'research_areas_zh'],
+    })
+    const wrapper = mount(AuthorForm)
+    await selectImportFile(wrapper)
+    await flushPromises()
+    for (const testId of ['gender', 'family-name', 'research-areas-zh']) {
+      const control = wrapper.get(`[data-test="${testId}"]`)
+      expect(control.classes()).toContain('field-error')
+      expect(control.attributes('aria-invalid')).toBe('true')
+    }
+    expect(wrapper.get('[data-test="display-name"]').attributes('aria-invalid')).toBeUndefined()
   })
 
   it('keeps unsaved values when Word parsing fails', async () => {

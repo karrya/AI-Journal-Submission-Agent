@@ -1,4 +1,4 @@
-import type { AuthorProfileResponse } from '../api/authors'
+import type { AuthorProfileResponse, Gender } from '../api/authors'
 
 export interface AuthorProfileFormState {
   display_name: string
@@ -13,6 +13,18 @@ export interface AuthorProfileFormState {
   affiliation_en: string
   biography_zh: string
   biography_en: string
+  birth_date: string
+  gender: Gender | ''
+  ethnicity_zh: string
+  ethnicity_en: string
+  native_place_zh: string
+  native_place_en: string
+  degree_zh: string
+  degree_en: string
+  professional_title_zh: string
+  professional_title_en: string
+  research_areas_zh: string[]
+  research_areas_en: string[]
   notes: string
   status: 'active' | 'inactive'
   primary_email: string
@@ -36,6 +48,18 @@ export function emptyAuthorProfileForm(): AuthorProfileFormState {
     affiliation_en: '',
     biography_zh: '',
     biography_en: '',
+    birth_date: '',
+    gender: '',
+    ethnicity_zh: '',
+    ethnicity_en: '',
+    native_place_zh: '',
+    native_place_en: '',
+    degree_zh: '',
+    degree_en: '',
+    professional_title_zh: '',
+    professional_title_en: '',
+    research_areas_zh: [],
+    research_areas_en: [],
     notes: '',
     status: 'active',
     primary_email: '',
@@ -62,6 +86,18 @@ export function authorProfileFormFromResponse(
     affiliation_en: author.affiliation_en ?? '',
     biography_zh: author.biography_zh ?? '',
     biography_en: author.biography_en ?? '',
+    birth_date: author.birth_date ?? '',
+    gender: author.gender ?? '',
+    ethnicity_zh: author.ethnicity_zh ?? '',
+    ethnicity_en: author.ethnicity_en ?? '',
+    native_place_zh: author.native_place_zh ?? '',
+    native_place_en: author.native_place_en ?? '',
+    degree_zh: author.degree_zh ?? '',
+    degree_en: author.degree_en ?? '',
+    professional_title_zh: author.professional_title_zh ?? '',
+    professional_title_en: author.professional_title_en ?? '',
+    research_areas_zh: [...(author.research_areas_zh ?? [])],
+    research_areas_en: [...(author.research_areas_en ?? [])],
     notes: author.notes ?? '',
     status: author.status,
     primary_email: author.primary_email ?? '',

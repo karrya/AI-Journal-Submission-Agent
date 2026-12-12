@@ -28,6 +28,18 @@ const draft: AuthorProfileImportDraft = {
   affiliation_en: 'Imported English affiliation',
   biography_zh: '导入的中文简介',
   biography_en: 'Imported English biography',
+  birth_date: '1978-04',
+  gender: 'female',
+  ethnicity_zh: '汉',
+  ethnicity_en: 'Han',
+  native_place_zh: '河南新乡',
+  native_place_en: 'Xinxiang, Henan',
+  degree_zh: '硕士',
+  degree_en: "Master's degree",
+  professional_title_zh: '副教授',
+  professional_title_en: 'Associate Professor',
+  research_areas_zh: ['体育教育', '体育养生'],
+  research_areas_en: ['Physical education', 'Health preservation'],
   primary_email: importedEmail,
   registration_password: password,
 }
@@ -46,7 +58,11 @@ async function selectFile(wrapper: VueWrapper, name: string): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  parseMock.mockResolvedValue({ draft, warnings: ['未能确认英文姓，请手动填写'] })
+  parseMock.mockResolvedValue({
+    draft,
+    warnings: ['英文姓名部件来自全名位置候选，请确认英文姓和英文名'],
+    warning_fields: ['english_display_name', 'family_name', 'given_name'],
+  })
 })
 
 describe('AuthorProfileImport', () => {
@@ -57,40 +73,44 @@ describe('AuthorProfileImport', () => {
     expect(accept).toContain('.doc')
   })
 
-  it('defaults blank fields to selected and preserves existing values', async () => {
+  it('fills blank fields directly and preserves existing values without a preview table', async () => {
     const wrapper = mount(AuthorProfileImport, {
       props: { existingFields: ['affiliation_zh'] },
     })
     await selectFile(wrapper, 'author.docx')
     await flushPromises()
-    expect(wrapper.findAll('input[type="checkbox"]').length).toBeGreaterThan(0)
-    await wrapper.get('[data-test="apply-import"]').trigger('click')
-    const applied = wrapper.emitted('apply')?.[0]?.[0] as Record<string, unknown>
+    const applied = wrapper.emitted('apply')?.[0]?.[0] as AuthorProfileImportDraft
     expect(applied).not.toHaveProperty('affiliation_zh')
     expect(applied.primary_email).toBe(importedEmail)
     expect(applied.registration_password).toBe(password)
+    expect(wrapper.find('[data-test="apply-import"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="import-gender"]').exists()).toBe(false)
+    expect(wrapper.find('.author-import__preview').exists()).toBe(false)
     expect(createAuthorProfile).not.toHaveBeenCalled()
     expect(updateAuthorProfile).not.toHaveBeenCalled()
   })
 
-  it('shows warnings and masks the parsed password', async () => {
+  it('emits structured warning fields without rendering a duplicate secret editor', async () => {
     const wrapper = mount(AuthorProfileImport, { props: { existingFields: [] } })
     await selectFile(wrapper, 'author.doc')
     await flushPromises()
-    expect(wrapper.text()).toContain('未能确认英文姓')
-    expect(wrapper.get('[data-test="import-registration-password"]').attributes('type')).toBe('password')
+    expect(wrapper.text()).toContain('请确认英文姓和英文名')
+    expect(wrapper.emitted('warnings')?.at(-1)).toEqual([
+      ['英文姓名部件来自全名位置候选，请确认英文姓和英文名'],
+      ['english_display_name', 'family_name', 'given_name'],
+    ])
+    expect(wrapper.find('[data-test="import-registration-password"]').exists()).toBe(false)
   })
 
-  it('omits fields the user deselects and never saves directly', async () => {
+  it('applies all extended scalar and research list fields directly', async () => {
     const wrapper = mount(AuthorProfileImport, { props: { existingFields: [] } })
     await selectFile(wrapper, 'author.docx')
     await flushPromises()
-    await wrapper.get('[data-test="select-primary-email"]').setValue(false)
-    await wrapper.get('[data-test="apply-import"]').trigger('click')
-    const applied = wrapper.emitted('apply')?.[0]?.[0] as Record<string, unknown>
-    expect(applied).not.toHaveProperty('primary_email')
-    expect(createAuthorProfile).not.toHaveBeenCalled()
-    expect(updateAuthorProfile).not.toHaveBeenCalled()
+    const applied = wrapper.emitted('apply')?.[0]?.[0] as AuthorProfileImportDraft
+    expect(applied.gender).toBe('female')
+    expect(applied.birth_date).toBe('1978-04')
+    expect(applied.professional_title_en).toBe('Associate Professor')
+    expect(applied.research_areas_zh).toEqual(['体育教育', '体育养生'])
   })
 
   it('reports upload errors without emitting an apply payload', async () => {
@@ -100,7 +120,6 @@ describe('AuthorProfileImport', () => {
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('无法解析作者 Word 文档')
     expect(wrapper.emitted('apply')).toBeUndefined()
-    expect(wrapper.find('[data-test="apply-import"]').exists()).toBe(false)
   })
 
   it('does not write imported values into Web Storage', async () => {
@@ -108,7 +127,6 @@ describe('AuthorProfileImport', () => {
     const wrapper = mount(AuthorProfileImport, { props: { existingFields: [] } })
     await selectFile(wrapper, 'author.docx')
     await flushPromises()
-    await wrapper.get('[data-test="apply-import"]').trigger('click')
     expect(localSpy).not.toHaveBeenCalled()
     localSpy.mockRestore()
   })

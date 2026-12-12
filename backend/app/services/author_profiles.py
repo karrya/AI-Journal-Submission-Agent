@@ -78,6 +78,7 @@ class AuthorProfileService(DomainService):
         self, payload: ProfilePayload, existing: Author | None
     ) -> dict[str, Any]:
         values = payload.model_dump(
+            exclude_unset=existing is not None,
             exclude={
                 "english_display_name",
                 "primary_email",

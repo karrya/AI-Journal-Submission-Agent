@@ -63,6 +63,51 @@ def test_orcid_and_name_are_normalized(client, admin_context):
     assert response.json()["orcid"] == "0000-0002-1825-0097"
 
 
+def test_legacy_author_returns_empty_research_lists(client, admin_context, author):
+    response = client.get(f"/api/v1/authors/{author.id}")
+    assert response.status_code == 200, response.text
+    assert response.json()["research_areas_zh"] == []
+    assert response.json()["research_areas_en"] == []
+
+
+def test_partial_gender_update_preserves_profile_and_audits_only_gender(
+    client, admin_context, author, db_session
+):
+    author.ethnicity_zh = "汉"
+    author.research_areas_zh = ["体育教育"]
+    db_session.commit()
+    response = client.patch(
+        f"/api/v1/authors/{author.id}",
+        json={"gender": "male", "confirm_identity_change": True},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["gender"] == "male"
+    assert response.json()["ethnicity_zh"] == "汉"
+    assert response.json()["research_areas_zh"] == ["体育教育"]
+    log = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "author.update",
+            OperationLog.target_id == author.id,
+        )
+    )
+    serialized = str(log.before_summary) + str(log.after_summary)
+    assert "male" in serialized
+    assert "汉" not in serialized
+    assert "体育教育" not in serialized
+
+
+def test_invalid_extended_update_does_not_modify_author(
+    client, admin_context, author, db_session
+):
+    response = client.patch(
+        f"/api/v1/authors/{author.id}",
+        json={"birth_date": "1978-02-30", "confirm_identity_change": True},
+    )
+    assert response.status_code == 422
+    db_session.expire_all()
+    assert db_session.get(Author, author.id).birth_date is None
+
+
 def test_email_confirmation_is_not_implicit(client, admin_context, author):
     response = client.post(
         f"/api/v1/authors/{author.id}/emails",

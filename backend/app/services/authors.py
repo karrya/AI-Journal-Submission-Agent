@@ -237,6 +237,7 @@ class AuthorService(DomainService):
             "display_name",
             "alternate_names",
             "orcid",
+            "gender",
             "status",
         }
     )
@@ -372,6 +373,21 @@ class AuthorService(DomainService):
         for field in ("given_name", "middle_name", "family_name", "display_name"):
             if isinstance(normalized.get(field), str):
                 normalized[field] = normalize_display_name(normalized[field])
+        for field in (
+            "ethnicity_zh",
+            "ethnicity_en",
+            "native_place_zh",
+            "native_place_en",
+            "degree_zh",
+            "degree_en",
+            "professional_title_zh",
+            "professional_title_en",
+        ):
+            if isinstance(normalized.get(field), str):
+                normalized[field] = normalize_display_name(normalized[field]) or None
+        for field in ("research_areas_zh", "research_areas_en"):
+            if isinstance(normalized.get(field), list):
+                normalized[field] = list(normalized[field])
         if normalized.get("display_name") is None and "display_name" in normalized:
             raise _validation("display_name 不能为空")
         if normalized.get("status") is None and "status" in normalized:
@@ -394,7 +410,12 @@ class AuthorService(DomainService):
         return normalized
 
     def _response(self, author: Author, *, include_phone: bool) -> AuthorResponse:
-        response = AuthorResponse.model_validate(author)
+        values = {
+            name: getattr(author, name) for name in AuthorResponse.model_fields
+        }
+        values["research_areas_zh"] = author.research_areas_zh or []
+        values["research_areas_en"] = author.research_areas_en or []
+        response = AuthorResponse.model_validate(values)
         updates: dict[str, Any] = {
             "created_at": _utc(author.created_at),
             "updated_at": _utc(author.updated_at),

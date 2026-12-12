@@ -17,7 +17,7 @@ import { authorProfileFormFromResponse, emptyAuthorProfileForm } from '../../com
 import AppModal from '../../components/AppModal.vue'
 import { getSafeRequestId } from '../../api/client'
 import { useAuthStore } from '../../stores/auth'
-import { AUTHOR_STATUS_LABELS, displayText } from '../../utils/display'
+import { AUTHOR_GENDER_LABELS, AUTHOR_STATUS_LABELS, displayText } from '../../utils/display'
 import { showSaveSuccess } from '../../utils/feedback'
 
 const props = defineProps<{
@@ -154,6 +154,21 @@ watch(() => props.authorId, () => void load(), { immediate: true })
         </dl>
       </section>
 
+      <section
+        v-if="author.birth_date || author.gender || author.ethnicity_zh || author.ethnicity_en || author.native_place_zh || author.native_place_en"
+        aria-labelledby="personal-background-title"
+      >
+        <h2 id="personal-background-title">个人背景</h2>
+        <dl class="detail-grid">
+          <div v-if="author.birth_date"><dt>出生年月/日期</dt><dd data-test="detail-birth-date">{{ author.birth_date }}</dd></div>
+          <div v-if="author.gender"><dt>性别</dt><dd data-test="detail-gender">{{ displayText(AUTHOR_GENDER_LABELS, author.gender) }}</dd></div>
+          <div v-if="author.ethnicity_zh"><dt>民族（中文）</dt><dd>{{ author.ethnicity_zh }}</dd></div>
+          <div v-if="author.ethnicity_en"><dt>民族（英文）</dt><dd>{{ author.ethnicity_en }}</dd></div>
+          <div v-if="author.native_place_zh"><dt>籍贯（中文）</dt><dd>{{ author.native_place_zh }}</dd></div>
+          <div v-if="author.native_place_en"><dt>籍贯（英文）</dt><dd>{{ author.native_place_en }}</dd></div>
+        </dl>
+      </section>
+
       <section v-if="author.affiliation_zh || author.affiliation_en" aria-labelledby="affiliation-title">
         <h2 id="affiliation-title">单位信息</h2>
         <dl class="detail-grid">
@@ -167,6 +182,21 @@ watch(() => props.authorId, () => void load(), { immediate: true })
         <dl class="detail-grid">
           <div v-if="author.biography_zh"><dt>中文简介</dt><dd class="multiline-text">{{ author.biography_zh }}</dd></div>
           <div v-if="author.biography_en"><dt>英文简介</dt><dd class="multiline-text">{{ author.biography_en }}</dd></div>
+        </dl>
+      </section>
+
+      <section
+        v-if="author.degree_zh || author.degree_en || author.professional_title_zh || author.professional_title_en || author.research_areas_zh?.length || author.research_areas_en?.length"
+        aria-labelledby="academic-profile-title"
+      >
+        <h2 id="academic-profile-title">学术信息</h2>
+        <dl class="detail-grid">
+          <div v-if="author.degree_zh"><dt>学位（中文）</dt><dd>{{ author.degree_zh }}</dd></div>
+          <div v-if="author.degree_en"><dt>学位（英文）</dt><dd>{{ author.degree_en }}</dd></div>
+          <div v-if="author.professional_title_zh"><dt>职称（中文）</dt><dd>{{ author.professional_title_zh }}</dd></div>
+          <div v-if="author.professional_title_en"><dt>职称（英文）</dt><dd>{{ author.professional_title_en }}</dd></div>
+          <div v-if="author.research_areas_zh?.length"><dt>研究方向（中文）</dt><dd data-test="detail-research-areas-zh">{{ author.research_areas_zh.join('；') }}</dd></div>
+          <div v-if="author.research_areas_en?.length"><dt>研究方向（英文）</dt><dd data-test="detail-research-areas-en">{{ author.research_areas_en.join('；') }}</dd></div>
         </dl>
       </section>
 

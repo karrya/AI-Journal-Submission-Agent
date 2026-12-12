@@ -3,7 +3,14 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.common import (
     InputModel,
@@ -34,6 +41,25 @@ def require_timezone_awareness(value: datetime) -> datetime:
 
 
 AwareDatetime = Annotated[datetime, AfterValidator(require_timezone_awareness)]
+
+
+def validate_partial_date(value: str) -> str:
+    if re.fullmatch(r"\d{4}(?:-\d{2}(?:-\d{2})?)?", value) is None:
+        raise ValueError("出生日期必须使用 YYYY、YYYY-MM 或 YYYY-MM-DD 格式")
+    try:
+        parts = [int(part) for part in value.split("-")]
+        date(*(parts + [1, 1])[:3])
+    except ValueError:
+        raise ValueError("出生日期不是有效的日历日期") from None
+    return value
+
+
+PartialDate = Annotated[str, AfterValidator(validate_partial_date)]
+Gender = Literal["male", "female", "other"]
+ResearchArea = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=255),
+]
 
 
 def normalize_orcid(value: str) -> str:
@@ -82,6 +108,18 @@ class AuthorCreate(InputModel):
     affiliation_en: str | None = None
     biography_zh: str | None = None
     biography_en: str | None = None
+    birth_date: PartialDate | None = Field(default=None, max_length=10)
+    gender: Gender | None = Field(default=None, max_length=32)
+    ethnicity_zh: str | None = Field(default=None, max_length=64)
+    ethnicity_en: str | None = Field(default=None, max_length=64)
+    native_place_zh: str | None = Field(default=None, max_length=255)
+    native_place_en: str | None = Field(default=None, max_length=255)
+    degree_zh: str | None = Field(default=None, max_length=128)
+    degree_en: str | None = Field(default=None, max_length=128)
+    professional_title_zh: str | None = Field(default=None, max_length=128)
+    professional_title_en: str | None = Field(default=None, max_length=128)
+    research_areas_zh: list[ResearchArea] = Field(default_factory=list)
+    research_areas_en: list[ResearchArea] = Field(default_factory=list)
     confirm_identity_change: Literal[True]
 
 
@@ -100,6 +138,18 @@ class AuthorUpdate(InputModel):
     affiliation_en: str | None = None
     biography_zh: str | None = None
     biography_en: str | None = None
+    birth_date: PartialDate | None = Field(default=None, max_length=10)
+    gender: Gender | None = Field(default=None, max_length=32)
+    ethnicity_zh: str | None = Field(default=None, max_length=64)
+    ethnicity_en: str | None = Field(default=None, max_length=64)
+    native_place_zh: str | None = Field(default=None, max_length=255)
+    native_place_en: str | None = Field(default=None, max_length=255)
+    degree_zh: str | None = Field(default=None, max_length=128)
+    degree_en: str | None = Field(default=None, max_length=128)
+    professional_title_zh: str | None = Field(default=None, max_length=128)
+    professional_title_en: str | None = Field(default=None, max_length=128)
+    research_areas_zh: list[ResearchArea] | None = None
+    research_areas_en: list[ResearchArea] | None = None
     confirm_identity_change: Literal[True]
 
     @model_validator(mode="after")
@@ -124,6 +174,18 @@ class AuthorResponse(OutputModel):
     affiliation_en: str | None = None
     biography_zh: str | None = None
     biography_en: str | None = None
+    birth_date: PartialDate | None = Field(default=None, max_length=10)
+    gender: Gender | None = Field(default=None, max_length=32)
+    ethnicity_zh: str | None = Field(default=None, max_length=64)
+    ethnicity_en: str | None = Field(default=None, max_length=64)
+    native_place_zh: str | None = Field(default=None, max_length=255)
+    native_place_en: str | None = Field(default=None, max_length=255)
+    degree_zh: str | None = Field(default=None, max_length=128)
+    degree_en: str | None = Field(default=None, max_length=128)
+    professional_title_zh: str | None = Field(default=None, max_length=128)
+    professional_title_en: str | None = Field(default=None, max_length=128)
+    research_areas_zh: list[ResearchArea] = Field(default_factory=list)
+    research_areas_en: list[ResearchArea] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -141,6 +203,18 @@ class AuthorProfileFields(InputModel):
     affiliation_en: str | None = None
     biography_zh: str | None = None
     biography_en: str | None = None
+    birth_date: PartialDate | None = Field(default=None, max_length=10)
+    gender: Gender | None = Field(default=None, max_length=32)
+    ethnicity_zh: str | None = Field(default=None, max_length=64)
+    ethnicity_en: str | None = Field(default=None, max_length=64)
+    native_place_zh: str | None = Field(default=None, max_length=255)
+    native_place_en: str | None = Field(default=None, max_length=255)
+    degree_zh: str | None = Field(default=None, max_length=128)
+    degree_en: str | None = Field(default=None, max_length=128)
+    professional_title_zh: str | None = Field(default=None, max_length=128)
+    professional_title_en: str | None = Field(default=None, max_length=128)
+    research_areas_zh: list[ResearchArea] = Field(default_factory=list)
+    research_areas_en: list[ResearchArea] = Field(default_factory=list)
     notes: str | None = None
     status: Literal["active", "inactive"] = "active"
     primary_email: EmailStr
@@ -194,6 +268,18 @@ class AuthorProfileImportDraft(OutputModel):
     affiliation_en: str | None = None
     biography_zh: str | None = None
     biography_en: str | None = None
+    birth_date: PartialDate | None = Field(default=None, max_length=10)
+    gender: Gender | None = Field(default=None, max_length=32)
+    ethnicity_zh: str | None = Field(default=None, max_length=64)
+    ethnicity_en: str | None = Field(default=None, max_length=64)
+    native_place_zh: str | None = Field(default=None, max_length=255)
+    native_place_en: str | None = Field(default=None, max_length=255)
+    degree_zh: str | None = Field(default=None, max_length=128)
+    degree_en: str | None = Field(default=None, max_length=128)
+    professional_title_zh: str | None = Field(default=None, max_length=128)
+    professional_title_en: str | None = Field(default=None, max_length=128)
+    research_areas_zh: list[ResearchArea] | None = None
+    research_areas_en: list[ResearchArea] | None = None
     primary_email: str | None = None
     registration_password: str | None = None
 
@@ -201,6 +287,7 @@ class AuthorProfileImportDraft(OutputModel):
 class AuthorProfileImportResponse(OutputModel):
     draft: AuthorProfileImportDraft
     warnings: list[str]
+    warning_fields: list[str] = Field(default_factory=list)
 
 
 class AuthorRegistrationPasswordSet(InputModel):

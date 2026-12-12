@@ -2,8 +2,13 @@
 
 import re
 import unicodedata
+from typing import Any
 
-from app.schemas.authors import AuthorProfileImportDraft, AuthorProfileImportResponse
+from app.schemas.authors import (
+    AuthorProfileImportDraft,
+    AuthorProfileImportResponse,
+    validate_partial_date,
+)
 
 _EMAIL_PATTERN = re.compile(
     r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@"
@@ -36,6 +41,34 @@ _LABELS = {
     "英文署名": "english_display_name",
     "author name": "english_display_name",
     "english name": "english_display_name",
+    "英文姓": "family_name",
+    "family name": "family_name",
+    "last name": "family_name",
+    "surname": "family_name",
+    "英文名": "given_name",
+    "given name": "given_name",
+    "first name": "given_name",
+    "英文中间名": "middle_name",
+    "middle name": "middle_name",
+    "出生年月": "birth_date",
+    "出生日期": "birth_date",
+    "birth date": "birth_date",
+    "date of birth": "birth_date",
+    "性别": "gender",
+    "gender": "gender",
+    "sex": "gender",
+    "民族": "ethnicity_zh",
+    "ethnicity": "ethnicity_en",
+    "籍贯": "native_place_zh",
+    "native place": "native_place_en",
+    "学位": "degree_zh",
+    "degree": "degree_en",
+    "职称": "professional_title_zh",
+    "professional title": "professional_title_en",
+    "研究方向": "research_areas_zh",
+    "主要研究领域": "research_areas_zh",
+    "research areas": "research_areas_en",
+    "research interests": "research_areas_en",
     "中文单位": "affiliation_zh",
     "单位": "affiliation_zh",
     "单位名称": "affiliation_zh",
@@ -69,6 +102,55 @@ _CREDENTIAL_LABELS = {
     "phone",
     "phone number",
 }
+_NON_AUTHOR_LABELS = {
+    "期刊",
+    "选题",
+    "稿件题目",
+    "稿件标题",
+    "manuscript title",
+}
+_GENDER_VALUES = {
+    "男": "male",
+    "male": "male",
+    "女": "female",
+    "female": "female",
+    "其他": "other",
+    "other": "other",
+    "非二元": "other",
+    "non-binary": "other",
+    "nonbinary": "other",
+}
+_MONTHS = {
+    month: str(index)
+    for index, month in enumerate(
+        (
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+        ),
+        start=1,
+    )
+}
+_NAME_FIELDS = {"display_name", "english_display_name", "family_name", "given_name", "middle_name"}
+_EXTENDED_TEXT_FIELDS = (
+    "ethnicity_zh",
+    "ethnicity_en",
+    "native_place_zh",
+    "native_place_en",
+    "degree_zh",
+    "degree_en",
+    "professional_title_zh",
+    "professional_title_en",
+)
 _REQUIRED_WARNINGS = (
     ("display_name", "未能识别中文姓名，请手动填写"),
     ("english_display_name", "未能识别英文署名，请手动填写"),
@@ -79,7 +161,19 @@ _REQUIRED_WARNINGS = (
 )
 
 
-def _append(values: dict[str, str], field: str, value: str) -> None:
+class _Warnings:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+        self.fields: list[str] = []
+
+    def add(self, message: str, *fields: str) -> None:
+        self.messages.append(message)
+        for field in fields:
+            if field not in self.fields:
+                self.fields.append(field)
+
+
+def _append(values: dict[str, Any], field: str, value: str) -> None:
     cleaned = value.strip()
     if not cleaned:
         return
@@ -96,15 +190,25 @@ def _is_credential_label(label: str) -> bool:
     )
 
 
+def _label(line: str) -> str:
+    match = _LABEL_PATTERN.match(line)
+    return match.group(1).strip().casefold() if match else ""
+
+
+def _is_non_author_line(line: str) -> bool:
+    return _label(line) in _NON_AUTHOR_LABELS
+
+
 def _first_label_index(lines: list[str]) -> int:
     for index, line in enumerate(lines):
-        if _LABEL_PATTERN.match(line):
+        label = _label(line)
+        if label in _LABELS or _is_credential_label(label):
             return index
     return len(lines)
 
 
 def _extract_credentials_and_identifiers(
-    lines: list[str], values: dict[str, str], warnings: list[str]
+    lines: list[str], values: dict[str, Any], warnings: _Warnings
 ) -> None:
     for line in lines:
         if "primary_email" not in values and (email := _EMAIL_PATTERN.search(line)):
@@ -125,16 +229,18 @@ def _extract_credentials_and_identifiers(
                 values["phone_number"] = re.sub(r"[\s()-]", "", raw_phone)
     password = values.get("registration_password")
     if password is not None and not 8 <= len(password) <= 128:
-        warnings.append("投稿平台注册密码长度必须为 8–128 个字符，请手动修正")
+        warnings.add("投稿平台注册密码长度必须为 8–128 个字符，请手动修正", "registration_password")
 
 
 def _without_password(value: str) -> str:
     return _PASSWORD_PATTERN.sub("", value).strip()
 
 
-def _extract_ordered_prefix(lines: list[str], values: dict[str, str]) -> int:
+def _extract_ordered_prefix(lines: list[str], values: dict[str, Any]) -> int:
     unrecognized = 0
     for line in lines:
+        if _is_non_author_line(line):
+            continue
         if _EMAIL_PATTERN.search(line):
             continue
         safe_line = _without_password(line)
@@ -158,10 +264,12 @@ def _extract_ordered_prefix(lines: list[str], values: dict[str, str]) -> int:
     return unrecognized
 
 
-def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
+def _extract_labeled_blocks(lines: list[str], values: dict[str, Any]) -> int:
     active: str | None = None
     unrecognized = 0
     for line in lines:
+        if _is_non_author_line(line):
+            continue
         match = _LABEL_PATTERN.match(line)
         label = match.group(1).strip().casefold() if match else ""
         remainder = _without_password(match.group(2)) if match else ""
@@ -172,7 +280,7 @@ def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
         field = _LABELS.get(label) if match else None
         if field is not None:
             active = field
-            if field in {"display_name", "english_display_name"}:
+            if field in _NAME_FIELDS:
                 if remainder:
                     values[field] = remainder
                 active = None
@@ -183,7 +291,13 @@ def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
             elif remainder:
                 _append(values, field, remainder)
             continue
-        if match and active not in {"biography_auto", "biography_en", "biography_zh"}:
+        if match and active not in {
+            "biography_auto",
+            "biography_en",
+            "biography_zh",
+            "research_areas_zh",
+            "research_areas_en",
+        }:
             active = None
             unrecognized += 1
             continue
@@ -192,23 +306,277 @@ def _extract_labeled_blocks(lines: list[str], values: dict[str, str]) -> int:
             _append(values, target, safe_line)
         elif active in {"biography_en", "biography_zh"}:
             _append(values, active, safe_line)
-        elif active in {"affiliation_zh", "affiliation_en"}:
+        elif active in {
+            "affiliation_zh",
+            "affiliation_en",
+            "research_areas_zh",
+            "research_areas_en",
+        }:
             _append(values, active, safe_line)
         else:
             unrecognized += 1
     return unrecognized
 
 
-def _fill_english_name_parts(values: dict[str, str], warnings: list[str]) -> None:
+def _fill_english_name_parts(values: dict[str, Any], warnings: _Warnings) -> None:
     display_name = values.get("english_display_name", "").strip()
+    has_family = bool(values.get("family_name"))
+    has_given = bool(values.get("given_name"))
     if not display_name:
         return
     parts = display_name.split()
-    if len(parts) < 2:
-        warnings.append("请手动确认英文姓和英文名")
+    if has_family and has_given:
+        middle = str(values.get("middle_name") or "").split()
+        if middle:
+            for index in range(len(parts) - len(middle) + 1):
+                if parts[index : index + len(middle)] == middle:
+                    del parts[index : index + len(middle)]
+                    break
+        if len(parts) >= 2 and (
+            values["family_name"] != parts[0]
+            or values["given_name"] != " ".join(parts[1:])
+        ):
+            warnings.add(
+                "英文姓名部件与全名顺序不一致，请确认英文姓和英文名",
+                "english_display_name", "family_name", "given_name",
+            )
         return
-    values.setdefault("family_name", parts[0])
-    values.setdefault("given_name", " ".join(parts[1:]))
+    if has_family or has_given:
+        warnings.add(
+                "英文姓或英文名只有一项明确值，请手动补齐并确认",
+                "family_name", "given_name",
+            )
+        return
+    if len(parts) < 2:
+        warnings.add(
+            "请手动确认英文姓和英文名",
+            "english_display_name", "family_name", "given_name",
+        )
+        return
+    values["family_name"] = parts[0]
+    values["given_name"] = " ".join(parts[1:])
+    warnings.add(
+        "英文姓名部件来自全名位置候选，请确认英文姓和英文名",
+        "english_display_name", "family_name", "given_name",
+    )
+
+
+def _normalize_gender(value: str) -> str | None:
+    cleaned = value.strip().strip(".,;:!?，。；：").casefold()
+    return _GENDER_VALUES.get(cleaned)
+
+
+def _biography_gender(text: str, language: str) -> str | None:
+    if language == "zh":
+        match = re.search(
+            r"(?:^|[，,]\s*|[（(][^）)\n]{1,40}[）)]\s*[，,]\s*)"
+            r"(其他|非二元|男|女)(?=\s*[，,。；;]|$)",
+            text,
+        )
+    else:
+        match = re.search(
+            r"\(\s*born\s+[^)\n]+\)\s*,\s*"
+            r"(non[- ]?binary|male|female|other)\b",
+            text,
+            flags=re.IGNORECASE,
+        )
+    return _normalize_gender(match.group(1)) if match else None
+
+
+def _resolve_gender(values: dict[str, Any], warnings: _Warnings) -> None:
+    candidates: list[str] = []
+    explicit = values.pop("gender", None)
+    if explicit:
+        normalized = _normalize_gender(str(explicit))
+        if normalized is None:
+            warnings.add("无法识别性别，请手动选择", "gender")
+        else:
+            candidates.append(normalized)
+    for field, language in (("biography_zh", "zh"), ("biography_en", "en")):
+        biography = values.get(field)
+        if biography:
+            candidate = _biography_gender(str(biography), language)
+            if candidate:
+                candidates.append(candidate)
+    distinct = list(dict.fromkeys(candidates))
+    if len(distinct) > 1:
+        warnings.add("中英文性别冲突，请手动确认", "gender")
+        return
+    if distinct:
+        values["gender"] = distinct[0]
+
+
+def _normalize_birth_date(value: str) -> str | None:
+    cleaned = value.strip().strip(".,;，；")
+    match = re.fullmatch(
+        r"(\d{4})(?:[.\-/年](\d{1,2})月?(?:[.\-/月](\d{1,2})日?)?)?",
+        cleaned,
+    )
+    if match is None:
+        english = re.fullmatch(
+            r"(?:born\s+)?([A-Za-z]+)\s+(\d{4})",
+            cleaned,
+            flags=re.IGNORECASE,
+        )
+        if english is None or english.group(1).casefold() not in _MONTHS:
+            return None
+        year = english.group(2)
+        month = _MONTHS[english.group(1).casefold()]
+        day = None
+    else:
+        year, month, day = match.groups()
+    normalized = year
+    if month:
+        normalized += f"-{int(month):02d}"
+    if day:
+        normalized += f"-{int(day):02d}"
+    try:
+        return validate_partial_date(normalized)
+    except ValueError:
+        return None
+
+
+def _biography_birth_date(text: str, language: str) -> str | None:
+    if language == "zh":
+        match = re.search(
+            r"[（(]\s*(\d{4}(?:[.\-/年]\d{1,2}月?"
+            r"(?:[.\-/月]\d{1,2}日?)?)?)\s*[-—–]?\s*[）)]",
+            text,
+        )
+    else:
+        match = re.search(
+            r"\bborn\s+(?:on\s+)?([A-Za-z]+\s+\d{4}|\d{4})",
+            text,
+            flags=re.IGNORECASE,
+        )
+    return _normalize_birth_date(match.group(1)) if match else None
+
+
+def _resolve_birth_date(values: dict[str, Any], warnings: _Warnings) -> None:
+    candidates: list[str] = []
+    explicit = values.pop("birth_date", None)
+    if explicit:
+        normalized = _normalize_birth_date(str(explicit))
+        if normalized is None:
+            warnings.add("出生日期格式无法识别，请手动填写", "birth_date")
+        else:
+            candidates.append(normalized)
+    for field, language in (("biography_zh", "zh"), ("biography_en", "en")):
+        biography = values.get(field)
+        if biography:
+            candidate = _biography_birth_date(str(biography), language)
+            if candidate:
+                candidates.append(candidate)
+    distinct = list(dict.fromkeys(candidates))
+    if len(distinct) > 1:
+        warnings.add("中英文出生日期冲突，请手动确认", "birth_date")
+        return
+    if distinct:
+        values["birth_date"] = distinct[0]
+
+
+def _search_value(pattern: str, text: str) -> str | None:
+    match = re.search(pattern, text, flags=re.IGNORECASE)
+    return match.group(1).strip() if match else None
+
+
+def _extract_extended_text_fields(values: dict[str, Any]) -> None:
+    zh = str(values.get("biography_zh") or "")
+    en = str(values.get("biography_en") or "")
+    zh_prefix = re.split(r"(?:主要研究领域|主要研究方向|研究方向)", zh, maxsplit=1)[0]
+    candidates = {
+        "ethnicity_zh": _search_value(
+            r"(?:其他|非二元|男|女)\s*[，,]\s*([^，,。；;\n]{1,30})\s*(?=[，,])",
+            zh_prefix,
+        ),
+        "ethnicity_en": _search_value(
+            r"(?:non[- ]?binary|male|female|other)\s*,\s*"
+            r"([A-Za-z][A-Za-z -]{0,40}?)\s+ethnicity\b",
+            en,
+        ),
+        "native_place_zh": _search_value(
+            r"(?:^|[，,])\s*([^，,。；;（）()\n]{1,40}?)人\s*(?=[，,。；;]|$)",
+            zh_prefix,
+        ),
+        "native_place_en": _search_value(r"\bnative of\s+([^\n.]+?)(?=\.|$)", en),
+        "degree_zh": _search_value(
+            r"(?:^|[，,。；;])\s*(博士后|博士|硕士|学士)\s*(?=[，,。；;]|$)",
+            zh_prefix,
+        ),
+        "degree_en": _search_value(
+            r"\b(?:holds?|with)\s+(?:a\s+|an\s+)?"
+            r"((?:bachelor|master)'?s(?:\s+degree)?|doctorate|doctoral\s+degree|PhD)\b",
+            en,
+        ),
+        "professional_title_zh": _search_value(
+            r"(?:^|[，,。；;])\s*"
+            r"(副教授|助理教授|教授|副研究员|研究员|副主任医师|主任医师|"
+            r"高级工程师|工程师|讲师)\s*(?=[，,。；;]|$)",
+            zh_prefix,
+        ),
+        "professional_title_en": _search_value(
+            r"\b(?:is|as)\s+(?:an?\s+)?"
+            r"(associate professor|assistant professor|professor|lecturer|"
+            r"researcher|senior engineer|engineer)\b",
+            en,
+        ),
+    }
+    for field in _EXTENDED_TEXT_FIELDS:
+        if not values.get(field) and candidates[field]:
+            values[field] = candidates[field]
+
+
+def _research_areas(
+    value: Any, language: str, *, require_marker: bool = False
+) -> list[str]:
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    text = str(value or "").strip()
+    if not text:
+        return []
+    if language == "zh":
+        match = re.search(
+            r"(?:主要研究领域|主要研究方向|研究方向)\s*(?:为|是|：|:)\s*(.+)",
+            text,
+        )
+    else:
+        match = re.search(
+            r"\b(?:main research areas|research areas|research interests)"
+            r"\s*(?:include|are|is)\s*(.+)",
+            text,
+            flags=re.IGNORECASE,
+        )
+    if match is None and require_marker:
+        return []
+    raw = match.group(1) if match else text
+    items = []
+    for item in re.split(r"[、；;，,\n]", raw):
+        cleaned = re.sub(r"^as well as\s+", "", item.strip(), flags=re.IGNORECASE)
+        cleaned = cleaned.strip(" \t.。")
+        if cleaned:
+            items.append(cleaned)
+    return items
+
+
+def _extract_extended_profile(values: dict[str, Any], warnings: _Warnings) -> None:
+    _resolve_gender(values, warnings)
+    _resolve_birth_date(values, warnings)
+    _extract_extended_text_fields(values)
+    for field, language in (
+        ("research_areas_zh", "zh"),
+        ("research_areas_en", "en"),
+    ):
+        explicit = values.get(field)
+        biography = values.get(f"biography_{language}")
+        areas = (
+            _research_areas(explicit, language)
+            if explicit
+            else _research_areas(biography, language, require_marker=True)
+        )
+        if areas:
+            values[field] = areas
+        elif field in values:
+            values.pop(field)
 
 
 def parse_author_profile_text(text: str) -> AuthorProfileImportResponse:
@@ -217,18 +585,21 @@ def parse_author_profile_text(text: str) -> AuthorProfileImportResponse:
         for line in text.splitlines()
         if line.strip()
     ]
-    values: dict[str, str] = {}
-    warnings: list[str] = []
+    values: dict[str, Any] = {}
+    warnings = _Warnings()
     _extract_credentials_and_identifiers(lines, values, warnings)
     first_label = _first_label_index(lines)
     unrecognized = _extract_ordered_prefix(lines[:first_label], values)
     unrecognized += _extract_labeled_blocks(lines[first_label:], values)
     _fill_english_name_parts(values, warnings)
+    _extract_extended_profile(values, warnings)
     for field, message in _REQUIRED_WARNINGS:
         if not values.get(field):
-            warnings.append(message)
+            warnings.add(message, field)
     if unrecognized:
-        warnings.append(f"有 {unrecognized} 行内容未识别，请手动检查原文")
+        warnings.add(f"有 {unrecognized} 行内容未识别，请手动检查原文")
     return AuthorProfileImportResponse(
-        draft=AuthorProfileImportDraft(**values), warnings=warnings
+        draft=AuthorProfileImportDraft(**values),
+        warnings=warnings.messages,
+        warning_fields=warnings.fields,
     )

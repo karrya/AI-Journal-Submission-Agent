@@ -24,6 +24,18 @@ def profile_payload(**overrides):
         "affiliation_en": "Example University, School of Physical Education",
         "biography_zh": "中文简介",
         "biography_en": "English biography",
+        "birth_date": "1978-04",
+        "gender": "female",
+        "ethnicity_zh": "汉",
+        "ethnicity_en": "Han",
+        "native_place_zh": "河南新乡",
+        "native_place_en": "Xinxiang, Henan",
+        "degree_zh": "硕士",
+        "degree_en": "Master's degree",
+        "professional_title_zh": "副教授",
+        "professional_title_en": "Associate Professor",
+        "research_areas_zh": ["体育教育", "体育养生"],
+        "research_areas_en": ["Physical education", "Health preservation"],
         "notes": "内部备注",
         "status": "active",
         "primary_email": EMAIL,
@@ -62,6 +74,110 @@ def test_create_profile_is_atomic_and_password_is_write_only(
         assert EMAIL not in audit_text
         assert "示例大学" not in audit_text
         assert "中文简介" not in audit_text
+
+
+def test_extended_profile_fields_round_trip(client, admin_context):
+    body = create_profile(client)
+    assert body["birth_date"] == "1978-04"
+    assert body["gender"] == "female"
+    assert body["ethnicity_zh"] == "汉"
+    assert body["native_place_en"] == "Xinxiang, Henan"
+    assert body["degree_zh"] == "硕士"
+    assert body["professional_title_en"] == "Associate Professor"
+    assert body["research_areas_zh"] == ["体育教育", "体育养生"]
+
+    loaded = client.get(f"/api/v1/author-profiles/{body['id']}")
+    assert loaded.status_code == 200, loaded.text
+    assert loaded.json()["research_areas_en"] == [
+        "Physical education",
+        "Health preservation",
+    ]
+
+
+def test_extended_profile_text_is_normalized_and_blank_becomes_null(
+    client, admin_context
+):
+    body = create_profile(client, native_place_en="  Café  ", ethnicity_zh="   ")
+    assert body["native_place_en"] == "Café"
+    assert body.get("ethnicity_zh") is None
+
+
+def test_legacy_aggregate_update_preserves_omitted_extended_fields(
+    client, admin_context, db_session
+):
+    created = create_profile(client)
+    legacy_payload = profile_payload(registration_password=None)
+    for field in (
+        "birth_date",
+        "gender",
+        "ethnicity_zh",
+        "ethnicity_en",
+        "native_place_zh",
+        "native_place_en",
+        "degree_zh",
+        "degree_en",
+        "professional_title_zh",
+        "professional_title_en",
+        "research_areas_zh",
+        "research_areas_en",
+    ):
+        legacy_payload.pop(field)
+    response = client.put(
+        f"/api/v1/author-profiles/{created['id']}", json=legacy_payload
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["gender"] == "female"
+    assert response.json()["birth_date"] == "1978-04"
+    assert response.json()["research_areas_zh"] == ["体育教育", "体育养生"]
+    db_session.expire_all()
+    author = db_session.get(Author, created["id"])
+    assert author.ethnicity_zh == "汉"
+    assert author.professional_title_en == "Associate Professor"
+
+
+def test_extended_profile_audit_contains_only_normalized_gender(
+    client, admin_context, db_session
+):
+    body = create_profile(client)
+    log = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "author.profile.create",
+            OperationLog.target_id == body["id"],
+        )
+    )
+    serialized = str(log.before_summary) + str(log.after_summary)
+    assert "female" in serialized
+    for private_value in (
+        "1978-04",
+        "河南新乡",
+        "Xinxiang, Henan",
+        "Master's degree",
+        "Associate Professor",
+        "体育教育",
+        "Health preservation",
+        "中文简介",
+        "English biography",
+    ):
+        assert private_value not in serialized
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("gender", "unknown"),
+        ("birth_date", "1978-13"),
+        ("birth_date", "1978-02-30"),
+        ("research_areas_zh", ["体育教育", 123]),
+        ("research_areas_en", ["   "]),
+    ],
+)
+def test_extended_profile_rejects_invalid_values(
+    client, admin_context, field, value
+):
+    response = client.post(
+        "/api/v1/author-profiles", json=profile_payload(**{field: value})
+    )
+    assert response.status_code == 422
 
 
 def test_create_profile_requires_password(client, admin_context):

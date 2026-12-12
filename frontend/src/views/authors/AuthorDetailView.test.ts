@@ -36,6 +36,18 @@ function profile(id: string, displayName: string) {
     affiliation_en: 'English affiliation',
     biography_zh: '中文简介',
     biography_en: 'English biography',
+    birth_date: '1978-04',
+    gender: 'female',
+    ethnicity_zh: '汉',
+    ethnicity_en: 'Han',
+    native_place_zh: '河南新乡',
+    native_place_en: 'Xinxiang, Henan',
+    degree_zh: '硕士',
+    degree_en: "Master's degree",
+    professional_title_zh: '副教授',
+    professional_title_en: 'Associate Professor',
+    research_areas_zh: ['体育教育', '体育养生'],
+    research_areas_en: ['Physical education', 'Health preservation'],
     primary_email: primaryEmail,
     email_verification_status: 'verified',
     email_authorization_status: 'authorized',
@@ -78,6 +90,13 @@ describe('AuthorDetailView', () => {
     expect(wrapper.text()).toContain('English affiliation')
     expect(wrapper.text()).toContain('中文简介')
     expect(wrapper.text()).toContain('English biography')
+    expect(wrapper.text()).toContain('1978-04')
+    expect(wrapper.text()).toContain('女')
+    expect(wrapper.text()).toContain('河南新乡')
+    expect(wrapper.text()).toContain("Master's degree")
+    expect(wrapper.text()).toContain('Associate Professor')
+    expect(wrapper.text()).toContain('体育教育；体育养生')
+    expect(wrapper.text()).toContain('Physical education；Health preservation')
     expect(wrapper.text()).toContain(primaryEmail)
     expect(wrapper.text()).toContain('已设置')
     expect(wrapper.find('[data-test="add-affiliation"]').exists()).toBe(false)

@@ -1,5 +1,5 @@
 from alembic import command
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 
 
 def test_0019_backfills_only_active_primary_affiliation(
@@ -66,3 +66,45 @@ def test_0019_backfills_only_active_primary_affiliation(
     assert row.biography_en is None
     assert row.notes is None
     command.upgrade(config, "head")
+
+
+def test_0020_adds_extended_profile_columns_without_backfilling_biography(db_engine):
+    expected = {
+        "birth_date",
+        "gender",
+        "ethnicity_zh",
+        "ethnicity_en",
+        "native_place_zh",
+        "native_place_en",
+        "degree_zh",
+        "degree_en",
+        "professional_title_zh",
+        "professional_title_en",
+        "research_areas_zh",
+        "research_areas_en",
+    }
+    columns = {column["name"] for column in inspect(db_engine).get_columns("authors")}
+    assert expected <= columns
+
+    author_id = "author-extended-migration"
+    try:
+        with db_engine.begin() as connection:
+            connection.execute(text("DELETE FROM authors WHERE id = :id"), {"id": author_id})
+            connection.execute(
+                text(
+                    "INSERT INTO authors "
+                    "(id, display_name, alternate_names, status, created_at, updated_at) "
+                    "VALUES (:id, '迁移作者', JSON_ARRAY(), 'active', NOW(6), NOW(6))"
+                ),
+                {"id": author_id},
+            )
+            row = connection.execute(
+                text(
+                    "SELECT * FROM authors WHERE id = :id"
+                ),
+                {"id": author_id},
+            ).one()._mapping
+        assert all(row[field] is None for field in expected)
+    finally:
+        with db_engine.begin() as connection:
+            connection.execute(text("DELETE FROM authors WHERE id = :id"), {"id": author_id})

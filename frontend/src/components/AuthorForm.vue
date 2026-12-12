@@ -30,6 +30,7 @@ const emit = defineEmits<{
 
 const form = props.formState ?? reactive<AuthorProfileFormState>(emptyAuthorProfileForm())
 const errorMessage = ref('')
+const warningFields = ref<string[]>([])
 const englishDisplayTouched = ref(Boolean(
   props.formState?.english_display_name || props.author?.english_display_name,
 ))
@@ -58,12 +59,25 @@ watch(() => props.author, (author) => {
     affiliation_en: author?.affiliation_en ?? '',
     biography_zh: author?.biography_zh ?? '',
     biography_en: author?.biography_en ?? '',
+    birth_date: author?.birth_date ?? '',
+    gender: author?.gender ?? '',
+    ethnicity_zh: author?.ethnicity_zh ?? '',
+    ethnicity_en: author?.ethnicity_en ?? '',
+    native_place_zh: author?.native_place_zh ?? '',
+    native_place_en: author?.native_place_en ?? '',
+    degree_zh: author?.degree_zh ?? '',
+    degree_en: author?.degree_en ?? '',
+    professional_title_zh: author?.professional_title_zh ?? '',
+    professional_title_en: author?.professional_title_en ?? '',
+    research_areas_zh: [...(author?.research_areas_zh ?? [])],
+    research_areas_en: [...(author?.research_areas_en ?? [])],
     notes: author?.notes ?? '',
     status: author?.status ?? 'active',
     primary_email: author?.primary_email ?? '',
     email_authorized: author?.email_authorization_status === 'authorized',
   })
   englishDisplayTouched.value = Boolean(author?.english_display_name)
+  warningFields.value = []
   guard.capture()
   errorMessage.value = ''
 }, { immediate: !props.formState })
@@ -89,22 +103,52 @@ const IMPORT_FIELDS = [
   'affiliation_en',
   'biography_zh',
   'biography_en',
+  'birth_date',
+  'gender',
+  'ethnicity_zh',
+  'ethnicity_en',
+  'native_place_zh',
+  'native_place_en',
+  'degree_zh',
+  'degree_en',
+  'professional_title_zh',
+  'professional_title_en',
+  'research_areas_zh',
+  'research_areas_en',
   'primary_email',
   'registration_password',
 ] as const
 
 const existingFields = computed(() => {
   const fields = Object.entries(form)
-    .filter(([, value]) => typeof value === 'string' && value.trim().length > 0)
+    .filter(([, value]) => (
+      (typeof value === 'string' && value.trim().length > 0)
+      || (Array.isArray(value) && value.length > 0)
+    ))
     .map(([key]) => key)
   if (props.author?.registration_password_set) fields.push('registration_password')
   return fields
 })
 
+function importWarnings(_messages: string[], fields: string[]): void {
+  warningFields.value = fields
+}
+
+function warningAttrs(field: string): { class: string; 'aria-invalid': 'true' } | {} {
+  return warningFields.value.includes(field)
+    ? { class: 'field-error', 'aria-invalid': 'true' }
+    : {}
+}
+
 function applyImport(values: AuthorProfileImportDraft): void {
   for (const key of IMPORT_FIELDS) {
     const value = values[key]
-    if (value !== null && value !== undefined && value !== '') form[key] = value
+    if (value === null || value === undefined || value === '') continue
+    if (key === 'research_areas_zh' || key === 'research_areas_en') {
+      if (Array.isArray(value)) Object.assign(form, { [key]: [...value] })
+    } else if (typeof value === 'string') {
+      Object.assign(form, { [key]: value })
+    }
   }
   if (values.english_display_name) englishDisplayTouched.value = true
 }
@@ -119,6 +163,16 @@ function canEditPhone(): boolean {
 function nullable(value: string): string | null {
   const trimmed = value.trim()
   return trimmed || null
+}
+
+function setResearchAreas(
+  field: 'research_areas_zh' | 'research_areas_en',
+  event: Event,
+): void {
+  form[field] = (event.target as HTMLTextAreaElement).value
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean)
 }
 
 function submit(): void {
@@ -166,6 +220,18 @@ function submit(): void {
     affiliation_en: nullable(form.affiliation_en),
     biography_zh: nullable(form.biography_zh),
     biography_en: nullable(form.biography_en),
+    birth_date: nullable(form.birth_date),
+    gender: form.gender || null,
+    ethnicity_zh: nullable(form.ethnicity_zh),
+    ethnicity_en: nullable(form.ethnicity_en),
+    native_place_zh: nullable(form.native_place_zh),
+    native_place_en: nullable(form.native_place_en),
+    degree_zh: nullable(form.degree_zh),
+    degree_en: nullable(form.degree_en),
+    professional_title_zh: nullable(form.professional_title_zh),
+    professional_title_en: nullable(form.professional_title_en),
+    research_areas_zh: [...form.research_areas_zh],
+    research_areas_en: [...form.research_areas_en],
     notes: nullable(form.notes),
     status: form.status,
     primary_email: form.primary_email.trim(),
@@ -191,14 +257,15 @@ function submit(): void {
       :existing-fields="existingFields"
       :disabled="submitting"
       @apply="applyImport"
+      @warnings="importWarnings"
     />
     <fieldset class="form-section">
       <legend>姓名信息</legend>
       <div class="form-grid">
-        <label>中文姓名<input v-model="form.display_name" data-test="display-name" required maxlength="255"></label>
-        <label>英文署名<input v-model="form.english_display_name" data-test="english-display-name" required maxlength="255" @input="englishDisplayTouched = true"></label>
-        <label>英文姓<input v-model="form.family_name" data-test="family-name" required maxlength="128"></label>
-        <label>英文名<input v-model="form.given_name" data-test="given-name" required maxlength="128"></label>
+        <label>中文姓名<input v-model="form.display_name" v-bind="warningAttrs('display_name')" data-test="display-name" required maxlength="255"></label>
+        <label>英文署名<input v-model="form.english_display_name" v-bind="warningAttrs('english_display_name')" data-test="english-display-name" required maxlength="255" @input="englishDisplayTouched = true"></label>
+        <label>英文姓<input v-model="form.family_name" v-bind="warningAttrs('family_name')" data-test="family-name" required maxlength="128"></label>
+        <label>英文名<input v-model="form.given_name" v-bind="warningAttrs('given_name')" data-test="given-name" required maxlength="128"></label>
         <label>英文中间名<input v-model="form.middle_name" data-test="middle-name" maxlength="128"></label>
         <label>ORCID<input v-model="form.orcid" data-test="orcid" placeholder="0000-0002-1825-0097"></label>
         <template v-if="canEditPhone()">
@@ -221,10 +288,34 @@ function submit(): void {
     </fieldset>
 
     <fieldset class="form-section">
+      <legend>个人背景</legend>
+      <div class="form-grid">
+        <label>出生年月/日期<input v-model="form.birth_date" v-bind="warningAttrs('birth_date')" data-test="birth-date" maxlength="10" placeholder="YYYY、YYYY-MM 或 YYYY-MM-DD"></label>
+        <label>性别<select v-model="form.gender" v-bind="warningAttrs('gender')" data-test="gender"><option value="">未说明</option><option value="male">男</option><option value="female">女</option><option value="other">其他</option></select></label>
+        <label>民族（中文）<input v-model="form.ethnicity_zh" data-test="ethnicity-zh" maxlength="64"></label>
+        <label>民族（英文）<input v-model="form.ethnicity_en" data-test="ethnicity-en" maxlength="64"></label>
+        <label>籍贯（中文）<input v-model="form.native_place_zh" data-test="native-place-zh" maxlength="255"></label>
+        <label>籍贯（英文）<input v-model="form.native_place_en" data-test="native-place-en" maxlength="255"></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>学术信息</legend>
+      <div class="form-grid">
+        <label>学位（中文）<input v-model="form.degree_zh" data-test="degree-zh" maxlength="128"></label>
+        <label>学位（英文）<input v-model="form.degree_en" data-test="degree-en" maxlength="128"></label>
+        <label>职称（中文）<input v-model="form.professional_title_zh" data-test="professional-title-zh" maxlength="128"></label>
+        <label>职称（英文）<input v-model="form.professional_title_en" data-test="professional-title-en" maxlength="128"></label>
+      </div>
+      <label>研究方向（中文，每行一项）<textarea :value="form.research_areas_zh.join('\n')" v-bind="warningAttrs('research_areas_zh')" data-test="research-areas-zh" rows="4" @input="setResearchAreas('research_areas_zh', $event)"></textarea></label>
+      <label>研究方向（英文，每行一项）<textarea :value="form.research_areas_en.join('\n')" v-bind="warningAttrs('research_areas_en')" data-test="research-areas-en" rows="4" @input="setResearchAreas('research_areas_en', $event)"></textarea></label>
+    </fieldset>
+
+    <fieldset class="form-section">
       <legend>注册信息</legend>
       <div class="form-grid">
-        <label>主邮箱 / 注册邮箱<input v-model="form.primary_email" data-test="primary-email" type="email" required></label>
-        <label>投稿平台注册密码<input v-model="form.registration_password" data-test="registration-password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label>
+        <label>主邮箱 / 注册邮箱<input v-model="form.primary_email" v-bind="warningAttrs('primary_email')" data-test="primary-email" type="email" required></label>
+        <label>投稿平台注册密码<input v-model="form.registration_password" v-bind="warningAttrs('registration_password')" data-test="registration-password" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label>
         <label>账号状态<select v-model="form.status" data-test="status"><option value="active">启用</option><option value="inactive">停用</option></select></label>
       </div>
       <p class="form-hint">密码状态：{{ passwordStatusLabel }}；编辑时留空表示不修改。</p>
@@ -251,3 +342,10 @@ function submit(): void {
     </div>
   </form>
 </template>
+
+<style scoped>
+.field-error {
+  border-color: var(--color-danger, #c9362b) !important;
+  background-color: var(--color-danger-soft, #fff5f4);
+}
+</style>

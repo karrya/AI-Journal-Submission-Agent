@@ -50,6 +50,22 @@ class Author(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):
     affiliation_en: Mapped[str | None] = mapped_column(TEXT, nullable=True)
     biography_zh: Mapped[str | None] = mapped_column(TEXT, nullable=True)
     biography_en: Mapped[str | None] = mapped_column(TEXT, nullable=True)
+    birth_date: Mapped[str | None] = mapped_column(VARCHAR(10), nullable=True)
+    gender: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
+    ethnicity_zh: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
+    ethnicity_en: Mapped[str | None] = mapped_column(VARCHAR(64), nullable=True)
+    native_place_zh: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    native_place_en: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    degree_zh: Mapped[str | None] = mapped_column(VARCHAR(128), nullable=True)
+    degree_en: Mapped[str | None] = mapped_column(VARCHAR(128), nullable=True)
+    professional_title_zh: Mapped[str | None] = mapped_column(
+        VARCHAR(128), nullable=True
+    )
+    professional_title_en: Mapped[str | None] = mapped_column(
+        VARCHAR(128), nullable=True
+    )
+    research_areas_zh: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    research_areas_en: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
 
 class AuthorEmail(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):

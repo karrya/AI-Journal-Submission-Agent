@@ -1,0 +1,55 @@
+docs/api/v0.1-openapi.json
+  s_505f81e6c35e25::t_fa033ff74ee94d 9237-9379,9851-9993,10189,10192-10193,10199,10201,10204-10210,10216,10218-10400,10555-10697,10865-10988,10994,10996,10999-11000,11006,11008,11011-11012,11018-11036,11303-11445,11639-11795
+backend/alembic/versions/0020_author_extended_profile.py
+  s_505f81e6c35e25::t_9edbf88cd03a62 1-48
+backend/app/main.py
+  s_505f81e6c35e25::t_b83c0effa981f2 175-186,368
+backend/app/models/authors.py
+  s_505f81e6c35e25::t_aac7c0d7045877 53-68
+backend/app/schemas/authors.py
+  s_505f81e6c35e25::t_69ee896d98b08b 6-13,46-64,111-122,141-152,177-188,206-217,271-282,290
+backend/app/services/author_profile_parser.py
+  s_505f81e6c35e25::t_d0cc59fc654d11 5,7-11,44-71,105-153,164-176,193-201,204-205,211,232,239,242-243,267,271-272,283,294-300,309-314,321,323-324,328-349,351-472,474-579,588-589,595,598,600,602-604
+backend/app/services/author_profiles.py
+  s_505f81e6c35e25::t_528ec355f2cf40 81
+backend/app/services/authors.py
+  s_505f81e6c35e25::t_df2f2680ca2b91 240,376-390,413-418
+backend/tests/test_author_profile_migration.py
+  s_505f81e6c35e25::t_ca72efb710516f 2,69-110
+backend/tests/test_author_profile_parser.py
+  s_505f81e6c35e25::t_37fc50590aeb20 98-292
+backend/tests/test_author_profiles_api.py
+  s_505f81e6c35e25::t_81bbd68d3d9edc 27-38,79-182
+backend/tests/test_authors_api.py
+  s_505f81e6c35e25::t_8b1ceafd2339e0 66-110
+backend/tests/test_registration_schema.py
+  s_505f81e6c35e25::t_ab1c6411479591 46
+backend/tests/test_schema_constraints.py
+  s_505f81e6c35e25::t_0fd5bcdedd65b7 644,758
+docs/superpowers/plans/2026-12-12-author-profile-completeness.md
+  s_505f81e6c35e25::t_99da4d02e91d55 1-269
+frontend/src/components/authorFormState.ts
+  s_505f81e6c35e25::t_8e89229eca35e4 1,16-27,51-62,89-100
+frontend/src/utils/display.ts
+  s_505f81e6c35e25::t_3e8ddb90f02cad 28-33
+frontend/src/views/authors/AuthorDetailView.test.ts
+  s_505f81e6c35e25::t_ce674f1e45f59d 39-50,93-99
+frontend/src/views/authors/AuthorDetailView.vue
+  s_505f81e6c35e25::t_d89e578a5c6127 20,157-171,188-202
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "c31d11d45a7fd606f33478ca70bb6f69ffc1a17d",
+  "prompts": {},
+  "sessions": {
+    "s_505f81e6c35e25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b24a661e-6516-467e-91ec-e02b5d7e5bf8",
+        "model": "kimi-k3.1-pro"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

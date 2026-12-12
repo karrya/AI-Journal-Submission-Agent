@@ -340,6 +340,18 @@ class SubmissionService:
             )
         return SubmissionHistoryListResponse(items=items)
 
+    def latest_task(self, submission_id: str) -> SubmissionTask:
+        self.get_record(submission_id)
+        task = self.db.scalar(
+            select(SubmissionTask)
+            .where(SubmissionTask.submission_id == submission_id)
+            .order_by(SubmissionTask.created_at.desc(), SubmissionTask.id.desc())
+            .limit(1)
+        )
+        if task is None:
+            raise _not_found()
+        return task
+
     def _latest_task_for_update(self, submission_id: str) -> SubmissionTask:
         task = self.db.scalar(
             select(SubmissionTask)

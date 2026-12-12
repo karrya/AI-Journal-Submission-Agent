@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import axios from 'axios'
 import { RouterLink } from 'vue-router'
 import { listAuthors, type AuthorResponse } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
@@ -8,6 +9,7 @@ import type { JournalOption } from '../../api/identification'
 import { listJournals } from '../../api/journals'
 import {
   createManuscriptVersion,
+  archiveManuscript,
   getManuscript,
   getManuscriptVersion,
   listManuscriptVersions,
@@ -20,18 +22,34 @@ import {
 import { fetchAllPages } from '../../api/pagination'
 import {
   createSubmission,
+  getSubmission,
+  getSubmissionConfirmationContext,
   listSubmissions,
+  prepareSubmission,
   transitionSubmission,
   type Submission,
+  type SubmissionConfirmationContext,
   type SubmissionCreate,
+  type SubmissionPreparePayload,
   type SubmissionTransition,
 } from '../../api/submissions'
+import {
+  createJournalAccount,
+  listJournalAccounts,
+  revokeJournalAccountSession,
+  type JournalAccount,
+  type JournalAccountCreate,
+} from '../../api/submissionAccounts'
 import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
 import FilePreviewModal from '../../components/FilePreviewModal.vue'
 import SubmissionCreateForm from '../../components/SubmissionCreateForm.vue'
 import SubmissionList from '../../components/SubmissionList.vue'
 import SubmissionStatusForm from '../../components/SubmissionStatusForm.vue'
+import SubmissionPrepareForm from '../../components/SubmissionPrepareForm.vue'
+import SubmissionTaskDetail from '../../components/SubmissionTaskDetail.vue'
+import SubmissionConfirmDialog from '../../components/SubmissionConfirmDialog.vue'
+import SubmissionReconcileForm from '../../components/SubmissionReconcileForm.vue'
 import AppModal from '../../components/AppModal.vue'
 import ArchiveUploadStep from '../../components/manuscripts/ArchiveUploadStep.vue'
 import { useDirtyGuard } from '../../composables/useDirtyGuard'
@@ -101,6 +119,12 @@ const submissionBusy = ref(false)
 const submissionError = ref('')
 const showSubmissionCreate = ref(false)
 const showSubmissionStatus = ref(false)
+const showSubmissionPrepare = ref(false)
+const showSubmissionTask = ref(false)
+const showSubmissionConfirm = ref(false)
+const showSubmissionReconcile = ref(false)
+const submissionAccounts = ref<JournalAccount[]>([])
+const confirmationContext = ref<SubmissionConfirmationContext | null>(null)
 const selectedSubmission = ref<Submission | null>(null)
 const submissionFormKey = ref(0)
 let loadSequence = 0
@@ -200,6 +224,12 @@ function clearWorkspace(): void {
   previewFile.value = null
   showSubmissionCreate.value = false
   showSubmissionStatus.value = false
+  showSubmissionPrepare.value = false
+  showSubmissionTask.value = false
+  showSubmissionConfirm.value = false
+  showSubmissionReconcile.value = false
+  submissionAccounts.value = []
+  confirmationContext.value = null
 }
 
 async function loadWorkspace(): Promise<void> {
@@ -209,7 +239,6 @@ async function loadWorkspace(): Promise<void> {
   errorMessage.value = ''
   metadataBusy.value = false
   authorshipBusy.value = false
-  submissionBusy.value = false
   try {
     const result = await getManuscript(manuscriptId)
     if (!isCurrent(sequence)) return
@@ -462,8 +491,8 @@ async function saveSubmission(payload: SubmissionCreate): Promise<void> {
     if (!isCurrent(sequence)) return
     showSubmissionCreate.value = false
     showSaveSuccess()
-    submissionBusy.value = false
     await loadWorkspace()
+    submissionBusy.value = false
   } catch (error) {
     if (isCurrent(sequence)) submissionError.value = safeError(error, '无法创建投稿计划。')
   } finally {
@@ -485,12 +514,153 @@ async function saveSubmissionTransition(payload: SubmissionTransition): Promise<
     showSubmissionStatus.value = false
     selectedSubmission.value = null
     showSaveSuccess()
-    submissionBusy.value = false
     await loadWorkspace()
+    submissionBusy.value = false
   } catch (error) {
     if (isCurrent(sequence)) submissionError.value = safeError(error, '无法更新投稿状态。')
   } finally {
     if (isCurrent(sequence)) submissionBusy.value = false
+  }
+}
+
+function updateSubmission(value: Submission): void {
+  const index = submissions.value.findIndex((item) => item.id === value.id)
+  if (index >= 0) submissions.value[index] = value
+  if (selectedSubmission.value?.id === value.id) selectedSubmission.value = value
+}
+
+async function loadSubmissionAccounts(): Promise<void> {
+  const submission = selectedSubmission.value
+  if (!submission) return
+  const response = await listJournalAccounts(submission.author_id, submission.portal_id)
+  submissionAccounts.value = response.items
+}
+
+async function openSubmissionPrepare(submission: Submission): Promise<void> {
+  if (!canManageSubmissions.value || submissionBusy.value) return
+  selectedSubmission.value = submission
+  submissionError.value = ''
+  submissionBusy.value = true
+  try {
+    await loadSubmissionAccounts()
+    showSubmissionPrepare.value = true
+  } catch (error) {
+    submissionError.value = safeError(error, '无法加载投稿账号。')
+  } finally {
+    submissionBusy.value = false
+  }
+}
+
+async function loadPreparationFiles(versionId: string): Promise<ManuscriptFile[]> {
+  const result = await fetchAllPages((page, pageSize) => listFiles(
+    props.manuscriptId, versionId, { page, page_size: pageSize },
+  ))
+  return result.items
+}
+
+async function saveSubmissionPreparation(
+  payload: SubmissionPreparePayload,
+  newAccount: JournalAccountCreate | null,
+): Promise<void> {
+  const submission = selectedSubmission.value
+  if (submissionBusy.value || !submission || !canManageSubmissions.value) return
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    const request = { ...payload }
+    if (newAccount) {
+      const created = await createJournalAccount(newAccount)
+      request.journal_account_id = created.id
+    }
+    await prepareSubmission(submission.id, request)
+    showSubmissionPrepare.value = false
+    showSubmissionTask.value = true
+    showSaveSuccess()
+    await loadWorkspace()
+    submissionBusy.value = false
+  } catch (error) {
+    submissionError.value = safeError(error, '无法冻结投稿材料，请核对后重试。')
+  } finally {
+    submissionBusy.value = false
+  }
+}
+
+function openSubmissionDetails(submission: Submission): void {
+  if (submissionBusy.value) return
+  selectedSubmission.value = submission
+  submissionError.value = ''
+  showSubmissionTask.value = true
+}
+
+async function openSubmissionConfirmation(submission: Submission): Promise<void> {
+  if (submissionBusy.value) return
+  selectedSubmission.value = submission
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    confirmationContext.value = await getSubmissionConfirmationContext(submission.id)
+    showSubmissionTask.value = false
+    showSubmissionConfirm.value = true
+  } catch (error) {
+    submissionError.value = safeError(error, '无法获取最终确认上下文。')
+  } finally {
+    submissionBusy.value = false
+  }
+}
+
+function openSubmissionReconciliation(submission: Submission): void {
+  if (submissionBusy.value) return
+  selectedSubmission.value = submission
+  showSubmissionTask.value = false
+  showSubmissionReconcile.value = true
+}
+
+async function refreshAutomation(): Promise<void> {
+  if (selectedSubmission.value) {
+    updateSubmission(await getSubmission(selectedSubmission.value.id))
+  }
+  await loadWorkspace()
+}
+
+async function finishAutomation(): Promise<void> {
+  showSubmissionConfirm.value = false
+  showSubmissionReconcile.value = false
+  showSubmissionTask.value = false
+  confirmationContext.value = null
+  showSaveSuccess()
+  await refreshAutomation()
+}
+
+async function revokeAccountSession(account: JournalAccount): Promise<void> {
+  if (submissionBusy.value) return
+  submissionBusy.value = true
+  try {
+    await revokeJournalAccountSession(account.id)
+    await loadSubmissionAccounts()
+  } catch (error) {
+    submissionError.value = safeError(error, '无法撤销账号会话。')
+  } finally {
+    submissionBusy.value = false
+  }
+}
+
+async function archiveCurrentManuscript(): Promise<void> {
+  const current = manuscript.value
+  if (submissionBusy.value || !current || !canManageSubmissions.value) return
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    manuscript.value = await archiveManuscript(current.id)
+    showSaveSuccess()
+  } catch (error) {
+    const code = axios.isAxiosError(error)
+      ? (error.response?.data as { code?: string } | undefined)?.code
+      : undefined
+    submissionError.value = code === 'MANUSCRIPT_AUTOMATION_ACTIVE'
+      ? '请先完成或核查投稿自动化任务，再归档稿件。'
+      : safeError(error, '无法归档稿件。')
+  } finally {
+    submissionBusy.value = false
   }
 }
 
@@ -502,6 +672,12 @@ watch(canManage, (allowed) => {
   showUpload.value = false
   showSubmissionCreate.value = false
   showSubmissionStatus.value = false
+  showSubmissionPrepare.value = false
+  showSubmissionTask.value = false
+  showSubmissionConfirm.value = false
+  showSubmissionReconcile.value = false
+  submissionAccounts.value = []
+  confirmationContext.value = null
   selectedSubmission.value = null
   submissionBusy.value = false
   uploadBusy.value = false
@@ -524,6 +700,7 @@ watch(() => props.manuscriptId, () => {
       <header>
         <h1 id="manuscript-detail-title">{{ manuscript.title }}</h1>
         <p>{{ manuscript.internal_number }} · {{ displayText(MANUSCRIPT_STATUS_LABELS, manuscript.status) }}</p>
+        <button v-if="canManageSubmissions" class="action-button action-button--neutral" type="button" data-test="archive-manuscript" :disabled="submissionBusy" @click="archiveCurrentManuscript">归档稿件</button>
         <p v-if="currentVersion">当前版本：{{ currentVersion.version_number }}<span v-if="currentVersion.label"> · {{ currentVersion.label }}</span></p>
         <p v-else>暂无当前版本。</p>
         <button v-if="canManage && manuscript.status !== 'archived'" class="action-button action-button--create" data-test="import-archive" type="button" @click="archiveJobId = ''; showArchive = true">导入压缩包</button>
@@ -700,12 +877,19 @@ watch(() => props.manuscriptId, () => {
         />
       </section>
 
+      <p
+        v-if="submissionError && !showSubmissionCreate && !showSubmissionStatus && !showSubmissionPrepare && !showSubmissionTask && !showSubmissionConfirm && !showSubmissionReconcile"
+        class="form-error"
+        role="alert"
+      >{{ submissionError }}</p>
       <SubmissionList
         :items="submissions"
         :busy="submissionBusy"
         :can-manage="canManageSubmissions"
         @create="openSubmissionCreate"
         @status="openSubmissionStatus"
+        @prepare="openSubmissionPrepare"
+        @details="openSubmissionDetails"
       />
       <AppModal
         v-model="showSubmissionCreate"
@@ -739,6 +923,76 @@ watch(() => props.manuscriptId, () => {
           :submitting="submissionBusy"
           @submit="saveSubmissionTransition"
           @cancel="showSubmissionStatus = false"
+        />
+      </AppModal>
+      <AppModal
+        v-model="showSubmissionPrepare"
+        title="投稿自动化准备"
+        description="冻结不可变材料；待验证账号必须先完成注册。"
+        width="960px"
+        wide
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionPrepareForm
+          v-if="showSubmissionPrepare && selectedSubmission"
+          :submission="selectedSubmission"
+          :versions="versions"
+          :accounts="submissionAccounts"
+          :load-files="loadPreparationFiles"
+          :submitting="submissionBusy"
+          @submit="saveSubmissionPreparation"
+          @cancel="showSubmissionPrepare = false"
+          @revoke-session="revokeAccountSession"
+        />
+      </AppModal>
+      <AppModal
+        v-model="showSubmissionTask"
+        title="投稿自动化任务"
+        description="业务状态与 Worker 状态分离；只有活动任务会每 2 秒轮询。"
+        width="960px"
+        wide
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionTaskDetail
+          v-if="showSubmissionTask && selectedSubmission"
+          :submission="selectedSubmission"
+          @confirm="openSubmissionConfirmation"
+          @reconcile="openSubmissionReconciliation"
+          @refresh="refreshAutomation"
+          @refreshed="updateSubmission"
+        />
+      </AppModal>
+      <AppModal
+        v-model="showSubmissionConfirm"
+        title="最终投稿确认"
+        description="一次性挑战绑定当前冻结摘要，不能替换材料。"
+        width="960px"
+        wide
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionConfirmDialog
+          v-if="showSubmissionConfirm && confirmationContext"
+          :context="confirmationContext"
+          @confirmed="finishAutomation"
+          @cancel="showSubmissionConfirm = false"
+        />
+      </AppModal>
+      <AppModal
+        v-model="showSubmissionReconcile"
+        title="人工核查投稿结果"
+        description="先到期刊网站核实，再登记结果和受控证据。"
+        width="720px"
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionReconcileForm
+          v-if="showSubmissionReconcile && selectedSubmission"
+          :submission="selectedSubmission"
+          @reconciled="finishAutomation"
+          @cancel="showSubmissionReconcile = false"
         />
       </AppModal>
     </template>

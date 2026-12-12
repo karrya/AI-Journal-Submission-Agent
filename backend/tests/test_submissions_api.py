@@ -290,3 +290,73 @@ def test_submission_status_cannot_be_changed_with_an_arbitrary_patch(
     )
     assert response.status_code == 405, response.text
     assert client.get(f"/api/v1/submissions/{submission_id}").json()["status"] == "planned"
+
+
+def test_latest_task_and_evidence_lists_are_authorized_and_hide_storage(
+    client,
+    db_session,
+    operator_context,
+    operator,
+    prepared_submission,
+    manuscript_version,
+    manuscript_file,
+    journal_account,
+):
+    from app.models import Submission
+    from app.services.submission_evidence import SubmissionEvidenceService
+    from test_submission_preparation import prepare, prepare_input
+
+    task = prepare(
+        db_session,
+        operator,
+        prepared_submission,
+        prepare_input(
+            prepared_submission,
+            manuscript_version,
+            manuscript_file,
+            journal_account,
+        ),
+    )
+    submission = db_session.get(Submission, str(prepared_submission.id))
+    evidence = SubmissionEvidenceService(db_session).save(
+        submission=submission,
+        task=task,
+        kind="before_final_submit",
+        content_type="image/png",
+        content=b"\x89PNG\r\n\x1a\nauthorized-test-image",
+    )
+    db_session.commit()
+
+    task_response = client.get(
+        f"/api/v1/submissions/{prepared_submission.id}/tasks/latest"
+    )
+    assert task_response.status_code == 200, task_response.text
+    assert task_response.json()["id"] == task.id
+    assert task_response.json()["task_status"] == "PENDING"
+    assert task_response.json()["files"] == [
+        {
+            "purpose": "main_document",
+            "original_filename": manuscript_file.original_filename,
+            "size_bytes": manuscript_file.size_bytes,
+            "sha256": manuscript_file.sha256,
+        }
+    ]
+    assert "credential_ref" not in task_response.text
+
+    evidence_response = client.get(
+        f"/api/v1/submissions/{prepared_submission.id}/evidence"
+    )
+    assert evidence_response.status_code == 200, evidence_response.text
+    body = evidence_response.json()
+    assert len(body["items"]) == 1
+    assert body["items"][0] == {
+        "id": evidence.id,
+        "submission_id": str(prepared_submission.id),
+        "submission_task_id": task.id,
+        "kind": "before_final_submit",
+        "content_type": "image/png",
+        "sha256": evidence.sha256,
+        "collected_at": body["items"][0]["collected_at"],
+        "created_at": body["items"][0]["created_at"],
+    }
+    assert "storage_path" not in evidence_response.text

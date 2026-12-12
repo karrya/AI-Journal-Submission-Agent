@@ -14,7 +14,17 @@ withDefaults(defineProps<{
 const emit = defineEmits<{
   create: []
   status: [submission: Submission]
+  prepare: [submission: Submission]
+  details: [submission: Submission]
 }>()
+
+function isEditorialManager(item: Submission): boolean {
+  return item.platform_code.toUpperCase() === 'EDITORIAL_MANAGER'
+}
+
+function canPrepare(item: Submission): boolean {
+  return isEditorialManager(item) && ['planned', 'revision_requested'].includes(item.status)
+}
 
 function formatDateTime(value: string | null): string {
   if (!value) return '—'
@@ -76,7 +86,23 @@ function formatDateTime(value: string | null): string {
               >
                 更新状态
               </button>
-              <span v-else>—</span>
+              <button
+                v-if="canPrepare(item)"
+                class="action-button action-button--compact action-button--create"
+                type="button"
+                data-test="prepare-submission"
+                :disabled="busy"
+                @click="emit('prepare', item)"
+              >自动化准备</button>
+              <button
+                v-if="isEditorialManager(item)"
+                class="action-button action-button--compact action-button--neutral"
+                type="button"
+                :data-test="`details-${item.id}`"
+                :disabled="busy"
+                @click="emit('details', item)"
+              >任务详情</button>
+              <span v-if="item.allowed_transitions.length === 0 && !isEditorialManager(item)">—</span>
             </td>
           </tr>
         </tbody>

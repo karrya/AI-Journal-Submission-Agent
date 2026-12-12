@@ -59,6 +59,20 @@ describe('SubmissionList', () => {
     expect(wrapper.find('[data-test="status-submission-1"]').exists()).toBe(false)
   })
 
+  it('offers automation only for Editorial Manager and emits task details', async () => {
+    const wrapper = mount(SubmissionList, {
+      props: { items: [{ ...submission, platform_code: 'EDITORIAL_MANAGER', status: 'planned' }] },
+    })
+
+    await wrapper.get('[data-test="prepare-submission"]').trigger('click')
+    await wrapper.get('[data-test="details-submission-1"]').trigger('click')
+    expect(wrapper.emitted('prepare')).toHaveLength(1)
+    expect(wrapper.emitted('details')).toHaveLength(1)
+
+    await wrapper.setProps({ items: [{ ...submission, platform_code: 'MANUAL_PLATFORM' }] })
+    expect(wrapper.find('[data-test="prepare-submission"]').exists()).toBe(false)
+  })
+
   it('renders an empty state when the manuscript has no journal rounds', () => {
     const wrapper = mount(SubmissionList, { props: { items: [], busy: false } })
 

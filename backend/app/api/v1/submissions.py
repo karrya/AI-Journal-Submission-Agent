@@ -4,16 +4,19 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import Principal, get_principal, require_csrf
 from app.core.database import get_db
-from app.models import SubmissionEvidence
+from app.models import SubmissionEvidence, SubmissionFile
 from app.schemas.submissions import (
     SubmissionConfirmationChallengeResponse,
     SubmissionConfirmationContextResponse,
     SubmissionConfirmationRequest,
+    SubmissionEvidenceListResponse,
     SubmissionEvidenceResponse,
+    SubmissionFileSnapshotResponse,
     SubmissionHistoryListResponse,
     SubmissionPrepare,
     SubmissionReconcile,
@@ -48,6 +51,51 @@ def get_submission(
     return SubmissionService(db, principal.user, request.state.request_id).get(
         str(submission_id)
     )
+
+
+@router.get(
+    "/submissions/{submission_id}/tasks/latest",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def get_latest_submission_task(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> SubmissionTaskResponse:
+    task = SubmissionService(db, principal.user, request.state.request_id).latest_task(
+        str(submission_id)
+    )
+    files = db.scalars(
+        select(SubmissionFile)
+        .where(SubmissionFile.submission_task_id == task.id)
+        .order_by(SubmissionFile.purpose, SubmissionFile.id)
+    )
+    return SubmissionTaskResponse.model_validate(task).model_copy(
+        update={
+            "files": [
+                SubmissionFileSnapshotResponse.model_validate(record)
+                for record in files
+            ]
+        }
+    )
+
+
+@router.get(
+    "/submissions/{submission_id}/evidence",
+    response_model=SubmissionEvidenceListResponse,
+)
+def list_submission_evidence(
+    request: Request,
+    submission_id: UUID,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(get_principal)],
+) -> SubmissionEvidenceListResponse:
+    SubmissionService(db, principal.user, request.state.request_id).get_record(
+        str(submission_id)
+    )
+    return SubmissionEvidenceService(db).list(str(submission_id))
 
 
 @router.post(

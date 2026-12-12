@@ -3,6 +3,7 @@ import { api } from './client'
 import {
   createManuscript,
   createManuscriptVersion,
+  archiveManuscript,
   deleteManuscript,
   getManuscript,
   getManuscriptVersion,
@@ -50,6 +51,14 @@ describe('manuscript API', () => {
       ['delete', '/manuscripts/m1', undefined],
       ['get', '/manuscripts/m1', undefined],
     ])
+  })
+
+  it('archives through the dedicated action rather than a status patch', async () => {
+    await archiveManuscript('m1')
+
+    expect(adapter.mock.calls[0][0]).toMatchObject({
+      method: 'post', url: '/manuscripts/m1/archive', data: undefined,
+    })
   })
 
   it('replaces authorship with ids, positions, flags, and explicit confirmation', async () => {

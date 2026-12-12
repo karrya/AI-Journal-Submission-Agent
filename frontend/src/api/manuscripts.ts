@@ -114,6 +114,11 @@ export async function deleteManuscript(manuscriptId: string): Promise<void> {
   await api.delete(`/manuscripts/${manuscriptId}`)
 }
 
+export async function archiveManuscript(manuscriptId: string): Promise<Manuscript> {
+  const response = await api.post<Manuscript>(`/manuscripts/${manuscriptId}/archive`)
+  return response.data
+}
+
 export async function replaceManuscriptAuthors(
   manuscriptId: string,
   payload: ManuscriptAuthorsUpdate,

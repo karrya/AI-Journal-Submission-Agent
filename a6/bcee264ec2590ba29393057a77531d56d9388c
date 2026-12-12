@@ -1,0 +1,57 @@
+docs/api/v0.1-openapi.json
+  s_1a5b64cad0d7ba::t_86ce8713386068 6811,6813,6816-6817,6820-6829,6831-6833,6836-6845,6870-6878,6880-6884,6886-6888,6890-6891,6893-6896,6899,6901,6904-6905,6907-6911,6925-6926,6961-6993,6995-7004,7006-7010,7012-7014,7016-7017,7019-7020,7023,7025,7028-7029,7031-7035,7037-7072,7075-7076,7078-7080,7082-7083,7085-7088,7091,7093,7096-7097,7101,7106-7108,7123-7132,7134-7136,7173-7182,7184,7224-7225,7227-7232,7234-7238,7240-7242,7244-7245,7247-7248,19417,19419-19420,19549,19551,19553,19557-19561,19568,19570,19572,19574,19578,19580,19582,19584,19598-19599,19613,19622-19626,19637
+backend/alembic/versions/0024_submission_registration_handoff.py
+  s_1a5b64cad0d7ba::t_7604514b9d091d 1-2,5-11,14-85
+backend/app/api/v1/contract_manifest.py
+  s_1a5b64cad0d7ba::t_3eb4f6b7afdb5b 80-89,90-92
+backend/app/api/v1/registration.py
+  s_1a5b64cad0d7ba::t_a6cc7961dcc55d 39-41,848-849,919-956,957-972
+backend/app/automation/editorial_manager_config.py
+  s_1a5b64cad0d7ba::t_7d387d78b583ef 54-118,132,137
+backend/app/automation/editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_e931cc9281733e 1-377
+backend/app/automation/handoff.py
+  s_1a5b64cad0d7ba::t_12a4c5fd7b7ca2 1-137
+backend/app/main.py
+  s_1a5b64cad0d7ba::t_c7d526d394a04c 83-84,85,676-678
+backend/app/models/registration.py
+  s_1a5b64cad0d7ba::t_a235abc0c9cd81 79-84
+backend/app/models/submission_automation.py
+  s_1a5b64cad0d7ba::t_855780fe17e7d4 33-35
+backend/app/schemas/registration.py
+  s_1a5b64cad0d7ba::t_2c32c3e40d131e 4,194-209
+backend/app/services/registration.py
+  s_1a5b64cad0d7ba::t_11dc21bf04f232 5,21-27,43,61,1054,1103-1171,1184-1280
+backend/app/services/registration_admission.py
+  s_1a5b64cad0d7ba::t_13caf6b5b85ef8 4
+backend/app/services/registration_workflow.py
+  s_1a5b64cad0d7ba::t_bddcd98a0f85c3 31,40-49,64,80,95-97,263,280-306
+backend/app/services/submission_preparation.py
+  s_1a5b64cad0d7ba::t_c944eb04a0283c 19,22,31,33,238-300,342,450-457
+backend/app/workers/registration_worker.py
+  s_1a5b64cad0d7ba::t_5eb1c49ac0ecb9 500-509
+backend/tests/conftest.py
+  s_1a5b64cad0d7ba::t_9be66505a37a66 76-77
+backend/tests/test_contract_manifest.py
+  s_1a5b64cad0d7ba::t_74cb7cc17fcf92 112-121,122
+backend/tests/test_editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_e6113c43328d1b 1-321
+backend/tests/test_submission_handoff.py
+  s_1a5b64cad0d7ba::t_05f00adf60b525 1-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "a6bcee264ec2590ba29393057a77531d56d9388c",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

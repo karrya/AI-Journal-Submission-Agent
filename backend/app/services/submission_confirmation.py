@@ -128,7 +128,7 @@ class SubmissionConfirmationService:
             task_status=task.task_status,
             summary=task.confirmation_summary,
             summary_hash=confirmation_summary_hash(task),
-            evidence_ids=[UUID(evidence_id) for evidence_id in evidence_ids],
+            evidence_ids=[UUID(item) for item in evidence_ids],
             allowed_actions=(
                 ["confirm_submission"] if task.task_status == _WAITING_STATE else []
             ),

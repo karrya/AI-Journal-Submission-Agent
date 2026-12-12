@@ -132,6 +132,13 @@ try:
     if "manuscripts" in table_names:
         session.execute(text("UPDATE manuscripts SET current_version_id = NULL"))
     for table in (
+        "submission_confirmations",
+        "submission_evidence",
+        "submission_files",
+        "submission_tasks",
+        "registration_confirmations",
+        "registration_tasks",
+        "journal_accounts",
         "submission_status_history",
         "submissions",
         "journal_discovery_logs",

@@ -46,7 +46,7 @@ class MacOSKeychainCredentialStore:
     @property
     def _backend(self):
         # Resolve the module at call time so tests always inject a fake backend.
-        return self._injected_keyring or globals()["keyring"]
+        return self._injected_keyring or keyring
 
     def _pending_path(self, reference: str) -> Path:
         digest = hashlib.sha256(

@@ -1,6 +1,6 @@
 # AI-Journal-Submission-Agent
 
-本地 V0.1 学术投稿工作区，采用 FastAPI、Vue 3、MySQL 8、服务端会话、作者范围授权、不可变稿件快照、经校验的文件存储、操作审计和加密备份。作者信息集中维护中英文姓名、自由文本单位、作者简介、主注册邮箱和加密的投稿平台注册密码；支持一份 DOC/DOCX 对应一位作者的本地解析、逐字段预览应用和原子保存，文档不发送外部模型。稿件工作台支持 ZIP/RAR/7z/tar.gz 安全导入、元数据候选审核，以及主稿件、投稿信、声明、Highlights 和图文摘要的 DOCX/PDF 生成。当前阶段一还提供注册基础：显式作者授权、受支持且已核验的入口准入、可恢复注册任务和一次性确认；不执行真实平台注册或外部提交。
+本地 V0.1 学术投稿工作区，采用 FastAPI、Vue 3、MySQL 8、服务端会话、作者范围授权、不可变稿件快照、经校验的文件存储、操作审计和加密备份。作者信息集中维护中英文姓名、单位、简介、主注册邮箱和加密的投稿平台注册密码，支持本地 DOC/DOCX 解析与原子保存。稿件工作台支持安全压缩包导入、元数据审核及 DOCX/PDF 生成。系统支持多期刊投稿管理，以及默认关闭的 Editorial Manager 注册与投稿自动化；真实最终提交始终需要用户现场单独确认，模拟链路通过不代表真实平台验收完成。
 
 ## 本地开发
 
@@ -26,7 +26,7 @@ cd ..
 
 `create_admin.py` 读取初始密码时不会回显，并要求首次登录时修改密码。不要将初始化或管理员创建纳入日常启动流程。
 
-使用 macOS launchd 启动后端、期刊识别 Worker、注册 Worker 和稿件 Worker，再在独立终端启动前端：
+使用 macOS launchd 启动后端、期刊识别 Worker、注册 Worker、稿件 Worker 和投稿 Worker，再在独立终端启动前端：
 
 ```bash
 cd "/Users/didi/PycharmProjects/AI Journal Submission Agent"
@@ -39,7 +39,24 @@ cd "/Users/didi/PycharmProjects/AI Journal Submission Agent"
 bash scripts/dev_frontend.sh
 ```
 
-网络识别的 Provider、Kimi、Chromium 和证据配置见[自动化期刊网络识别](docs/network-discovery.md)。注册阶段一的表、权限、任务恢复和验收边界见[注册基础与阶段一验收](docs/registration-foundation.md)。注册 Worker 的默认执行器只进行准入复核并转入人工复核，不执行真实注册、邮箱读取或外部提交。
+网络识别的 Provider、Kimi、Chromium 和证据配置见[自动化期刊网络识别](docs/network-discovery.md)。注册阶段一的表、权限、任务恢复和验收边界见[注册基础与阶段一验收](docs/registration-foundation.md)。非 Editorial Manager 注册仍只进行准入复核并转入人工复核；Editorial Manager 使用独立的显式版本化页面合同。
+
+## 投稿自动化运行边界
+
+`SUBMISSION_EM_AUTOMATION_ENABLED` 默认是 `false`。只有目标期刊、入口、适配器版本和材料均经过核验，且用户另行明确授权后，才可在本地 `.env` 中为真实运行开启。`SUBMISSION_AUTOMATION_ALLOW_LOOPBACK` 只允许测试环境使用；生产或开发环境开启会拒绝启动。`SUBMISSION_WORKER_POLL_INTERVAL` 默认 2 秒，`SUBMISSION_WORKER_MAX_CONCURRENCY` 默认 1、最大 4，`SUBMISSION_KEYCHAIN_SERVICE` 默认 `academic-submission-agent`。
+
+投稿 Worker 的独立启动命令如下，日常使用优先通过 `scripts/dev_services.sh` 管理，不要另起重复进程：
+
+```bash
+cd "/Users/didi/PycharmProjects/AI Journal Submission Agent/backend"
+../.venv/bin/python -m app.workers.run_submission_worker
+```
+
+启动时会检查 Keychain 可用性、入口支持状态、适配器版本和域名白名单。操作人必须具备目标作者的 `submission:read`、`submission:manage`、`submission:prepare`、`submission:confirm` 和 `credential:use` 等相应授权。期刊账号密码只写入 macOS Keychain；接口只返回脱敏登录名，浏览器会话使用独立密钥加密保存，可撤销。
+
+在稿件详情中先创建投稿轮次，再选择不可变版本、文件用途和账号冻结材料。待验证账号会先关联注册任务，注册完成后只恢复原投稿任务。CAPTCHA、MFA 和邮箱验证必须在 **Worker 主机** 接管，不能通过远程网页接管，也不能绕过挑战。材料到达 `awaiting_confirmation` 后，用户核对作者、文件 SHA-256、声明和截图，再单独签发并消费一次性最终确认。最终动作标记后的异常只能进入结果核查，不能普通重试；核查可登记已提交或未提交并附受控证据。存在活动或待核查任务时不能归档稿件。
+
+真实站点验收严格按[Editorial Manager 真实验收清单](docs/runbooks/editorial-manager-live-validation.md)执行。自动化测试只使用本地模拟站点、合成数据和 fake Keychain，不访问真实期刊网站，也不代表真实平台验收完成。
 
 后端监听 `127.0.0.1:8000`；前端地址为 `http://127.0.0.1:5173`。默认 `ALLOWED_ORIGINS` 同时信任 `http://localhost:5173` 及 Vite 端口被占用时的 `127.0.0.1:5174`、`localhost:5174`，因此可在文档所列地址正常登录并执行受 CSRF 保护的密码修改。Vite 的 `/api` 代理保留浏览器源，并将请求转发至后端。健康检查地址为 `http://127.0.0.1:8000/api/v1/health`。
 

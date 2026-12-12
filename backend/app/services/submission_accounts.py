@@ -1,7 +1,7 @@
 """Authorized journal account management with secret-safe persistence."""
 
 from datetime import UTC, datetime
-from typing import cast
+from typing import cast, overload
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -39,6 +39,14 @@ def _permission_denied() -> AppError:
 
 def _validation(message: str) -> AppError:
     return AppError(422, "VALIDATION_ERROR", message)
+
+
+@overload
+def _utc(value: datetime) -> datetime: ...
+
+
+@overload
+def _utc(value: None) -> None: ...
 
 
 def _utc(value: datetime | None) -> datetime | None:

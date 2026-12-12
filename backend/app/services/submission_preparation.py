@@ -448,6 +448,7 @@ class SubmissionPreparationService(SubmissionService):
             self.db.add(task)
             self.db.flush()
             if account.status == "pending_verification":
+                assert journal is not None
                 self._link_required_registration(
                     submission=submission,
                     publisher_id=journal.publisher_id,

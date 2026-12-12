@@ -1717,6 +1717,505 @@
           ]
         }
       ]
+    },
+    {
+      "name": "08 Submission automation contracts",
+      "item": [
+        {
+          "name": "List authorized journal accounts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/journal-accounts?author_id={{author_a_id}}&page=1&page_size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"account page is safe\", function () { pm.expect(body.items).to.be.an(\"array\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke missing account session",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/journal-accounts/00000000-0000-4000-8000-000000009999/revoke-session"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prepare missing submission fails closed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/prepare",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"manuscript_version_id\": \"00000000-0000-4000-8000-000000009999\", \"journal_account_id\": \"00000000-0000-4000-8000-000000009999\", \"idempotency_key\": \"newman-missing-prepare-0001\", \"declarations\": {\"original_work\": true}, \"files\": [{\"manuscript_file_id\": \"00000000-0000-4000-8000-000000009999\", \"purpose\": \"main_document\"}]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read missing latest task",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/tasks/latest"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List missing submission evidence",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/evidence"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upload evidence to missing submission",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/evidence",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "kind",
+                  "value": "manual_reconciliation",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "backend/tests/postman/evidence.json",
+                  "contentType": "application/json"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read missing evidence content",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/evidence/00000000-0000-4000-8000-000000009999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create missing confirmation context",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/confirmation-context"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create missing confirmation challenge",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/confirmation-challenges"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm missing final submission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/confirm-submission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirmation_id\": \"00000000-0000-4000-8000-000000009999\", \"token\": \"not-a-real-token\", \"summary_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reconcile missing submission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/reconcile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"outcome\": \"not_submitted\", \"note\": \"Synthetic missing-resource contract check\", \"evidence_ids\": []}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel missing submission task",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/cancel"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retry missing submission task",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/retry"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume missing submission task",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/submissions/00000000-0000-4000-8000-000000009999/resume"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create missing registration challenge",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/registration/tasks/00000000-0000-4000-8000-000000009999/confirmation-challenges"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm missing registration submission",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/registration/tasks/00000000-0000-4000-8000-000000009999/confirm-submission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"confirmation_id\": \"00000000-0000-4000-8000-000000009999\", \"token\": \"not-a-real-token\", \"summary_hash\": \"0000000000000000000000000000000000000000000000000000000000000000\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resume missing registration task",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/registration/tasks/00000000-0000-4000-8000-000000009999/resume"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject remote registration handoff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/registration/tasks/00000000-0000-4000-8000-000000009999/handoff",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"captcha\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"standard error contract\", function () {",
+                  "    pm.expect(Object.keys(body).sort()).to.eql([\"code\", \"details\", \"message\", \"request_id\"]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archive manuscript without active automation",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/archive"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"manuscript is archived\", function () { pm.expect(body.status).to.eql(\"archived\"); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

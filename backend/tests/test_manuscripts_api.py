@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models import (
@@ -638,6 +639,125 @@ def test_hard_delete_removes_submission_registration_links_in_dependency_order(
     assert db_session.get(SubmissionStatusHistory, history.id) is None
     assert db_session.get(SubmissionEvidence, evidence.id) is None
     assert db_session.get(JournalAccount, account_id) is not None
+
+
+def make_cancelled_linked_registration(
+    db_session, submission_records, operator, grant_factory, *, status="CANCELLED"
+):
+    from app.models import RegistrationTask, Submission
+
+    grant = grant_factory(
+        user=operator,
+        author=submission_records.author,
+        permissions=["account:register", "credential:use"],
+        valid_from=datetime.now(UTC) - timedelta(minutes=5),
+        valid_to=datetime.now(UTC) + timedelta(hours=1),
+    )
+    grant_factory(
+        user=operator,
+        author=submission_records.author,
+        permissions=["manuscript:update", "manuscript:read"],
+        valid_from=datetime.now(UTC) - timedelta(minutes=5),
+        valid_to=datetime.now(UTC) + timedelta(hours=1),
+    )
+    submission = Submission(
+        manuscript_id=submission_records.manuscript.id,
+        author_id=submission_records.author.id,
+        journal_id=submission_records.journal.id,
+        portal_id=submission_records.portal.id,
+        round_number=1,
+        status="cancelled",
+        platform_code="EDITORIAL_MANAGER",
+    )
+    db_session.add(submission)
+    db_session.flush()
+    registration = RegistrationTask(
+        author_id=submission.author_id,
+        publisher_id=submission_records.publisher.id,
+        journal_id=submission.journal_id,
+        portal_id=submission.portal_id,
+        submission_id=submission.id,
+        authorization_id=grant.id,
+        platform_code="EDITORIAL_MANAGER",
+        adapter_code="EDITORIAL_MANAGER",
+        adapter_version="1.0.0",
+        task_status=status,
+        idempotency_key=f"delete-registration-{uuid4()}",
+        created_by=operator.id,
+    )
+    db_session.add(registration)
+    db_session.commit()
+    return submission, registration
+
+
+def test_hard_delete_rejects_active_linked_registration(
+    db_session, submission_records, operator, grant_factory
+):
+    from app.models import RegistrationTask, Submission
+
+    submission, registration = make_cancelled_linked_registration(
+        db_session, submission_records, operator, grant_factory, status="PENDING"
+    )
+
+    with pytest.raises(AppError) as caught:
+        ManuscriptService(db_session, operator, "delete-active-registration").delete(
+            submission.manuscript_id
+        )
+
+    assert caught.value.code == "MANUSCRIPT_SUBMISSIONS_ACTIVE"
+    assert db_session.get(Submission, submission.id) is not None
+    assert db_session.get(RegistrationTask, registration.id) is not None
+
+
+def test_registration_cannot_restart_during_linked_manuscript_deletion(
+    db_session, submission_records, operator, grant_factory, monkeypatch
+):
+
+    from threading import Thread
+
+    from app.models import RegistrationTask, Submission, User
+    from app.services.registration import RegistrationService
+
+    submission, registration = make_cancelled_linked_registration(
+        db_session, submission_records, operator, grant_factory
+    )
+    original_execute = db_session.execute
+    early_results = []
+    final_results = []
+    errors = []
+
+    def restart():
+        try:
+            with Session(bind=db_session.bind, expire_on_commit=False) as session:
+                user = session.get(User, operator.id)
+                result = RegistrationService(
+                    session, user, "delete-restart-race"
+                ).retry_task(registration.id)
+                early_results.append(result.task_status)
+        except AppError as exc:
+            final_results.append(exc.code)
+        except Exception as exc:
+            errors.append(exc)
+
+    def execute_with_restart(statement, *args, **kwargs):
+        if str(statement).startswith("DELETE FROM registration_tasks"):
+            thread.start()
+            thread.join(timeout=0.2)
+        return original_execute(statement, *args, **kwargs)
+
+    thread = Thread(target=restart)
+    monkeypatch.setattr(db_session, "execute", execute_with_restart)
+
+    ManuscriptService(db_session, operator, "delete-restart-race").delete(
+        submission.manuscript_id
+    )
+    thread.join(timeout=2)
+
+    assert not errors
+    assert early_results == []
+    assert final_results == ["RESOURCE_NOT_FOUND"]
+    assert db_session.get(Submission, submission.id) is None
+    assert db_session.get(RegistrationTask, registration.id) is None
 
 
 def test_authorship_get_and_atomic_replacement_use_minimal_audits(

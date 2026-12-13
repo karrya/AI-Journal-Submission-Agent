@@ -588,6 +588,15 @@ class ManuscriptService(DomainService):
                         )
                     )
                 )
+            if registration_ids:
+                # Hold every linked registration until commit so retry cannot reactivate it mid-delete.
+                list(
+                    self.db.scalars(
+                        select(RegistrationTask)
+                        .where(RegistrationTask.id.in_(registration_ids))
+                        .with_for_update()
+                    )
+                )
             if self.db.scalar(
                 select(SubmissionTask.id)
                 .where(

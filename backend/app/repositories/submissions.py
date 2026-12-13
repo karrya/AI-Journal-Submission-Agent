@@ -12,6 +12,7 @@ from app.models import (
     ManuscriptAuthor,
     ManuscriptFile,
     ManuscriptVersion,
+    RegistrationTask,
     Submission,
     SubmissionStatusHistory,
     SubmissionTask,
@@ -133,6 +134,17 @@ class SubmissionRepository:
                 JournalAccount.portal_id == portal_id,
                 JournalAccount.status == "active",
                 JournalAccount.last_verified_at.is_not(None),
+            )
+            .limit(1)
+        ) is not None
+
+    def has_completed_registration(self, *, author_id: str, portal_id: str) -> bool:
+        return self.db.scalar(
+            select(RegistrationTask.id)
+            .where(
+                RegistrationTask.author_id == author_id,
+                RegistrationTask.portal_id == portal_id,
+                RegistrationTask.task_status == "REGISTERED",
             )
             .limit(1)
         ) is not None

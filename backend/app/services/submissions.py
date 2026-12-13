@@ -229,8 +229,13 @@ class SubmissionService:
                 Permission.SUBMISSION_READ,
                 Permission.SUBMISSION_MANAGE,
             )
-            if not self.repository.has_verified_account(
-                author_id=str(payload.author_id), portal_id=portal.id
+            if not (
+                self.repository.has_verified_account(
+                    author_id=str(payload.author_id), portal_id=portal.id
+                )
+                or self.repository.has_completed_registration(
+                    author_id=str(payload.author_id), portal_id=portal.id
+                )
             ):
                 raise AppError(
                     422,

@@ -1517,6 +1517,63 @@
       "name": "07 Manual multi-journal submissions",
       "item": [
         {
+          "name": "Reject target without verified portal registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"author_id\": \"{{submission_owner_id}}\",\n  \"journal_id\": \"{{manual_journal_id}}\",\n  \"portal_id\": \"{{manual_portal_id}}\",\n  \"notes\": \"Unregistered portal must be denied\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 422\", function () { pm.response.to.have.status(422); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"unregistered portal uses the stable error contract\", function () {",
+                  "    pm.expect(body.code).to.eql(\"SUBMISSION_ACCOUNT_NOT_REGISTERED\");",
+                  "    pm.expect(body).to.have.property(\"request_id\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Denied target leaves manuscript without submissions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions?page=1&page_size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test(\"denied creation adds no target\", function () {",
+                  "    pm.expect(body.total).to.eql(0);",
+                  "    pm.expect(body.items).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Create journal A round one",
           "request": {
             "method": "POST",

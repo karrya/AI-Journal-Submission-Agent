@@ -7,9 +7,19 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
-from app.models import Author, JournalAccount, Submission, utc_now
+from app.models import (
+    Author,
+    AuthorEmail,
+    JournalAccount,
+    Manuscript,
+    RegistrationTask,
+    Submission,
+    utc_now,
+)
 from app.schemas.submissions import SubmissionCreate
+from app.security.author_passwords import encrypt_author_password
 from app.services.submissions import SubmissionService
+from app.workers.registration_worker import RegistrationWorker
 
 
 def grant(operator, submission_records, grant_factory):
@@ -129,3 +139,190 @@ def test_verified_account_for_another_author_does_not_authorize_target(
 
     assert caught.value.code == "SUBMISSION_ACCOUNT_NOT_REGISTERED"
     assert db_session.scalar(select(func.count(Submission.id))) == 0
+
+
+def add_registration(
+    db_session,
+    submission_records,
+    authorization,
+    *,
+    author=None,
+    portal=None,
+    status="REGISTERED",
+):
+    author = author or submission_records.author
+    portal = portal or submission_records.portal
+    journal = (
+        submission_records.journal
+        if portal == submission_records.portal
+        else submission_records.second_journal
+    )
+    publisher = (
+        submission_records.publisher
+        if portal == submission_records.portal
+        else submission_records.second_publisher
+    )
+    record = RegistrationTask(
+        author_id=author.id,
+        publisher_id=publisher.id,
+        journal_id=journal.id,
+        portal_id=portal.id,
+        authorization_id=authorization.id,
+        platform_code=portal.platform_code,
+        task_status=status,
+        idempotency_key=f"registration-{uuid4()}",
+    )
+    db_session.add(record)
+    db_session.commit()
+    return record
+
+
+@pytest.mark.parametrize(
+    ("scope", "status"),
+    [
+        ("author", "REGISTERED"),
+        ("portal", "REGISTERED"),
+        ("portal", "PENDING"),
+    ],
+)
+def test_only_matching_completed_registration_satisfies_gate(
+    db_session, operator, submission_records, grant_factory, scope, status
+):
+    authorization = grant(operator, submission_records, grant_factory)
+    author = submission_records.author
+    portal = submission_records.portal
+    if scope == "author":
+        author = Author(display_name="Other Registered Author", alternate_names=[])
+        db_session.add(author)
+        db_session.flush()
+        authorization = grant_factory(
+            user=operator,
+            author=author,
+            permissions=["account:register"],
+        )
+    elif scope == "portal":
+        portal = submission_records.second_portal
+    add_registration(
+        db_session,
+        submission_records,
+        authorization,
+        author=author,
+        portal=portal,
+        status=status,
+    )
+
+    with pytest.raises(AppError) as caught:
+        SubmissionService(db_session, operator, "create-wrong-registration").create_for_manuscript(
+            submission_records.manuscript.id,
+            create_payload(submission_records),
+        )
+
+    assert caught.value.code == "SUBMISSION_ACCOUNT_NOT_REGISTERED"
+    assert db_session.scalar(select(func.count(Submission.id))) == 0
+
+
+def test_unregistered_owner_http_denial_leaves_manuscript_unchanged(
+    client, db_session, operator_context, operator, submission_records, grant_factory
+):
+    grant(operator, submission_records, grant_factory)
+
+    response = client.post(
+        f"/api/v1/manuscripts/{submission_records.manuscript.id}/submissions",
+        json={
+            "author_id": submission_records.author.id,
+            "journal_id": submission_records.journal.id,
+            "portal_id": submission_records.portal.id,
+        },
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "SUBMISSION_ACCOUNT_NOT_REGISTERED"
+    db_session.expire_all()
+    assert db_session.get(Manuscript, submission_records.manuscript.id).status == "draft"
+    assert db_session.scalar(select(func.count(Submission.id))) == 0
+    listed = client.get(
+        f"/api/v1/manuscripts/{submission_records.manuscript.id}/submissions"
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["total"] == 0
+
+
+def test_completed_standalone_registration_enables_target_through_public_apis(
+    client,
+    db_engine,
+    db_session,
+    operator_context,
+    operator,
+    submission_records,
+    grant_factory,
+):
+    authorization = grant_factory(
+        user=operator,
+        author=submission_records.author,
+        permissions=[
+            "manuscript:read",
+            "submission:read",
+            "submission:manage",
+            "account:register",
+        ],
+        valid_from=datetime.now(UTC) - timedelta(minutes=5),
+        valid_to=datetime.now(UTC) + timedelta(hours=1),
+    )
+    submission_records.author.registration_password_ciphertext = encrypt_author_password(
+        "Synthetic-Registration-Passphrase!"
+    )
+    registration_email = AuthorEmail(
+        author_id=submission_records.author.id,
+        email="author@example.test",
+        normalized_email="author@example.test",
+        purpose="registration",
+        verification_status="unverified",
+        authorization_status="unconfirmed",
+    )
+    submission_records.journal.platform_code = "TEST_PLATFORM"
+    submission_records.portal.platform_code = "TEST_PLATFORM"
+    submission_records.portal.adapter_code = "TEST_ADAPTER"
+    db_session.add(registration_email)
+    db_session.commit()
+
+    registration = client.post(
+        "/api/v1/registration/tasks",
+        json={
+            "author_id": submission_records.author.id,
+            "publisher_id": submission_records.publisher.id,
+            "journal_id": submission_records.journal.id,
+            "authorization_id": authorization.id,
+            "registration_email_id": registration_email.id,
+            "confirm_registration_email": True,
+            "platform_code": "TEST_PLATFORM",
+            "idempotency_key": "standalone-registration-before-target",
+        },
+    )
+    assert registration.status_code == 202, registration.text
+    registration_id = registration.json()["id"]
+
+    assert RegistrationWorker(db_engine, worker_id="worker-public-flow").run_once() is True
+    db_session.expire_all()
+    task = db_session.get(RegistrationTask, registration_id)
+    assert task.task_status == "NEEDS_MANUAL_REVIEW"
+    confirmed = client.post(
+        f"/api/v1/registration/tasks/{registration_id}/manual-confirm",
+        json={"evidence_ref": "controlled-manual-registration-evidence"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["task_status"] == "REGISTERED"
+
+    created = client.post(
+        f"/api/v1/manuscripts/{submission_records.manuscript.id}/submissions",
+        json={
+            "author_id": submission_records.author.id,
+            "journal_id": submission_records.journal.id,
+            "portal_id": submission_records.portal.id,
+        },
+    )
+
+    assert created.status_code == 201, created.text
+    assert created.json()["status"] == "planned"
+    assert created.json()["round_number"] == 1
+    db_session.expire_all()
+    assert db_session.scalar(select(func.count(JournalAccount.id))) == 0

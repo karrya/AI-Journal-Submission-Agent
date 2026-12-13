@@ -229,6 +229,14 @@ class SubmissionService:
                 Permission.SUBMISSION_READ,
                 Permission.SUBMISSION_MANAGE,
             )
+            if not self.repository.has_verified_account(
+                author_id=str(payload.author_id), portal_id=portal.id
+            ):
+                raise AppError(
+                    422,
+                    "SUBMISSION_ACCOUNT_NOT_REGISTERED",
+                    "稿件所有者尚未在该期刊注册并完成验证，请先注册",
+                )
             submission = self.repository.add(
                 Submission(
                     manuscript_id=manuscript.id,

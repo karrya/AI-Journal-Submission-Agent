@@ -658,8 +658,34 @@ def submission_records(db_session):
 
 
 @pytest.fixture
+def verified_submission_accounts(db_session, submission_records):
+    from app.models import JournalAccount, utc_now
+
+    records = []
+    for portal in (submission_records.portal, submission_records.second_portal):
+        record = JournalAccount(
+            author_id=submission_records.author.id,
+            portal_id=portal.id,
+            login_name=f"verified-{portal.id}@example.test",
+            normalized_login_name=f"verified-{portal.id}@example.test",
+            credential_ref=str(uuid4()),
+            status="active",
+            last_verified_at=utc_now(),
+        )
+        db_session.add(record)
+        records.append(record)
+    db_session.commit()
+    return records
+
+
+@pytest.fixture
 def prepared_submission(
-    db_session, operator, submission_records, grant_factory, enable_submission_automation
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    enable_submission_automation,
+    verified_submission_accounts,
 ):
     from app.schemas.submissions import SubmissionCreate
     from app.services.submissions import SubmissionService

@@ -48,6 +48,10 @@
     {
       "key": "submission_portal_b_id",
       "value": "00000000-0000-4000-8000-000000000106"
+    },
+    {
+      "key": "submission_owner_id",
+      "value": "00000000-0000-4000-8000-000000000006"
     }
   ],
   "item": [
@@ -543,7 +547,7 @@
             "url": "{{base_url}}/api/v1/manuscripts",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"owner_author_id\": \"{{author_a_id}}\",\n  \"title\": \"Contract Workflow Manuscript\",\n  \"abstract\": \"Contract workflow abstract\",\n  \"keywords\": [\n    \"contract\",\n    \"api\"\n  ],\n  \"article_type\": \"research\",\n  \"language\": \"en\",\n  \"funding_statement\": \"No external funding\",\n  \"authors\": [\n    {\n      \"author_id\": \"{{author_a_id}}\",\n      \"position\": 1,\n      \"is_corresponding\": true\n    },\n    {\n      \"author_id\": \"{{author_b_id}}\",\n      \"position\": 2,\n      \"is_corresponding\": false\n    }\n  ]\n}"
+              "raw": "{\n  \"owner_author_id\": \"{{submission_owner_id}}\",\n  \"title\": \"Contract Workflow Manuscript\",\n  \"abstract\": \"Contract workflow abstract\",\n  \"keywords\": [\n    \"contract\",\n    \"api\"\n  ],\n  \"article_type\": \"research\",\n  \"language\": \"en\",\n  \"funding_statement\": \"No external funding\",\n  \"authors\": [\n    {\n      \"author_id\": \"{{submission_owner_id}}\",\n      \"position\": 1,\n      \"is_corresponding\": true\n    },\n    {\n      \"author_id\": \"{{author_b_id}}\",\n      \"position\": 2,\n      \"is_corresponding\": false\n    }\n  ]\n}"
             }
           },
           "event": [
@@ -1525,7 +1529,7 @@
             "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Contract target A\"\n}"
+              "raw": "{\n  \"author_id\": \"{{submission_owner_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Contract target A\"\n}"
             }
           },
           "event": [
@@ -1563,7 +1567,7 @@
             "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_b_id}}\",\n  \"portal_id\": \"{{submission_portal_b_id}}\",\n  \"notes\": \"Contract target B\"\n}"
+              "raw": "{\n  \"author_id\": \"{{submission_owner_id}}\",\n  \"journal_id\": \"{{submission_journal_b_id}}\",\n  \"portal_id\": \"{{submission_portal_b_id}}\",\n  \"notes\": \"Contract target B\"\n}"
             }
           },
           "event": [
@@ -1628,7 +1632,7 @@
             "url": "{{base_url}}/api/v1/manuscripts/{{manuscript_a_id}}/submissions",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"author_id\": \"{{author_a_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Duplicate active round\"\n}"
+              "raw": "{\n  \"author_id\": \"{{submission_owner_id}}\",\n  \"journal_id\": \"{{submission_journal_a_id}}\",\n  \"portal_id\": \"{{submission_portal_a_id}}\",\n  \"notes\": \"Duplicate active round\"\n}"
             }
           },
           "event": [
@@ -1726,7 +1730,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{base_url}}/api/v1/journal-accounts?author_id={{author_a_id}}&page=1&page_size=100"
+            "url": "{{base_url}}/api/v1/journal-accounts?author_id={{submission_owner_id}}&page=1&page_size=100"
           },
           "event": [
             {

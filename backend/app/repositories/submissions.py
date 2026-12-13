@@ -125,6 +125,18 @@ class SubmissionRepository:
     def add_history(self, history: SubmissionStatusHistory) -> None:
         self.db.add(history)
 
+    def has_verified_account(self, *, author_id: str, portal_id: str) -> bool:
+        return self.db.scalar(
+            select(JournalAccount.id)
+            .where(
+                JournalAccount.author_id == author_id,
+                JournalAccount.portal_id == portal_id,
+                JournalAccount.status == "active",
+                JournalAccount.last_verified_at.is_not(None),
+            )
+            .limit(1)
+        ) is not None
+
     def lock_account(self, account_id: str) -> JournalAccount | None:
         return self.db.scalar(
             select(JournalAccount)

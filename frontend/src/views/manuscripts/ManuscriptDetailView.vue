@@ -494,7 +494,13 @@ async function saveSubmission(payload: SubmissionCreate): Promise<void> {
     await loadWorkspace()
     submissionBusy.value = false
   } catch (error) {
-    if (isCurrent(sequence)) submissionError.value = safeError(error, '无法创建投稿计划。')
+    if (!isCurrent(sequence)) return
+    const code = axios.isAxiosError(error)
+      ? (error.response?.data as { code?: string } | undefined)?.code
+      : undefined
+    submissionError.value = code === 'SUBMISSION_ACCOUNT_NOT_REGISTERED'
+      ? '稿件所有者尚未在该期刊注册并完成验证，请先在对应期刊注册。'
+      : safeError(error, '无法创建投稿计划。')
   } finally {
     if (isCurrent(sequence)) submissionBusy.value = false
   }

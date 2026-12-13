@@ -912,4 +912,31 @@ describe('ManuscriptDetailView', () => {
     expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('无法加载稿件工作区')
   })
+
+  it('explains the owner registration prerequisite when target creation is rejected', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/journals/journal-1/submission-portals') {
+        return success(config, { items: [{ id: 'portal-1', journal_id: 'journal-1', platform_code: 'EDITORIAL_MANAGER', final_url: 'https://journal-1.example/submit' }] })
+      }
+      if (config.method === 'post' && config.url === '/manuscripts/m1/submissions') {
+        return Promise.reject({
+          isAxiosError: true,
+          response: { data: { code: 'SUBMISSION_ACCOUNT_NOT_REGISTERED', message: '稿件所有者尚未在该期刊注册并完成验证，请先注册' } },
+        })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-1')
+    await flushPromises()
+    await wrapper.get('[data-test="submission-portal"]').setValue('portal-1')
+    await wrapper.get('[data-test="submission-create-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain('尚未在该期刊注册并完成验证')
+    expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
+  })
 })

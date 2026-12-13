@@ -21,6 +21,9 @@ from app.services.submission_workflow import SubmissionWorkflowService
 from app.services.submissions import SubmissionService
 
 
+pytestmark = pytest.mark.usefixtures("verified_submission_accounts")
+
+
 def grant_submission_permissions(
     grant_factory, *, user, author, permissions=("submission:read", "submission:manage")
 ):

@@ -118,6 +118,7 @@ from app.models import (
     Author,
     AuthorAuthorization,
     Journal,
+    JournalAccount,
     JournalSubmissionPortal,
     Publisher,
     Role,
@@ -271,6 +272,55 @@ try:
             support_status="UNSUPPORTED",
         ),
     ])
+
+    registered_owner = Author(
+        id="00000000-0000-4000-8000-000000000006",
+        display_name="Registered Submission Owner",
+        alternate_names=[],
+    )
+    session.add(registered_owner)
+    session.flush()
+    session.add(AuthorAuthorization(
+        user_id=users["contract-operator"].id,
+        author_id=registered_owner.id,
+        permissions=[
+            "manuscript:create",
+            "manuscript:read",
+            "manuscript:update",
+            "manuscript:file:manage",
+            "submission:read",
+            "submission:manage",
+            "submission:prepare",
+            "submission:confirm",
+            "credential:use",
+        ],
+        valid_from=now - timedelta(minutes=5),
+        valid_to=now + timedelta(hours=1),
+        reviewed_by=users["initial-admin"].id,
+        reviewed_at=now,
+    ))
+    session.add(AuthorAuthorization(
+        user_id=users["write-only-operator"].id,
+        author_id=registered_owner.id,
+        permissions=["manuscript:update"],
+        valid_from=now - timedelta(minutes=5),
+        valid_to=now + timedelta(hours=1),
+        reviewed_by=users["initial-admin"].id,
+        reviewed_at=now,
+    ))
+    for index, portal_id in enumerate((
+        "00000000-0000-4000-8000-000000000105",
+        "00000000-0000-4000-8000-000000000106",
+    ), start=1):
+        session.add(JournalAccount(
+            author_id=registered_owner.id,
+            portal_id=portal_id,
+            login_name="registered-owner@example.test",
+            normalized_login_name="registered-owner@example.test",
+            credential_ref=f"00000000-0000-4000-8000-00000000100{index}",
+            status="active",
+            last_verified_at=now,
+        ))
 
     expired_author = Author(
         id="00000000-0000-4000-8000-000000000005",

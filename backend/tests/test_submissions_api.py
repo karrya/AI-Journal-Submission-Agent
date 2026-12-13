@@ -1,7 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
+
 from app.models import Author
+
+pytestmark = pytest.mark.usefixtures("verified_submission_accounts")
 
 
 def active_grant(grant_factory, *, user, author, permissions=None):

@@ -355,6 +355,8 @@ def test_code_fence_is_unwrapped_and_extra_fields_rejected():
         (429, "MODEL_RATE_LIMIT", True),
         (500, "MODEL_SERVER_ERROR", True),
         (400, "MODEL_REQUEST_REJECTED", False),
+        (401, "MODEL_AUTH_FAILED", False),
+        (403, "MODEL_AUTH_FAILED", False),
     ],
 )
 def test_http_error_classification(status, code, retryable):

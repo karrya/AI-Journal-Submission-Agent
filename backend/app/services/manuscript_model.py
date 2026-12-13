@@ -211,6 +211,12 @@ class ManuscriptModelClient:
             raise ManuscriptModelError(
                 "MODEL_SERVER_ERROR", "稿件模型服务异常", retryable=True
             )
+        if response.status_code in {401, 403}:
+            raise ManuscriptModelError(
+                "MODEL_AUTH_FAILED",
+                "稿件模型认证失败，请检查 API Key 和模型权限",
+                retryable=False,
+            )
         if response.status_code >= 400:
             raise ManuscriptModelError(
                 "MODEL_REQUEST_REJECTED", "稿件模型拒绝请求", retryable=False

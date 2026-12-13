@@ -71,6 +71,8 @@ def test_pending_account_registration_resumes_only_the_original_submission(
 ):
     install_registration_pages(em_server)
     journal_account.status = "pending_verification"
+    journal_account.login_name = "new-author@example.test"
+    journal_account.normalized_login_name = "new-author@example.test"
     grant_factory(
         user=operator,
         author=submission_records.author,

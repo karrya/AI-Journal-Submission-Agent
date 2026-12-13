@@ -234,7 +234,7 @@ class SubmissionPreparationService(SubmissionService):
         self.db.commit()
         return existing
 
-    def _link_required_registration(
+    def link_required_registration(
         self,
         *,
         submission: Submission,
@@ -449,7 +449,7 @@ class SubmissionPreparationService(SubmissionService):
             self.db.flush()
             if account.status == "pending_verification":
                 assert journal is not None
-                self._link_required_registration(
+                self.link_required_registration(
                     submission=submission,
                     publisher_id=journal.publisher_id,
                     account=account,

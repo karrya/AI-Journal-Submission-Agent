@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from app.automation.adapters import (
+    AdapterAuthenticationError,
     AdapterContext,
     AdapterContractError,
     AdapterExecutionError,
@@ -19,6 +20,7 @@ from app.automation.adapters import (
 )
 from app.automation.browser import AutomationBrowser
 from app.automation.editorial_manager_config import EditorialManagerAdapterConfig
+from app.automation.network_policy import BrowserSecurityError
 
 
 _DRAFT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$")
@@ -115,13 +117,57 @@ class EditorialManagerAdapter:
         ):
             raise self._contract_error()
 
+    def _restore_session(self, context: AdapterContext) -> bool:
+        if context.session_state is None:
+            return False
+        self.browser.restore_session(context.session_state)
+        try:
+            self.browser.goto(self._url(context, self.config.new_submission_path))
+            self._assert_current_url(context, self.config.new_submission_path)
+            self._assert_edit_page(context)
+            return True
+        except BrowserSecurityError:
+            raise
+        except Exception:
+            # Invalid or revoked sessions fall back to explicit credential login.
+            self.browser.restore_session({})
+            return False
+
+    def _login_error_code(self) -> str | None:
+        selector = self.config.selectors.get("login_error")
+        if not selector:
+            return None
+        try:
+            value = self.browser.text(selector).strip()
+        except Exception:
+            return None
+        if not value:
+            return None
+        if (
+            self.config.account_not_found_value is not None
+            and value == self.config.account_not_found_value
+        ):
+            return "ACCOUNT_NOT_REGISTERED"
+        return "ACCOUNT_LOGIN_FAILED"
+
     def _login(self, context: AdapterContext) -> None:
+        if self._restore_session(context):
+            return
         self.browser.goto(self._url(context, self.config.login_path))
         self._assert_current_url(context, self.config.login_path)
         self.browser.fill(self._selector("username"), context.login_name)
         self.browser.fill(self._selector("password"), context.secret)
         self.browser.click(self._selector("login"))
-        self._assert_current_url(context, self.config.new_submission_path)
+        try:
+            self._assert_current_url(context, self.config.new_submission_path)
+        except AdapterExecutionError as exc:
+            code = self._login_error_code()
+            if code is None:
+                raise exc
+            raise AdapterAuthenticationError(
+                "Editorial Manager account authentication failed",
+                code=code,
+            ) from None
         self.browser.goto(self._url(context, self.config.new_submission_path))
         self._assert_current_url(context, self.config.new_submission_path)
         self._assert_edit_page(context)

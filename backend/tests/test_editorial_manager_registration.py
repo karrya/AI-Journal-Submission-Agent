@@ -41,6 +41,14 @@ REGISTRATION_CONFIG = {
 def registration_config() -> dict:
     return {
         **adapter_config(),
+        "login_path": "/login",
+        "account_not_found_value": "ACCOUNT_NOT_FOUND",
+        "selectors": {
+            **adapter_config()["selectors"],
+            "username": "#username",
+            "password": "#password",
+            "login": "#login",
+        },
         "registration": {
             **REGISTRATION_CONFIG,
             "selectors": dict(REGISTRATION_CONFIG["selectors"]),
@@ -139,6 +147,8 @@ def em_registration(
 ):
     install_registration_pages(em_server)
     journal_account.status = "pending_verification"
+    journal_account.login_name = "new-author@example.test"
+    journal_account.normalized_login_name = "new-author@example.test"
     fake_keyring.set_password(
         DEFAULT_KEYCHAIN_SERVICE,
         journal_account.credential_ref,

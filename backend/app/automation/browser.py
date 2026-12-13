@@ -177,3 +177,9 @@ class AutomationBrowser:
         self._raise_route_error()
         assert self._context is not None
         return cipher.seal(dict(self._context.storage_state()))
+
+    def restore_session(self, state: dict) -> None:
+        """Restore a validated encrypted-session payload into a fresh context."""
+        if not isinstance(state, dict):
+            raise BrowserSecurityError("invalid session state")
+        self._new_context(storage_state=state)

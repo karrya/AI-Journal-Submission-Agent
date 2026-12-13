@@ -27,6 +27,11 @@ class AdapterContractError(AdapterExecutionError):
         super().__init__(message, retryable=retryable, code="ADAPTER_CONTRACT_ERROR")
 
 
+class AdapterAuthenticationError(AdapterExecutionError):
+    def __init__(self, message: str, *, code: str = "ACCOUNT_LOGIN_FAILED"):
+        super().__init__(message, retryable=False, code=code)
+
+
 @dataclass(frozen=True)
 class EvidenceInput:
     kind: str
@@ -57,6 +62,7 @@ class AdapterContext:
     journal_name: str | None = None
     portal_id: str | None = None
     manuscript_version_id: str | None = None
+    session_state: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

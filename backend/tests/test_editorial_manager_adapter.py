@@ -36,6 +36,7 @@ ADAPTER_CONFIG = {
     "receipt_path": "/adapter/receipt/{draft_id}",
     "dom_version": "em-test-v1",
     "required_declarations": ["original_work"],
+    "account_not_found_value": "ACCOUNT_NOT_FOUND",
     "selectors": {
         "username": "#adapter-username",
         "password": "#adapter-password",
@@ -69,6 +70,7 @@ ADAPTER_CONFIG = {
         "final_submit": "#submit",
         "receipt_id": "#receipt-id",
         "receipt_status": "#receipt-status",
+        "login_error": "#login-error",
     },
 }
 
@@ -279,10 +281,19 @@ def install_adapter_pages(em_server) -> None:
     @app.post("/adapter/login")
     async def adapter_login(request: Request):
         form = await request.form()
+        username = str(form.get("username", ""))
+        password = str(form.get("password", ""))
         if not secrets.compare_digest(
-            str(form.get("username", "")), "author@example.test"
-        ) or not secrets.compare_digest(str(form.get("password", "")), "test-password"):
-            return HTMLResponse("Invalid credentials", status_code=403)
+            username, "author@example.test"
+        ) or not secrets.compare_digest(password, "test-password"):
+            code = (
+                "ACCOUNT_NOT_FOUND"
+                if username != "author@example.test"
+                else "INVALID_CREDENTIALS"
+            )
+            return HTMLResponse(
+                f'<div id="login-error">{code}</div>', status_code=403
+            )
         if app.state.adapter_unexpected_redirect:
             return RedirectResponse("https://unapproved.example/submit", status_code=303)
         token = secrets.token_urlsafe(32)

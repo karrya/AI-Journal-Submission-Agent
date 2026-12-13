@@ -44,17 +44,20 @@ from app.models import (
     SubmissionFile,
     SubmissionStatusHistory,
     SubmissionTask,
+    User,
     utc_now,
 )
 from app.services.audit import AuditService
 from app.services.credentials import (
     CredentialStore,
     CredentialStoreError,
+    EncryptedSessionStore,
     MacOSKeychainCredentialStore,
 )
 from app.services.storage import StorageService
 from app.services.submission_automation import require_em_automation_enabled
 from app.services.submission_evidence import SubmissionEvidenceService
+from app.services.submission_preparation import SubmissionPreparationService
 from app.services.submission_task_workflow import (
     FINAL_SUBMIT_ACTION,
     FINAL_SUBMIT_STARTED,
@@ -543,9 +546,17 @@ class SubmissionWorker:
                         retryable=False,
                         code="CREDENTIAL_UNAVAILABLE",
                     ) from None
-                if secret is None:
+                session_state = None
+                if account.session_ref is not None:
+                    try:
+                        session_state = EncryptedSessionStore(
+                            self.credentials, storage_root=self.storage.root
+                        ).open(account.id, account.session_ref)
+                    except (CredentialStoreError, OSError, ValueError, TypeError):
+                        session_state = None
+                if secret is None and session_state is None:
                     raise AdapterExecutionError(
-                        "secure credential is unavailable",
+                        "secure credential and session are unavailable",
                         retryable=False,
                         code="CREDENTIAL_UNAVAILABLE",
                     )
@@ -605,7 +616,7 @@ class SubmissionWorker:
                     portal_url=portal.final_url,
                     allowed_hosts=tuple(portal.adapter_allowed_domains or []),
                     login_name=account.login_name,
-                    secret=secret,
+                    secret=secret or "",
                     metadata=deepcopy(task.metadata_snapshot),
                     authors=tuple(deepcopy(task.authors_snapshot)),
                     declarations=deepcopy(task.declarations),
@@ -615,6 +626,7 @@ class SubmissionWorker:
                     journal_name=journal.name,
                     portal_id=portal.id,
                     manuscript_version_id=task.manuscript_version_id,
+                    session_state=session_state,
                 )
                 adapter = self._adapter(task, portal)
                 return _Execution(
@@ -1064,7 +1076,40 @@ class SubmissionWorker:
                     self._apply_unknown(session, task, code=code, now=now)
                     session.commit()
                     return
-                if task.cancel_requested or code == "TASK_CANCELLED":
+                if code == "ACCOUNT_NOT_REGISTERED":
+                    account = session.get(JournalAccount, task.journal_account_id)
+                    submission = session.get(Submission, task.submission_id)
+                    portal = session.get(JournalSubmissionPortal, task.portal_id)
+                    journal = session.get(Journal, submission.journal_id) if submission else None
+                    user = session.get(User, task.created_by) if task.created_by else None
+                    if account and submission and portal and user and journal:
+                        account.status = "pending_verification"
+                        if task.registration_task_id is None:
+                            try:
+                                SubmissionPreparationService(
+                                    session, user, f"submission-registration:{task.id}"
+                                ).link_required_registration(
+                                    submission=submission,
+                                    publisher_id=journal.publisher_id,
+                                    account=account,
+                                    portal=portal,
+                                    task=task,
+                                )
+                            except AppError:
+                                task.current_step = "ACCOUNT_LOGIN_FAILED"
+                        else:
+                            task.task_status = "NEEDS_MANUAL_ACTION"
+                            task.current_step = "WAITING_FOR_ACCOUNT_REGISTRATION"
+                    else:
+                        task.task_status = "NEEDS_MANUAL_ACTION"
+                        task.current_step = "ACCOUNT_LOGIN_FAILED"
+                elif code in {"ACCOUNT_LOGIN_FAILED", "ACCOUNT_NOT_REGISTERED"}:
+                    task.task_status = "NEEDS_MANUAL_ACTION"
+                    task.current_step = code
+                    task.retryable = False
+                    task.available_at = now
+                    task.completed_at = None
+                elif task.cancel_requested or code == "TASK_CANCELLED":
                     self._set_business_status(
                         session,
                         task,

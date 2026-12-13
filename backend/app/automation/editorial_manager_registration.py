@@ -246,6 +246,83 @@ class EditorialManagerRegistrationExecutor:
         linked.error_code = None
         linked.error_message = None
 
+    def _activate_account(
+        self,
+        task: RegistrationTask,
+        account: JournalAccount,
+        session,
+        browser: AutomationBrowser,
+        *,
+        current_step: str,
+    ) -> RegistrationExecutionResult:
+        evidence_ref = self._evidence(
+            task.id, "registration-account-verified", browser.screenshot()
+        )
+        context = getattr(browser, "_context", None)
+        state = context.storage_state() if context is not None else None
+        if not isinstance(state, dict):
+            raise self._receipt_unavailable()
+        session_ref = self.sessions.save(account.id, state)
+        now = utc_now()
+        account.session_ref = session_ref
+        account.status = "active"
+        account.last_login_at = now
+        account.last_verified_at = now
+        self._resume_linked_submission(task, account, session)
+        return RegistrationExecutionResult(
+            "REGISTERED",
+            checkpoint={
+                "current_step": current_step,
+                "external_evidence_ref": evidence_ref,
+                "browser_handoff_id": None,
+            },
+        )
+
+    def _probe_existing_account(
+        self,
+        task: RegistrationTask,
+        account: JournalAccount,
+        config: EditorialManagerAdapterConfig,
+        secret: str,
+        browser: AutomationBrowser,
+        origin: str,
+        session,
+    ) -> RegistrationExecutionResult | None:
+        login_url = f"{origin}{config.login_path}"
+        browser.goto(login_url)
+        self._assert_url(browser, login_url)
+        browser.fill(config.selectors["username"], account.login_name)
+        browser.fill(config.selectors["password"], secret)
+        browser.click(config.selectors["login"])
+        try:
+            verified_name = browser.text(config.selectors["account"]).strip()
+        except Exception:
+            verified_name = ""
+        if verified_name.casefold() == account.login_name.casefold():
+            return self._activate_account(
+                task,
+                account,
+                session,
+                browser,
+                current_step="EXISTING_ACCOUNT_VERIFIED",
+            )
+
+        error_code = None
+        if "login_error" in config.selectors:
+            try:
+                error_code = browser.text(config.selectors["login_error"]).strip()
+            except Exception:
+                error_code = None
+        if (
+            error_code is not None
+            and error_code == config.account_not_found_value
+        ):
+            return None
+        return RegistrationExecutionResult(
+            "NEEDS_MANUAL_ACTION",
+            checkpoint={"current_step": "ACCOUNT_LOGIN_FAILED"},
+        )
+
     def execute(self, task: RegistrationTask, session) -> RegistrationExecutionResult:
         browser = None
         try:
@@ -299,6 +376,11 @@ class EditorialManagerRegistrationExecutor:
                 if restored_state is not None:
                     controlled._new_context(storage_state=restored_state)
                     task.browser_handoff_id = None
+                existing_result = self._probe_existing_account(
+                    task, account, config, secret, controlled, origin, session
+                )
+                if existing_result is not None:
+                    return existing_result
                 controlled.goto(registration_url)
                 self._assert_url(controlled, registration_url)
                 try:
@@ -389,34 +471,15 @@ class EditorialManagerRegistrationExecutor:
                     account_id=quote(account_id, safe="")
                 )
                 self._assert_url(controlled, f"{origin}{receipt_path}")
-                receipt_ref = self._evidence(
-                    task.id, "registration-receipt", controlled.screenshot()
-                )
-                context = getattr(controlled, "_context", None)
-                state = context.storage_state() if context is not None else None
-                if not isinstance(state, dict):
-                    raise self._receipt_unavailable()
-                session_ref = self.sessions.save(account.id, state)
-                now = utc_now()
-                account.session_ref = session_ref
-                account.status = "active"
-                account.last_login_at = now
-                account.last_verified_at = now
-                self._resume_linked_submission(task, account, session)
-                return RegistrationExecutionResult(
-                    "REGISTERED",
-                    checkpoint={
-                        "current_step": "COMPLETED",
-                        "external_evidence_ref": receipt_ref,
-                        "browser_handoff_id": None,
-                    },
+                return self._activate_account(
+                    task, account, session, controlled, current_step="COMPLETED"
                 )
         except (RegistrationExecutionError, AppError):
             raise
         except CredentialStoreError:
             raise self._error("CREDENTIAL_UNAVAILABLE") from None
-        except Exception:
-            raise self._error() from None
+        except Exception as exc:
+            raise self._error() from exc
         finally:
             if browser is not None and getattr(browser, "_context", None) is not None:
                 try:

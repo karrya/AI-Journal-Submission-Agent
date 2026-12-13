@@ -48,7 +48,7 @@ _FIXED_SELECTORS = frozenset(
 _UPLOAD_SELECTORS = frozenset(
     {"upload:main_document", "upload:cover_letter", "upload:supplementary"}
 )
-_OPTIONAL_SELECTORS = frozenset({"author_gender"})
+_OPTIONAL_SELECTORS = frozenset({"author_gender", "login_error"})
 _ALLOWED_SELECTORS = _FIXED_SELECTORS | _UPLOAD_SELECTORS | _OPTIONAL_SELECTORS
 _DECLARATION_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -146,6 +146,7 @@ class EditorialManagerAdapterConfig(InputModel):
     author_gender_control: Literal["input", "select"] = "input"
     author_gender_values: dict[str, str] = Field(default_factory=dict)
     registration: EditorialManagerRegistrationConfig | None = None
+    account_not_found_value: str | None = None
 
     @field_validator("login_path", "new_submission_path", "draft_path", "receipt_path")
     @classmethod
@@ -216,4 +217,6 @@ class EditorialManagerAdapterConfig(InputModel):
                 )
         elif self.author_gender_values:
             raise ValueError("author_gender_values require an author_gender selector")
+        if self.account_not_found_value is not None and "login_error" not in self.selectors:
+            raise ValueError("account_not_found_value requires a login_error selector")
         return self

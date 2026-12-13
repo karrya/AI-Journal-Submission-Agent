@@ -118,10 +118,16 @@ def create_em_app(upload_root: Path) -> FastAPI:
         password: str = Form(default=""),
         captcha: str = Form(default=""),
     ) -> Response:
-        if not secrets.compare_digest(
-            username, TEST_USERNAME
-        ) or not secrets.compare_digest(password, TEST_PASSWORD):
-            return HTMLResponse(_page("<h1>Invalid credentials</h1>"), status_code=403)
+        if not secrets.compare_digest(username, TEST_USERNAME):
+            return HTMLResponse(
+                _page('<div id="login-error">ACCOUNT_NOT_FOUND</div>'),
+                status_code=403,
+            )
+        if not secrets.compare_digest(password, TEST_PASSWORD):
+            return HTMLResponse(
+                _page('<div id="login-error">INVALID_CREDENTIALS</div>'),
+                status_code=403,
+            )
         if app.state.behavior.captcha and not secrets.compare_digest(
             captcha, TEST_CAPTCHA
         ):

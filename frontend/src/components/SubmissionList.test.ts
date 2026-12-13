@@ -73,6 +73,25 @@ describe('SubmissionList', () => {
     expect(wrapper.find('[data-test="prepare-submission"]').exists()).toBe(false)
   })
 
+  it('emits removal only for a planned target and hides cancelled or invalid states', async () => {
+    const planned = {
+      ...submission, id: 'planned', status: 'planned' as const, allowed_transitions: ['cancelled' as const],
+    }
+    const active = {
+      ...submission, id: 'active', status: 'preparing' as const, allowed_transitions: ['cancelled' as const],
+    }
+    const cancelled = { ...submission, id: 'cancelled', status: 'cancelled' as const, allowed_transitions: [] }
+    const blank = { ...submission, id: 'blank', status: '' as never, allowed_transitions: ['cancelled' as const] }
+    const wrapper = mount(SubmissionList, { props: { items: [planned, active, cancelled, blank] } })
+
+    await wrapper.get('[data-test="remove-submission-planned"]').trigger('click')
+
+    expect(wrapper.emitted('remove')).toEqual([[planned]])
+    expect(wrapper.find('[data-test="remove-submission-active"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="remove-submission-blank"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="submission-cancelled"]').exists()).toBe(false)
+  })
+
   it('renders an empty state when the manuscript has no journal rounds', () => {
     const wrapper = mount(SubmissionList, { props: { items: [], busy: false } })
 

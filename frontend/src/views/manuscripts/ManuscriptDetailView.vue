@@ -644,6 +644,20 @@ async function revokeAccountSession(account: JournalAccount): Promise<void> {
   }
 }
 
+async function removeSubmissionTarget(submission: Submission): Promise<void> {
+  if (
+    submissionBusy.value
+    || !canManageSubmissions.value
+    || submission.status !== 'planned'
+    || !submission.allowed_transitions.includes('cancelled')
+  ) return
+  selectedSubmission.value = submission
+  await saveSubmissionTransition({
+    target: 'cancelled',
+    note: '移除尚未开始的投稿目标',
+  })
+}
+
 async function archiveCurrentManuscript(): Promise<void> {
   const current = manuscript.value
   if (submissionBusy.value || !current || !canManageSubmissions.value) return
@@ -890,6 +904,7 @@ watch(() => props.manuscriptId, () => {
         @status="openSubmissionStatus"
         @prepare="openSubmissionPrepare"
         @details="openSubmissionDetails"
+        @remove="removeSubmissionTarget"
       />
       <AppModal
         v-model="showSubmissionCreate"

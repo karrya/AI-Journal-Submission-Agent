@@ -860,4 +860,30 @@ describe('ManuscriptDetailView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('请先完成或核查投稿自动化任务')
     expect(adapter.mock.calls.filter(([config]) => config.url === '/manuscripts/m1/archive')).toHaveLength(1)
   })
+
+  it('cancels and hides a planned target through the existing audited transition', async () => {
+    let current = submissionRecord()
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        return success(config, { items: [current], page: 1, page_size: 100, total: 1 })
+      }
+      if (config.method === 'post' && config.url === '/submissions/submission-1/transitions') {
+        current = { ...current, status: 'cancelled', allowed_transitions: [] }
+        return success(config, current)
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="remove-submission-submission-1"]').trigger('click')
+    await flushPromises()
+
+    const request = adapter.mock.calls.find(([config]) => config.url === '/submissions/submission-1/transitions')
+    expect(JSON.parse(String(request?.[0].data))).toMatchObject({
+      target: 'cancelled', note: '移除尚未开始的投稿目标',
+    })
+    expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
+  })
 })

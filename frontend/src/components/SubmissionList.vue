@@ -1,21 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { Submission } from '../api/submissions'
 import { displayText, SUBMISSION_STATUS_LABELS } from '../utils/display'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   items: Submission[]
   busy?: boolean
   canManage?: boolean
+  hideCancelled?: boolean
 }>(), {
   busy: false,
   canManage: true,
+  hideCancelled: true,
 })
+
+const visibleItems = computed(() => props.items.filter(
+  (item) => !props.hideCancelled || item.status !== 'cancelled',
+))
 
 const emit = defineEmits<{
   create: []
   status: [submission: Submission]
   prepare: [submission: Submission]
   details: [submission: Submission]
+  remove: [submission: Submission]
 }>()
 
 function isEditorialManager(item: Submission): boolean {
@@ -24,6 +32,10 @@ function isEditorialManager(item: Submission): boolean {
 
 function canPrepare(item: Submission): boolean {
   return isEditorialManager(item) && item.automation_enabled === true && ['planned', 'revision_requested'].includes(item.status)
+}
+
+function canRemove(item: Submission): boolean {
+  return item.status === 'planned' && item.allowed_transitions.includes('cancelled')
 }
 
 function formatDateTime(value: string | null): string {
@@ -49,7 +61,7 @@ function formatDateTime(value: string | null): string {
       </button>
     </div>
 
-    <p v-if="items.length === 0" class="empty-state">暂无投稿记录</p>
+    <p v-if="visibleItems.length === 0" class="empty-state">暂无投稿记录</p>
     <div v-else class="table-shell">
       <table>
         <thead>
@@ -66,7 +78,7 @@ function formatDateTime(value: string | null): string {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in items" :key="item.id" :data-test="`submission-${item.id}`">
+          <tr v-for="item in visibleItems" :key="item.id" :data-test="`submission-${item.id}`">
             <td>{{ item.journal_name }}</td>
             <td>{{ item.publisher_name }}</td>
             <td>{{ item.platform_code }}</td>
@@ -102,6 +114,14 @@ function formatDateTime(value: string | null): string {
                 :disabled="busy"
                 @click="emit('details', item)"
               >任务详情</button>
+              <button
+                v-if="canRemove(item)"
+                class="action-button action-button--compact action-button--danger"
+                type="button"
+                :data-test="`remove-submission-${item.id}`"
+                :disabled="busy"
+                @click="emit('remove', item)"
+              >删除</button>
               <span v-if="item.allowed_transitions.length === 0 && !isEditorialManager(item)">—</span>
             </td>
           </tr>

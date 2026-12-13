@@ -1,0 +1,21 @@
+backend/app/services/manuscript_model.py
+  s_1a5b64cad0d7ba::t_2977fb7a021edf 214-219
+backend/tests/test_manuscript_model.py
+  s_1a5b64cad0d7ba::t_7d90c353c205a3 358-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "5763cfa2e441587c5242a2db84b7cfd275d09c97",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

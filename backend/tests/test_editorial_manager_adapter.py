@@ -37,6 +37,7 @@ ADAPTER_CONFIG = {
     "dom_version": "em-test-v1",
     "required_declarations": ["original_work"],
     "account_not_found_value": "ACCOUNT_NOT_FOUND",
+    "invalid_credential_value": "INVALID_CREDENTIALS",
     "selectors": {
         "username": "#adapter-username",
         "password": "#adapter-password",
@@ -286,7 +287,7 @@ def install_adapter_pages(em_server) -> None:
         if not secrets.compare_digest(
             username, "author@example.test"
         ) or not secrets.compare_digest(password, "test-password"):
-            code = (
+            code = app.state.login_error_override or (
                 "ACCOUNT_NOT_FOUND"
                 if username != "author@example.test"
                 else "INVALID_CREDENTIALS"

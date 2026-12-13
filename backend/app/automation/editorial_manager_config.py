@@ -147,6 +147,7 @@ class EditorialManagerAdapterConfig(InputModel):
     author_gender_values: dict[str, str] = Field(default_factory=dict)
     registration: EditorialManagerRegistrationConfig | None = None
     account_not_found_value: str | None = None
+    invalid_credential_value: str | None = None
 
     @field_validator("login_path", "new_submission_path", "draft_path", "receipt_path")
     @classmethod

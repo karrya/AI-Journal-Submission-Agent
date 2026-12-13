@@ -8,6 +8,7 @@ import os
 from copy import deepcopy
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -287,7 +288,7 @@ class SubmissionPreparationService(SubmissionService):
             adapter_code=portal.adapter_code,
             adapter_version=portal.adapter_version,
             task_status="PENDING",
-            idempotency_key=f"submission-registration-{task.id}",
+            idempotency_key=f"submission-registration-{task.id}-{uuid4()}",
             created_by=self.user.id,
             available_at=utc_now(),
         )

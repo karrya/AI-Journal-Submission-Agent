@@ -148,7 +148,12 @@ class EditorialManagerAdapter:
             and value == self.config.account_not_found_value
         ):
             return "ACCOUNT_NOT_REGISTERED"
-        return "ACCOUNT_LOGIN_FAILED"
+        if (
+            self.config.invalid_credential_value is not None
+            and value == self.config.invalid_credential_value
+        ):
+            return "ACCOUNT_LOGIN_FAILED"
+        return None
 
     def _login(self, context: AdapterContext) -> None:
         if self._restore_session(context):

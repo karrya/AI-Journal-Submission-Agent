@@ -106,6 +106,9 @@ def create_em_app(upload_root: Path) -> FastAPI:
     app.state.next_submission = 1
     app.state.upload_hashes = {}
     app.state.submitted = set()
+    app.state.login_error_override = None
+    app.state.login_redirect_override = None
+    app.state.login_account_override = None
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/login", response_class=HTMLResponse)
@@ -120,12 +123,12 @@ def create_em_app(upload_root: Path) -> FastAPI:
     ) -> Response:
         if not secrets.compare_digest(username, TEST_USERNAME):
             return HTMLResponse(
-                _page('<div id="login-error">ACCOUNT_NOT_FOUND</div>'),
+                _page(f'<div id="login-error">{app.state.login_error_override or "ACCOUNT_NOT_FOUND"}</div>'),
                 status_code=403,
             )
         if not secrets.compare_digest(password, TEST_PASSWORD):
             return HTMLResponse(
-                _page('<div id="login-error">INVALID_CREDENTIALS</div>'),
+                _page(f'<div id="login-error">{app.state.login_error_override or "INVALID_CREDENTIALS"}</div>'),
                 status_code=403,
             )
         if app.state.behavior.captcha and not secrets.compare_digest(
@@ -133,8 +136,11 @@ def create_em_app(upload_root: Path) -> FastAPI:
         ):
             return HTMLResponse(_page("<h1>CAPTCHA required</h1>"), status_code=403)
         token = secrets.token_urlsafe(32)
-        app.state.sessions[token] = username
-        response = HTMLResponse(_new_submission_page(app, username))
+        account = app.state.login_account_override or username
+        app.state.sessions[token] = account
+        response = RedirectResponse(
+            app.state.login_redirect_override or "/submission/new", status_code=303
+        )
         response.set_cookie(
             "em-test-session", token, httponly=True, secure=False, samesite="strict"
         )

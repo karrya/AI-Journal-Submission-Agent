@@ -42,6 +42,8 @@ def registration_config() -> dict:
     return {
         **adapter_config(),
         "login_path": "/login",
+        "new_submission_path": "/submission/new",
+        "dom_version": "stable",
         "account_not_found_value": "ACCOUNT_NOT_FOUND",
         "selectors": {
             **adapter_config()["selectors"],

@@ -17,6 +17,7 @@ from threading import Event, Thread
 from typing import Any, cast
 from uuid import uuid4
 
+from cryptography.fernet import InvalidToken
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
@@ -38,6 +39,7 @@ from app.models import (
     JournalAccount,
     JournalSubmissionPortal,
     ManuscriptFile,
+    RegistrationTask,
     Submission,
     SubmissionConfirmation,
     SubmissionEvidence,
@@ -552,7 +554,13 @@ class SubmissionWorker:
                         session_state = EncryptedSessionStore(
                             self.credentials, storage_root=self.storage.root
                         ).open(account.id, account.session_ref)
-                    except (CredentialStoreError, OSError, ValueError, TypeError):
+                    except (
+                        CredentialStoreError,
+                        InvalidToken,
+                        OSError,
+                        ValueError,
+                        TypeError,
+                    ):
                         session_state = None
                 if secret is None and session_state is None:
                     raise AdapterExecutionError(
@@ -1051,6 +1059,59 @@ class SubmissionWorker:
         jittered = base + random.uniform(-bound, bound)
         return max(0, min(self.max_retry_delay_seconds, round(jittered)))
 
+    def _link_required_registration(
+        self, session: Session, task: SubmissionTask
+    ) -> None:
+        account = session.get(JournalAccount, task.journal_account_id)
+        submission = session.get(Submission, task.submission_id)
+        portal = session.get(JournalSubmissionPortal, task.portal_id)
+        journal = session.get(Journal, submission.journal_id) if submission else None
+        user = session.get(User, task.created_by) if task.created_by else None
+        task.task_status = "NEEDS_MANUAL_ACTION"
+        task.current_step = "ACCOUNT_LOGIN_FAILED"
+        task.retryable = False
+        task.completed_at = None
+        if not (account and submission and portal and journal and user):
+            return
+        account.status = "pending_verification"
+        if task.registration_task_id is not None:
+            linked = session.scalar(
+                select(RegistrationTask)
+                .where(RegistrationTask.id == task.registration_task_id)
+                .with_for_update()
+            )
+            if linked is not None and linked.task_status in {
+                "PENDING",
+                "PROCESSING",
+                "READY_TO_SUBMIT",
+                "NEEDS_MANUAL_ACTION",
+            }:
+                task.current_step = "WAITING_FOR_ACCOUNT_REGISTRATION"
+                return
+            if linked is not None and linked.task_status != "REGISTERED":
+                task.current_step = "ACCOUNT_REGISTRATION_RECHECK_REQUIRED"
+                return
+            if linked is not None:
+                # A terminal registration cannot be replayed or silently replaced.
+                task.current_step = "ACCOUNT_REGISTRATION_RECHECK_REQUIRED"
+                return
+        try:
+            SubmissionPreparationService(
+                session, user, f"submission-registration:{task.id}"
+            ).link_required_registration(
+                submission=submission,
+                publisher_id=journal.publisher_id,
+                account=account,
+                portal=portal,
+                task=task,
+            )
+        except AppError:
+            # Never leave an ownerless PROCESSING row after consent failure.
+            task.task_status = "NEEDS_MANUAL_ACTION"
+            task.current_step = "ACCOUNT_LOGIN_FAILED"
+            task.retryable = False
+            task.completed_at = None
+
     def _save_failure(
         self, task_id: str, *, code: str, retryable: bool
     ) -> None:
@@ -1076,40 +1137,7 @@ class SubmissionWorker:
                     self._apply_unknown(session, task, code=code, now=now)
                     session.commit()
                     return
-                if code == "ACCOUNT_NOT_REGISTERED":
-                    account = session.get(JournalAccount, task.journal_account_id)
-                    submission = session.get(Submission, task.submission_id)
-                    portal = session.get(JournalSubmissionPortal, task.portal_id)
-                    journal = session.get(Journal, submission.journal_id) if submission else None
-                    user = session.get(User, task.created_by) if task.created_by else None
-                    if account and submission and portal and user and journal:
-                        account.status = "pending_verification"
-                        if task.registration_task_id is None:
-                            try:
-                                SubmissionPreparationService(
-                                    session, user, f"submission-registration:{task.id}"
-                                ).link_required_registration(
-                                    submission=submission,
-                                    publisher_id=journal.publisher_id,
-                                    account=account,
-                                    portal=portal,
-                                    task=task,
-                                )
-                            except AppError:
-                                task.current_step = "ACCOUNT_LOGIN_FAILED"
-                        else:
-                            task.task_status = "NEEDS_MANUAL_ACTION"
-                            task.current_step = "WAITING_FOR_ACCOUNT_REGISTRATION"
-                    else:
-                        task.task_status = "NEEDS_MANUAL_ACTION"
-                        task.current_step = "ACCOUNT_LOGIN_FAILED"
-                elif code in {"ACCOUNT_LOGIN_FAILED", "ACCOUNT_NOT_REGISTERED"}:
-                    task.task_status = "NEEDS_MANUAL_ACTION"
-                    task.current_step = code
-                    task.retryable = False
-                    task.available_at = now
-                    task.completed_at = None
-                elif task.cancel_requested or code == "TASK_CANCELLED":
+                if task.cancel_requested or code == "TASK_CANCELLED":
                     self._set_business_status(
                         session,
                         task,
@@ -1123,6 +1151,15 @@ class SubmissionWorker:
                     task.completed_at = now
                 elif not self._lease_valid(task, now):
                     return
+                elif code == "ACCOUNT_NOT_REGISTERED":
+                    self._link_required_registration(session, task)
+                    task.available_at = now
+                elif code == "ACCOUNT_LOGIN_FAILED":
+                    task.task_status = "NEEDS_MANUAL_ACTION"
+                    task.current_step = code
+                    task.retryable = False
+                    task.available_at = now
+                    task.completed_at = None
                 else:
                     can_retry = retryable and task.retry_count < self.max_retries
                     task.task_status = "PENDING" if can_retry else "FAILED"

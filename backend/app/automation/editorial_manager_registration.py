@@ -294,11 +294,14 @@ class EditorialManagerRegistrationExecutor:
         browser.fill(config.selectors["username"], account.login_name)
         browser.fill(config.selectors["password"], secret)
         browser.click(config.selectors["login"])
-        try:
+        current_url = getattr(getattr(browser, "_page", None), "url", "")
+        if current_url != login_url:
+            self._assert_url(browser, f"{origin}{config.new_submission_path}")
+            if browser.text(config.selectors["dom_version"]).strip() != config.dom_version:
+                raise self._error()
             verified_name = browser.text(config.selectors["account"]).strip()
-        except Exception:
-            verified_name = ""
-        if verified_name.casefold() == account.login_name.casefold():
+            if verified_name.casefold() != account.login_name.casefold():
+                raise self._error()
             return self._activate_account(
                 task,
                 account,
@@ -313,15 +316,14 @@ class EditorialManagerRegistrationExecutor:
                 error_code = browser.text(config.selectors["login_error"]).strip()
             except Exception:
                 error_code = None
-        if (
-            error_code is not None
-            and error_code == config.account_not_found_value
-        ):
+        if error_code == config.account_not_found_value and error_code is not None:
             return None
-        return RegistrationExecutionResult(
-            "NEEDS_MANUAL_ACTION",
-            checkpoint={"current_step": "ACCOUNT_LOGIN_FAILED"},
-        )
+        if error_code == config.invalid_credential_value and error_code is not None:
+            return RegistrationExecutionResult(
+                "NEEDS_MANUAL_ACTION",
+                checkpoint={"current_step": "ACCOUNT_LOGIN_FAILED"},
+            )
+        raise self._error()
 
     def execute(self, task: RegistrationTask, session) -> RegistrationExecutionResult:
         browser = None

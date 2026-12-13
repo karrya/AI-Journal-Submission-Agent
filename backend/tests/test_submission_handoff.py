@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import inspect
 
 from app.automation.browser import AutomationBrowser
@@ -55,6 +56,7 @@ def test_registration_handoff_schema_links_one_account_and_one_submission(db_eng
     assert ("registration_task_id",) in model_unique_columns
 
 
+@pytest.mark.parametrize("already_registered", [False, True])
 def test_pending_account_registration_resumes_only_the_original_submission(
     db_session,
     db_engine,
@@ -68,11 +70,14 @@ def test_pending_account_registration_resumes_only_the_original_submission(
     fake_keyring,
     em_server,
     test_storage_root,
+    already_registered,
 ):
     install_registration_pages(em_server)
     journal_account.status = "pending_verification"
-    journal_account.login_name = "new-author@example.test"
-    journal_account.normalized_login_name = "new-author@example.test"
+    journal_account.login_name = (
+        "author@example.test" if already_registered else "new-author@example.test"
+    )
+    journal_account.normalized_login_name = journal_account.login_name
     grant_factory(
         user=operator,
         author=submission_records.author,
@@ -135,11 +140,11 @@ def test_pending_account_registration_resumes_only_the_original_submission(
     )
     assert worker.run_once() is True
     db_session.expire_all()
-    assert db_session.get(SubmissionTask, task.id).task_status == "NEEDS_MANUAL_ACTION"
-    assert em_server.app.state.registration_submit_count == 0
-
-    confirm_registration(db_session, operator, registration.id)
-    assert worker.run_once() is True
+    if not already_registered:
+        assert db_session.get(SubmissionTask, task.id).task_status == "NEEDS_MANUAL_ACTION"
+        assert em_server.app.state.registration_submit_count == 0
+        confirm_registration(db_session, operator, registration.id)
+        assert worker.run_once() is True
 
     db_session.expire_all()
     resumed = db_session.get(SubmissionTask, task.id)
@@ -151,4 +156,4 @@ def test_pending_account_registration_resumes_only_the_original_submission(
     assert resumed.registration_task_id == registration.id
     assert resumed.last_external_action is None
     assert account.status == "active"
-    assert em_server.app.state.registration_submit_count == 1
+    assert em_server.app.state.registration_submit_count == (0 if already_registered else 1)

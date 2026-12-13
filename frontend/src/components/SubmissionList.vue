@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { Submission } from '../api/submissions'
 import { displayText, SUBMISSION_STATUS_LABELS } from '../utils/display'
 
@@ -14,8 +14,10 @@ const props = withDefaults(defineProps<{
   hideCancelled: true,
 })
 
+const showCancelled = ref(false)
+const hasCancelled = computed(() => props.items.some((item) => item.status === 'cancelled'))
 const visibleItems = computed(() => props.items.filter(
-  (item) => !props.hideCancelled || item.status !== 'cancelled',
+  (item) => item.status !== 'cancelled' || !props.hideCancelled || showCancelled.value,
 ))
 
 const emit = defineEmits<{
@@ -50,6 +52,13 @@ function formatDateTime(value: string | null): string {
     <div class="toolbar">
       <h2 id="submission-list-title">投稿</h2>
       <button
+        v-if="hasCancelled"
+        class="action-button action-button--neutral"
+        type="button"
+        data-test="toggle-cancelled"
+        @click="showCancelled = !showCancelled"
+      >{{ showCancelled ? '隐藏已取消记录' : '查看已取消记录' }}</button>
+      <button
         v-if="canManage"
         class="action-button action-button--create"
         type="button"
@@ -61,7 +70,7 @@ function formatDateTime(value: string | null): string {
       </button>
     </div>
 
-    <p v-if="visibleItems.length === 0" class="empty-state">暂无投稿记录</p>
+    <p v-if="visibleItems.length === 0" class="empty-state">{{ hasCancelled ? '暂无进行中的投稿目标，可查看已取消记录。' : '暂无投稿记录' }}</p>
     <div v-else class="table-shell">
       <table>
         <thead>
@@ -120,6 +129,7 @@ function formatDateTime(value: string | null): string {
                 type="button"
                 :data-test="`remove-submission-${item.id}`"
                 :disabled="busy"
+                :aria-label="`删除 ${item.journal_name} 的第 ${item.round_number} 轮投稿目标`"
                 @click="emit('remove', item)"
               >删除</button>
               <span v-if="item.allowed_transitions.length === 0 && !isEditorialManager(item)">—</span>

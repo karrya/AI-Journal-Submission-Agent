@@ -886,4 +886,30 @@ describe('ManuscriptDetailView', () => {
     })
     expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
   })
+
+  it('applies the committed transition before a failed workspace refresh', async () => {
+    let current = submissionRecord()
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/submissions/submission-1/transitions') {
+        current = { ...current, status: 'cancelled', allowed_transitions: [] }
+        return success(config, current)
+      }
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions' && current.status === 'cancelled') {
+        throw new Error('refresh failed')
+      }
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        return success(config, { items: [current], page: 1, page_size: 100, total: 1 })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="remove-submission-submission-1"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('无法加载稿件工作区')
+  })
 })

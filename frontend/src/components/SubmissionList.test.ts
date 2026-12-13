@@ -92,6 +92,20 @@ describe('SubmissionList', () => {
     expect(wrapper.find('[data-test="submission-cancelled"]').exists()).toBe(false)
   })
 
+  it('keeps cancelled history reachable and distinguishes delete buttons accessibly', async () => {
+    const planned = {
+      ...submission, id: 'planned', status: 'planned' as const, allowed_transitions: ['cancelled' as const],
+    }
+    const cancelled = { ...submission, id: 'cancelled', status: 'cancelled' as const, allowed_transitions: [] }
+    const wrapper = mount(SubmissionList, { props: { items: [planned, cancelled] } })
+
+    expect(wrapper.get('[data-test="remove-submission-planned"]').attributes('aria-label')).toBe('删除 Journal A 的第 1 轮投稿目标')
+    await wrapper.get('[data-test="toggle-cancelled"]').trigger('click')
+
+    expect(wrapper.find('[data-test="submission-cancelled"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('隐藏已取消记录')
+  })
+
   it('renders an empty state when the manuscript has no journal rounds', () => {
     const wrapper = mount(SubmissionList, { props: { items: [], busy: false } })
 

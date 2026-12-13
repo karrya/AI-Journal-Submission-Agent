@@ -509,8 +509,9 @@ async function saveSubmissionTransition(payload: SubmissionTransition): Promise<
   submissionBusy.value = true
   submissionError.value = ''
   try {
-    await transitionSubmission(submission.id, payload)
+    const updated = await transitionSubmission(submission.id, payload)
     if (!isCurrent(sequence)) return
+    updateSubmission(updated)
     showSubmissionStatus.value = false
     selectedSubmission.value = null
     showSaveSuccess()

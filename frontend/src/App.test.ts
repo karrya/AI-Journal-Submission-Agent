@@ -43,6 +43,18 @@ describe('App navigation', () => {
     expect(wrapper.text()).toContain('审计日志')
   })
 
+  it('orders the primary navigation for system administrators', () => {
+    useAuthStore().setSession({ ...user, roles: ['system_admin'] }, 'csrf')
+    const wrapper = mount(App, { global })
+
+    const labels = wrapper.findAll('.app-nav-link')
+      .map((link) => link.text())
+      .filter((label) => label !== '审计日志')
+    expect(labels).toEqual([
+      '工作台', '作者信息', '作者授权', '注册任务', '期刊管理', '稿件管理', '用户管理',
+    ])
+  })
+
   it('shows user management only to system administrators', () => {
     useAuthStore().setSession({ ...user, roles: ['system_admin'] }, 'csrf')
     const adminWrapper = mount(App, { global })

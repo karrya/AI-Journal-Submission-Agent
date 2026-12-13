@@ -14,6 +14,7 @@ from app.models import (
 )
 from app.services.manuscripts import ManuscriptService
 from app.services.permissions import Permission
+from test_submission_worker import pending_submission_task, waiting_submission_task  # noqa: F401
 
 
 def active_grant(grant_factory, *, user, author, permissions):
@@ -529,6 +530,114 @@ def test_hard_delete_rolls_back_already_deleted_children_on_failure(
     db_session.rollback()
     assert db_session.get(Manuscript, manuscript_id) is not None
     assert db_session.get(ManuscriptVersion, version_id) is not None
+
+
+def test_hard_delete_rejects_active_submission_workflows(
+    db_session, pending_submission_task, operator  # noqa: F811
+):
+    manuscript_id = db_session.get(
+        ManuscriptVersion, pending_submission_task.manuscript_version_id
+    ).manuscript_id
+
+    with pytest.raises(AppError) as caught:
+        ManuscriptService(db_session, operator, "delete-active-workflow").delete(
+            manuscript_id
+        )
+
+    assert caught.value.code == "MANUSCRIPT_SUBMISSIONS_ACTIVE"
+    assert db_session.get(Manuscript, manuscript_id) is not None
+    assert db_session.get(type(pending_submission_task), pending_submission_task.id) is not None
+
+
+def test_hard_delete_removes_submission_registration_links_in_dependency_order(
+    db_session, waiting_submission_task, operator, submission_records  # noqa: F811
+):
+    from app.models import (
+        AuthorAuthorization,
+        JournalAccount,
+        RegistrationConfirmation,
+        RegistrationTask,
+        Submission,
+        SubmissionEvidence,
+        SubmissionStatusHistory,
+        SubmissionTask,
+        utc_now,
+    )
+
+    task = waiting_submission_task
+    submission = db_session.get(Submission, task.submission_id)
+    grant = db_session.scalar(
+        select(AuthorAuthorization).where(
+            AuthorAuthorization.author_id == submission.author_id,
+            AuthorAuthorization.user_id == operator.id,
+        )
+    )
+    assert grant is not None
+    registration = RegistrationTask(
+        author_id=submission.author_id,
+        publisher_id=submission_records.publisher.id,
+        journal_id=submission.journal_id,
+        portal_id=submission.portal_id,
+        submission_id=submission.id,
+        journal_account_id=task.journal_account_id,
+        authorization_id=grant.id,
+        platform_code="EDITORIAL_MANAGER",
+        adapter_code="EDITORIAL_MANAGER",
+        adapter_version="1.0.0",
+        task_status="REGISTERED",
+        last_external_action="SUBMIT",
+        external_evidence_ref="registration-evidence",
+        idempotency_key=f"delete-linked-registration-{uuid4()}",
+        created_by=operator.id,
+    )
+    db_session.add(registration)
+    db_session.flush()
+    task.registration_task_id = registration.id
+    registration_confirmation = RegistrationConfirmation(
+        task_id=registration.id,
+        action_type="SUBMIT_REGISTRATION",
+        summary_hash="c" * 64,
+        token_hash="d" * 64,
+        requested_by=operator.id,
+        expires_at=utc_now() + timedelta(minutes=10),
+    )
+    history = SubmissionStatusHistory(
+        submission_id=submission.id,
+        from_status="preparing",
+        to_status="awaiting_confirmation",
+        source="automation",
+        task_id=task.id,
+        actor_user_id=operator.id,
+        note="test linked history",
+    )
+    evidence = SubmissionEvidence(
+        submission_id=submission.id,
+        submission_task_id=task.id,
+        kind="before_final_submit",
+        content_type="image/png",
+        storage_path=f"submissions/{submission.id}/evidence/test.png",
+        sha256="e" * 64,
+        evidence_metadata={"size_bytes": 8},
+    )
+    db_session.add_all([registration_confirmation, history, evidence])
+    task.task_status = "SUCCEEDED"
+    submission.status = "submitted"
+    db_session.commit()
+    account_id = task.journal_account_id
+
+    ManuscriptService(db_session, operator, "delete-linked-workflow").delete(
+        submission.manuscript_id
+    )
+
+    db_session.expire_all()
+    assert db_session.get(Manuscript, submission.manuscript_id) is None
+    assert db_session.get(Submission, submission.id) is None
+    assert db_session.get(SubmissionTask, task.id) is None
+    assert db_session.get(RegistrationTask, registration.id) is None
+    assert db_session.get(RegistrationConfirmation, registration_confirmation.id) is None
+    assert db_session.get(SubmissionStatusHistory, history.id) is None
+    assert db_session.get(SubmissionEvidence, evidence.id) is None
+    assert db_session.get(JournalAccount, account_id) is not None
 
 
 def test_authorship_get_and_atomic_replacement_use_minimal_audits(

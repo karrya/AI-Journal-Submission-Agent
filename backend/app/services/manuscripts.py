@@ -21,7 +21,13 @@ from app.models import (
     ManuscriptImportJob,
     ManuscriptMetadataCandidate,
     ManuscriptVersion,
+    RegistrationConfirmation,
+    RegistrationTask,
     Submission,
+    SubmissionConfirmation,
+    SubmissionEvidence,
+    SubmissionFile,
+    SubmissionStatusHistory,
     SubmissionTask,
     User,
     utc_now,
@@ -553,6 +559,98 @@ class ManuscriptService(DomainService):
                     "MANUSCRIPT_TASKS_ACTIVE",
                     "稿件仍有进行中的导入或生成任务，请先取消后再删除",
                 )
+
+            submission_ids = list(
+                self.db.scalars(
+                    select(Submission.id).where(Submission.manuscript_id == manuscript.id)
+                )
+            )
+            submission_task_ids = list(
+                self.db.scalars(
+                    select(SubmissionTask.id).where(
+                        SubmissionTask.submission_id.in_(submission_ids)
+                    )
+                )
+            )
+            registration_ids = set(
+                self.db.scalars(
+                    select(RegistrationTask.id).where(
+                        RegistrationTask.submission_id.in_(submission_ids)
+                    )
+                )
+            )
+            if submission_task_ids:
+                registration_ids.update(
+                    self.db.scalars(
+                        select(SubmissionTask.registration_task_id).where(
+                            SubmissionTask.id.in_(submission_task_ids),
+                            SubmissionTask.registration_task_id.is_not(None),
+                        )
+                    )
+                )
+            if self.db.scalar(
+                select(SubmissionTask.id)
+                .where(
+                    SubmissionTask.id.in_(submission_task_ids),
+                    SubmissionTask.active_scope == "BLOCKED",
+                )
+                .limit(1)
+            ):
+                raise AppError(
+                    409,
+                    "MANUSCRIPT_SUBMISSIONS_ACTIVE",
+                    "稿件仍有活动或待核查的投稿任务，请先取消或核查",
+                )
+            if self.db.scalar(
+                select(RegistrationTask.id)
+                .where(
+                    RegistrationTask.id.in_(registration_ids),
+                    RegistrationTask.task_status.not_in(
+                        ["REGISTERED", "CANCELLED", "FAILED", "EXPIRED", "DELETED"]
+                    ),
+                )
+                .limit(1)
+            ):
+                raise AppError(
+                    409,
+                    "MANUSCRIPT_SUBMISSIONS_ACTIVE",
+                    "稿件仍有关联的注册任务，请先完成或取消注册",
+                )
+            if submission_ids:
+                self.db.execute(
+                    delete(SubmissionConfirmation).where(
+                        SubmissionConfirmation.submission_id.in_(submission_ids)
+                    )
+                )
+                self.db.execute(
+                    delete(SubmissionEvidence).where(
+                        SubmissionEvidence.submission_id.in_(submission_ids)
+                    )
+                )
+                self.db.execute(
+                    delete(SubmissionFile).where(
+                        SubmissionFile.submission_task_id.in_(submission_task_ids)
+                    )
+                )
+                self.db.execute(
+                    delete(SubmissionStatusHistory).where(
+                        SubmissionStatusHistory.submission_id.in_(submission_ids)
+                    )
+                )
+                self.db.execute(
+                    delete(SubmissionTask).where(SubmissionTask.id.in_(submission_task_ids))
+                )
+                self.db.execute(
+                    delete(RegistrationConfirmation).where(
+                        RegistrationConfirmation.task_id.in_(registration_ids)
+                    )
+                )
+                self.db.execute(
+                    delete(RegistrationTask).where(
+                        RegistrationTask.id.in_(registration_ids)
+                    )
+                )
+                self.db.execute(delete(Submission).where(Submission.id.in_(submission_ids)))
 
             document_ids = select(ManuscriptDocument.id).where(
                 ManuscriptDocument.manuscript_id == manuscript.id

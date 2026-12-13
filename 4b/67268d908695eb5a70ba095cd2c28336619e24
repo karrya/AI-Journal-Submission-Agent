@@ -1,0 +1,37 @@
+backend/app/automation/editorial_manager.py
+  s_1a5b64cad0d7ba::t_79f94c21ef7319 151-156
+backend/app/automation/editorial_manager_config.py
+  s_1a5b64cad0d7ba::t_adc7810ac81703 150
+backend/app/automation/editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_9ae1ec549f748e 297-301,303-304,319,321-326
+backend/app/services/submission_preparation.py
+  s_1a5b64cad0d7ba::t_03f823142ae795 11,291
+backend/app/workers/submission_worker.py
+  s_1a5b64cad0d7ba::t_6289d6de0ba670 20,42,557-563,1062-1114,1140,1154-1162
+backend/tests/em_simulator/app.py
+  s_1a5b64cad0d7ba::t_3ab41f11ba6e82 109-111,126,131,139-143
+backend/tests/test_editorial_manager_adapter.py
+  s_1a5b64cad0d7ba::t_74304d59b7a278 40,290
+backend/tests/test_editorial_manager_registration.py
+  s_1a5b64cad0d7ba::t_40f234535f5d21 45-46
+backend/tests/test_submission_account_verification.py
+  s_1a5b64cad0d7ba::t_1b93bb83c238e1 4,7,9-12,167-359
+backend/tests/test_submission_handoff.py
+  s_1a5b64cad0d7ba::t_4b793aee27a84a 6,59,73,77-80,143-147,159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "4b67268d908695eb5a70ba095cd2c28336619e24",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+backend/tests/test_submission_account_create_gate.py
+  s_1a5b64cad0d7ba::t_d4b4a2a0b69cf6 10,25,27,29,66,113-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "fb4b77658e59ca3a74644e5906a97460da90a2c4",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

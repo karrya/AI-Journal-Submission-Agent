@@ -98,6 +98,13 @@ class SubmissionPrepare(InputModel):
     files: list[SubmissionFileInput] = Field(min_length=1, max_length=100)
 
 
+class SubmissionFileSnapshotResponse(OutputModel):
+    purpose: str
+    original_filename: str
+    size_bytes: int
+    sha256: str
+
+
 class SubmissionTaskResponse(OutputModel):
     id: UUID
     submission_id: UUID
@@ -122,6 +129,7 @@ class SubmissionTaskResponse(OutputModel):
     cancel_requested: bool
     error_code: str | None
     error_message: str | None
+    files: list[SubmissionFileSnapshotResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -153,6 +161,10 @@ class SubmissionEvidenceResponse(OutputModel):
     created_at: datetime
 
 
+class SubmissionEvidenceListResponse(OutputModel):
+    items: list[SubmissionEvidenceResponse]
+
+
 class SubmissionResponse(OutputModel):
     id: UUID
     manuscript_id: UUID
@@ -164,6 +176,8 @@ class SubmissionResponse(OutputModel):
     round_number: int = Field(ge=1)
     status: SubmissionStatus
     platform_code: str
+    automation_enabled: bool
+    required_declarations: list[str]
     external_manuscript_id: str | None
     external_status: str | None
     notes: str | None

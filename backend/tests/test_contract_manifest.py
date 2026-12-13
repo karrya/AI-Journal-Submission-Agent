@@ -110,6 +110,17 @@ EXPECTED_ROUTES = {
         "MailboxAuthorizationResponse",
     ),
     (
+        "POST",
+        "/registration/tasks/{task_id}/confirmation-challenges",
+        "RegistrationConfirmationChallengeResponse",
+    ),
+    (
+        "POST",
+        "/registration/tasks/{task_id}/confirm-submission",
+        "RegistrationTaskResponse",
+    ),
+    ("POST", "/registration/tasks/{task_id}/handoff", "RegistrationTaskResponse"),
+    (
         "PATCH",
         "/registration/submission-portals/{portal_id}",
         "SubmissionPortalResponse",
@@ -185,6 +196,8 @@ EXPECTED_ROUTES = {
     ("GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"),
     ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
     ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
+    ("GET", "/submissions/{submission_id}/tasks/latest", "SubmissionTaskResponse"),
+    ("GET", "/submissions/{submission_id}/evidence", "SubmissionEvidenceListResponse"),
     ("POST", "/submissions/{submission_id}/prepare", "SubmissionTaskResponse"),
     (
         "GET",

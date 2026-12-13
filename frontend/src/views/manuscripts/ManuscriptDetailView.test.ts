@@ -84,7 +84,7 @@ function submissionRecord(overrides: Partial<Submission> = {}): Submission {
   return {
     id: 'submission-1', manuscript_id: 'm1', author_id: 'a1', journal_id: 'journal-1',
     journal_name: 'Journal A', publisher_name: 'Publisher A', portal_id: 'portal-1',
-    platform_code: 'EDITORIAL_MANAGER', round_number: 1, status: 'planned',
+    platform_code: 'EDITORIAL_MANAGER', automation_enabled: true, required_declarations: ['original_work'], round_number: 1, status: 'planned',
     external_manuscript_id: null, external_status: null, notes: null, submitted_at: null,
     last_checked_at: null, allowed_transitions: ['submitted', 'cancelled'],
     created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', created_by: 'u1',
@@ -814,5 +814,50 @@ describe('ManuscriptDetailView', () => {
 
     expect(wrapper.get('[data-test="file-preview-pdf"]').attributes('src')).toBe('blob:detail-preview')
     expect(adapter.mock.calls.some(([config]) => config.url === '/files/f1/download')).toBe(true)
+  })
+
+  it('opens the Editorial Manager preparation form with authorized account choices', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/manuscripts/m1/submissions') {
+        return success(config, { items: [submissionRecord()], page: 1, page_size: 100, total: 1 })
+      }
+      if (config.method === 'get' && config.url === '/journal-accounts') {
+        return success(config, { items: [], page: 1, page_size: 100, total: 0 })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="prepare-submission"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="prepare-form"]').exists()).toBe(true)
+    expect(adapter.mock.calls.find(([config]) => config.url === '/journal-accounts')?.[0].params).toMatchObject({
+      author_id: 'a1', portal_id: 'portal-1',
+    })
+  })
+
+  it('keeps the workspace open and does not retry archive during active automation', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'post' && config.url === '/manuscripts/m1/archive') {
+        return Promise.reject({
+          isAxiosError: true,
+          response: { data: { code: 'MANUSCRIPT_AUTOMATION_ACTIVE' } },
+        })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="archive-manuscript"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('h1').text()).toBe('Working title')
+    expect(wrapper.get('[role="alert"]').text()).toContain('请先完成或核查投稿自动化任务')
+    expect(adapter.mock.calls.filter(([config]) => config.url === '/manuscripts/m1/archive')).toHaveLength(1)
   })
 })

@@ -36,6 +36,9 @@ from app.schemas.registration import (
     PublisherSupportListResponse,
     PublisherSupportResponse,
     RegistrationAccountPage,
+    RegistrationConfirmationChallengeResponse,
+    RegistrationConfirmationRequest,
+    RegistrationHandoffRequest,
     RegistrationHandoffResponse,
     RegistrationTaskCreate,
     RegistrationTaskPage,
@@ -735,7 +738,12 @@ def resume_registration_task(
     db: Annotated[Session, Depends(get_db)],
     principal: Annotated[Principal, Depends(require_csrf)],
 ) -> RegistrationTaskResponse:
-    task = registration_service(db, principal, request).resume_handoff(str(task_id))
+    service = registration_service(db, principal, request)
+    task = service.get_task(str(task_id))
+    if task.platform_code == "EDITORIAL_MANAGER" and task.task_status == "NEEDS_MANUAL_ACTION":
+        task = service.resume_task(str(task_id))
+    else:
+        task = service.resume_handoff(str(task_id))
     return RegistrationTaskResponse.model_validate(task)
 
 
@@ -906,3 +914,59 @@ def revoke_mailbox_authorization(
         db, principal.user, request.state.request_id
     ).revoke(str(authorization_id))
     return _mailbox_response(record)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/confirmation-challenges",
+    response_model=RegistrationConfirmationChallengeResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def create_registration_confirmation_challenge(
+    task_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> RegistrationConfirmationChallengeResponse:
+    challenge = registration_service(
+        db, principal, request
+    ).create_confirmation_challenge(str(task_id))
+    return RegistrationConfirmationChallengeResponse.model_validate(challenge)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/confirm-submission",
+    response_model=RegistrationTaskResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def confirm_registration_submission(
+    task_id: UUID,
+    payload: RegistrationConfirmationRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> RegistrationTaskResponse:
+    task = registration_service(db, principal, request).confirm_submission(
+        str(task_id),
+        confirmation_id=str(payload.confirmation_id),
+        token=payload.token,
+        summary_hash=payload.summary_hash,
+    )
+    return RegistrationTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/handoff",
+    response_model=RegistrationTaskResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def request_registration_handoff(
+    task_id: UUID,
+    payload: RegistrationHandoffRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> RegistrationTaskResponse:
+    task = registration_service(db, principal, request).request_remote_handoff(
+        str(task_id), payload.reason
+    )
+    return RegistrationTaskResponse.model_validate(task)

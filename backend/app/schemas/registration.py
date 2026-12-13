@@ -123,6 +123,22 @@ class MailboxAuthorizationListResponse(OutputModel):
     items: list[MailboxAuthorizationResponse]
 
 
+class RegistrationConfirmationChallengeResponse(OutputModel):
+    id: UUID
+    token: str
+    summary_hash: str = Field(min_length=64, max_length=64)
+
+
+class RegistrationConfirmationRequest(InputModel):
+    confirmation_id: UUID
+    token: str = Field(min_length=1, max_length=512)
+    summary_hash: str = Field(min_length=64, max_length=64)
+
+
+class RegistrationHandoffRequest(InputModel):
+    reason: Literal["captcha", "mfa", "email_verification"]
+
+
 class PublisherSupportResponse(OutputModel):
     id: UUID
     publisher_id: UUID

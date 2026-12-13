@@ -28,6 +28,7 @@ from app.services.registration_workflow import (
     SUBMISSION_ACTIONS,
     RegistrationWorkflowService,
 )
+from app.services.submission_automation import require_em_automation_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ _CHECKPOINT_FIELDS = frozenset(
         "external_evidence_ref",
         "browser_handoff_id",
         "email_message_hash",
+        "form_snapshot",
     }
 )
 _AUDIT_FIELDS = frozenset(
@@ -379,6 +381,8 @@ class RegistrationWorker:
                         )
                         return
                 self._validate_prerequisites(task, session)
+                if task.platform_code == "EDITORIAL_MANAGER":
+                    require_em_automation_enabled()
                 executor = self.executor or self._default_executor
                 result = executor(task, session)
                 session.refresh(task)
@@ -497,8 +501,16 @@ class RegistrationWorker:
             task.platform_code,
         )
 
-    @staticmethod
-    def _default_executor(task, session) -> RegistrationExecutionResult:
+    def _default_executor(self, task, session) -> RegistrationExecutionResult:
+        if task.platform_code == "EDITORIAL_MANAGER":
+            from app.automation.browser import AutomationBrowser
+            from app.automation.editorial_manager_registration import (
+                EditorialManagerRegistrationExecutor,
+            )
+
+            return EditorialManagerRegistrationExecutor(AutomationBrowser).execute(
+                task, session
+            )
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         receipt = registration_handoff(
             "HANDOFF_MANUAL_REVIEW", portal.final_url if portal else ""

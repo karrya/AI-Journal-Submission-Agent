@@ -32,7 +32,7 @@ def make_submission(
 
 def test_submission_schema_is_at_current_head(db_engine):
     with db_engine.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0023"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0025"
     assert {
         "submissions",
         "submission_status_history",

@@ -13,7 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.models import Submission, SubmissionEvidence, SubmissionTask
-from app.schemas.submissions import SubmissionEvidenceResponse
+from app.schemas.submissions import (
+    SubmissionEvidenceListResponse,
+    SubmissionEvidenceResponse,
+)
 from app.services.storage import StorageService
 
 MAX_EVIDENCE_SIZE = 10 * 1024 * 1024
@@ -191,9 +194,18 @@ class SubmissionEvidenceService:
         if record.storage_path == expected.as_posix():
             self.storage.resolve(expected).unlink(missing_ok=True)
 
+    def list(self, submission_id: str) -> SubmissionEvidenceListResponse:
+        records = self.db.scalars(
+            select(SubmissionEvidence)
+            .where(SubmissionEvidence.submission_id == submission_id)
+            .order_by(SubmissionEvidence.created_at, SubmissionEvidence.id)
+        )
+        return SubmissionEvidenceListResponse(
+            items=[self.response(record) for record in records]
+        )
+
     @staticmethod
-    def response(record: SubmissionEvidence) -> SubmissionEvidenceResponse:
-        return SubmissionEvidenceResponse.model_validate(
+    def response(record: SubmissionEvidence) -> SubmissionEvidenceResponse:        return SubmissionEvidenceResponse.model_validate(
             {
                 "id": record.id,
                 "submission_id": record.submission_id,

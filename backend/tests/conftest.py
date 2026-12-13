@@ -73,11 +73,11 @@ def clear_test_data(connection: Connection) -> None:
         "submission_evidence",
         "submission_files",
         "submission_tasks",
+        "registration_confirmations",
+        "registration_tasks",
         "journal_accounts",
         "submission_status_history",
         "submissions",
-        "registration_confirmations",
-        "registration_tasks",
         "registration_mailbox_authorizations",
         "operation_logs",
         "journal_discovery_logs",
@@ -533,6 +533,15 @@ def manuscript(client, db_session, operator_context, owner_permissions, owner):
 
 
 @pytest.fixture
+def enable_submission_automation(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(
+        get_settings(), "submission_em_automation_enabled", True
+    )
+
+
+@pytest.fixture
 def submission_records(db_session):
     from app.models import (
         Author,
@@ -649,7 +658,9 @@ def submission_records(db_session):
 
 
 @pytest.fixture
-def prepared_submission(db_session, operator, submission_records, grant_factory):
+def prepared_submission(
+    db_session, operator, submission_records, grant_factory, enable_submission_automation
+):
     from app.schemas.submissions import SubmissionCreate
     from app.services.submissions import SubmissionService
 

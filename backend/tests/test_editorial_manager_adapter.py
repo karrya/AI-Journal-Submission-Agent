@@ -143,9 +143,10 @@ def _edit_page(request: Request, draft_id: str) -> HTMLResponse:
         + _gender_input(app, index, author)
         for index, author in enumerate(authors or [{}], start=1)
     )
-    declaration_input = (
-        '<input id="declaration-original_work" name="declaration-original_work" '
-        f'value="{str(declarations.get("original_work", "")).lower()}">'
+    declaration_input = "".join(
+        f'<input id="declaration-{name}" name="declaration-{name}" '
+        f'value="{str(declarations.get(name, "")).lower()}">'
+        for name in app.state.adapter_required_declarations
     )
     cover_input = (
         '<input id="cover-document" name="cover_document" type="file">'
@@ -237,6 +238,7 @@ def install_adapter_pages(em_server) -> None:
     app.state.adapter_author_gender = False
     app.state.adapter_gender_control = "input"
     app.state.adapter_review_gender_override = None
+    app.state.adapter_required_declarations = ["original_work"]
 
     def new_draft(account: str) -> dict:
         for draft in app.state.adapter_drafts.values():
@@ -366,7 +368,8 @@ def install_adapter_pages(em_server) -> None:
             return HTMLResponse("Unknown draft", status_code=404)
         form = await request.form()
         draft["declarations"] = {
-            "original_work": form.get("declaration-original_work") == "true"
+            name: form.get(f"declaration-{name}") == "true"
+            for name in app.state.adapter_required_declarations
         }
         if app.state.adapter_redirect_stage == "declarations":
             return RedirectResponse(
@@ -494,6 +497,10 @@ def adapter_context(
             ),
         ),
         checkpoint=dict(pending_submission_task.checkpoint),
+        journal_id=submission_records.journal.id,
+        journal_name=submission_records.journal.name,
+        portal_id=portal.id,
+        manuscript_version_id=pending_submission_task.manuscript_version_id,
     )
 
 
@@ -552,6 +559,28 @@ def test_editorial_manager_prepares_exact_snapshot(adapter, adapter_context):
     assert result.evidence[0].content.startswith(b"\x89PNG\r\n\x1a\n")
     assert set(result.checkpoint) == {"draft_id"}
     assert "test-password" not in repr(result.checkpoint)
+    assert result.summary["journal_id"] == adapter_context.journal_id
+    assert result.summary["journal_name"] == "Journal A"
+    assert result.summary["portal_id"] == adapter_context.portal_id
+    assert result.summary["manuscript_version_id"] == adapter_context.manuscript_version_id
+
+
+def test_prepare_supports_multiple_configured_declarations(
+    em_server, adapter, adapter_context
+):
+    required = ["original_work", "journal_policy"]
+    em_server.app.state.adapter_required_declarations = required
+    adapter.config = adapter.config.model_copy(
+        update={"required_declarations": required}
+    )
+    adapter_context.declarations["journal_policy"] = True
+
+    result = adapter.prepare(adapter_context)
+
+    assert result.summary["declarations"] == {
+        "original_work": True,
+        "journal_policy": True,
+    }
 
 
 def test_editorial_manager_fills_and_reviews_declared_gender(

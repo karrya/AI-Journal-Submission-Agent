@@ -8,11 +8,12 @@ import os
 import random
 import shutil
 import tempfile
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from typing import Any, cast
 from uuid import uuid4
 
@@ -33,6 +34,7 @@ from app.automation.adapters import (
 from app.automation.registry import AdapterRegistry
 from app.core.errors import AppError
 from app.models import (
+    Journal,
     JournalAccount,
     JournalSubmissionPortal,
     ManuscriptFile,
@@ -51,6 +53,7 @@ from app.services.credentials import (
     MacOSKeychainCredentialStore,
 )
 from app.services.storage import StorageService
+from app.services.submission_automation import require_em_automation_enabled
 from app.services.submission_evidence import SubmissionEvidenceService
 from app.services.submission_task_workflow import (
     FINAL_SUBMIT_ACTION,
@@ -92,7 +95,7 @@ class SubmissionWorker:
         adapter_registry: Any = None,
         credential_store: CredentialStore | None = None,
         storage: StorageService | None = None,
-        lease_seconds: int = 300,
+        lease_seconds: float = 300,
         retry_base_seconds: int = 5,
         max_retry_delay_seconds: int = 300,
         retry_jitter_ratio: float = 0.2,
@@ -510,10 +513,17 @@ class SubmissionWorker:
                 account = session.get(JournalAccount, task.journal_account_id)
                 portal = session.get(JournalSubmissionPortal, task.portal_id)
                 submission = session.get(Submission, task.submission_id)
+                journal = (
+                    session.get(Journal, submission.journal_id)
+                    if submission is not None
+                    else None
+                )
                 if (
                     account is None
                     or portal is None
                     or submission is None
+                    or journal is None
+                    or submission.status not in {"preparing", "awaiting_confirmation"}
                     or account.status != "active"
                     or account.portal_id != task.portal_id
                     or account.author_id != submission.author_id
@@ -601,6 +611,10 @@ class SubmissionWorker:
                     declarations=deepcopy(task.declarations),
                     files=tuple(uploads),
                     checkpoint=deepcopy(task.checkpoint),
+                    journal_id=journal.id,
+                    journal_name=journal.name,
+                    portal_id=portal.id,
+                    manuscript_version_id=task.manuscript_version_id,
                 )
                 adapter = self._adapter(task, portal)
                 return _Execution(
@@ -675,6 +689,13 @@ class SubmissionWorker:
             )
             if locked_task is None:
                 raise TaskLeaseLost()
+            submission = self._lock_submission(session, locked_task.submission_id)
+            if submission.status != "awaiting_confirmation":
+                raise AdapterExecutionError(
+                    "business submission is not awaiting final confirmation",
+                    retryable=False,
+                    code="INVALID_SUBMISSION_STATE",
+                )
             self._ensure_owned(locked_task)
             confirmation = session.scalar(
                 select(SubmissionConfirmation)
@@ -873,6 +894,10 @@ class SubmissionWorker:
                     )
                 now = utc_now()
                 previous = submission.status
+                if previous != "awaiting_confirmation":
+                    raise AdapterContractError(
+                        "business submission changed before receipt persistence"
+                    )
                 submission.status = "submitted"
                 submission.external_manuscript_id = receipt.external_manuscript_id
                 submission.external_status = receipt.external_status
@@ -918,23 +943,63 @@ class SubmissionWorker:
             self._cleanup_orphans(records)
             raise
 
+    @contextmanager
+    def _heartbeat(self, task_id: str):
+        stop = Event()
+        interval = max(0.01, min(self.lease_seconds / 3, 30.0))
+
+        def beat() -> None:
+            while not stop.wait(interval):
+                now = utc_now()
+                with Session(bind=self.engine) as session:
+                    renewed = session.execute(
+                        update(SubmissionTask)
+                        .where(
+                            SubmissionTask.id == task_id,
+                            SubmissionTask.worker_id == self.worker_id,
+                            SubmissionTask.task_status == "PROCESSING",
+                            SubmissionTask.cancel_requested.is_(False),
+                            SubmissionTask.lease_expires_at > now,
+                        )
+                        .values(
+                            lease_expires_at=now + timedelta(seconds=self.lease_seconds),
+                            last_heartbeat_at=now,
+                            last_activity_at=now,
+                        )
+                        .execution_options(synchronize_session=False)
+                    )
+                    if renewed.rowcount != 1:
+                        session.rollback()
+                        return
+                    session.commit()
+
+        thread = Thread(target=beat, name=f"submission-heartbeat-{task_id}", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join(timeout=max(1.0, interval * 2))
+
     def execute_claimed(self, task_id: str) -> None:
         execution: _Execution | None = None
         try:
+            require_em_automation_enabled()
             execution = self._build_execution(str(task_id))
-            if execution.confirmation is None:
-                self._renew_preparation_lease(str(task_id))
-                result = execution.adapter.prepare(execution.context)
-                self._validate_preparation(result)
-                self._save_preparation(str(task_id), result)
-            else:
-                expected_summary = execution.expected_summary
-                self._start_final_submit(str(task_id))
-                receipt = execution.adapter.submit(
-                    execution.context, deepcopy(expected_summary or {})
-                )
-                self._validate_receipt(receipt)
-                self._save_receipt(str(task_id), receipt)
+            with self._heartbeat(str(task_id)):
+                if execution.confirmation is None:
+                    self._renew_preparation_lease(str(task_id))
+                    result = execution.adapter.prepare(execution.context)
+                    self._validate_preparation(result)
+                    self._save_preparation(str(task_id), result)
+                else:
+                    expected_summary = execution.expected_summary
+                    self._start_final_submit(str(task_id))
+                    receipt = execution.adapter.submit(
+                        execution.context, deepcopy(expected_summary or {})
+                    )
+                    self._validate_receipt(receipt)
+                    self._save_receipt(str(task_id), receipt)
         except TaskCancelled:
             self._save_failure(
                 str(task_id), code="TASK_CANCELLED", retryable=False

@@ -55,6 +55,11 @@ class Settings(BaseSettings):
         default=1800, ge=1, le=3600
     )
     registration_imap_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
+    submission_em_automation_enabled: bool = False
+    submission_automation_allow_loopback: bool = False
+    submission_worker_poll_interval: float = Field(default=2.0, gt=0, le=60)
+    submission_worker_max_concurrency: int = Field(default=1, ge=1, le=4)
+    submission_keychain_service: str = "academic-submission-agent"
 
 
 @lru_cache

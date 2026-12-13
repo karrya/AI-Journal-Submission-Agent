@@ -141,6 +141,8 @@ def waiting_submission_task(db_session, pending_submission_task, operator):
     summary_hash = canonical_payload_hash(
         {"payload_hash": task.payload_hash, "summary": task.confirmation_summary}
     )
+    submission = db_session.get(Submission, task.submission_id)
+    submission.status = "awaiting_confirmation"
     db_session.add(
         SubmissionConfirmation(
             submission_id=task.submission_id,

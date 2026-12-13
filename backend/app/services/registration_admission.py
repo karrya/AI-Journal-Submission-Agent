@@ -1,6 +1,7 @@
 """Validate supported or explicitly manual registration targets."""
 
 from dataclasses import dataclass
+import os
 from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
@@ -52,7 +53,14 @@ def _portal_host(portal: JournalSubmissionPortal) -> str:
         raise AppError(
             403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标入口 URL 或端口不受信任"
         ) from None
-    if parsed.scheme.lower() != "https" or port not in {None, 443} or not host:
+    secure_target = parsed.scheme.lower() == "https" and port in {None, 443}
+    loopback_test_target = (
+        os.environ.get("ENVIRONMENT") == "test"
+        and parsed.scheme.lower() == "http"
+        and host in {"127.0.0.1", "localhost"}
+        and port is not None
+    )
+    if not host or not (secure_target or loopback_test_target):
         raise AppError(403, "PLATFORM_DOMAIN_NOT_ALLOWED", "目标域名不在适配器白名单")
     return host
 

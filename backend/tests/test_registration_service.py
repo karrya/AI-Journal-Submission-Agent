@@ -331,7 +331,7 @@ def test_get_and_list_only_return_tasks_with_current_consent(
     assert_app_error(caught, 403, "PERMISSION_DENIED")
 
 
-def test_cancel_stops_future_actions_without_deleting_external_evidence(
+def test_cancel_after_external_action_requires_reconciliation_and_preserves_evidence(
     db_session, operator, task
 ):
     task.task_status = "SUBMITTED"
@@ -339,16 +339,14 @@ def test_cancel_stops_future_actions_without_deleting_external_evidence(
     task.external_evidence_ref = "controlled-platform-evidence"
     db_session.commit()
 
-    cancelled = RegistrationService(
-        db_session, operator, "request-cancel"
-    ).cancel_task(task.id, reason="停止后续外部动作")
+    with pytest.raises(AppError) as caught:
+        RegistrationService(
+            db_session, operator, "request-cancel"
+        ).cancel_task(task.id, reason="停止后续外部动作")
 
-    assert cancelled.task_status == "CANCELLED"
-    assert cancelled.cancel_requested is True
-    assert cancelled.current_step == "停止后续外部动作"
-    assert cancelled.last_activity_at is not None
-    assert cancelled.last_external_action == "SUBMIT"
-    assert cancelled.external_evidence_ref == "controlled-platform-evidence"
+    assert_app_error(caught, 409, "PLATFORM_RECONCILIATION_REQUIRED")
+    assert task.last_external_action == "SUBMIT"
+    assert task.external_evidence_ref == "controlled-platform-evidence"
 
 
 def test_cancelled_or_completed_task_can_be_restarted(db_session, operator, task):

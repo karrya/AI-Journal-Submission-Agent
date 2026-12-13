@@ -1,0 +1,25 @@
+backend/app/repositories/submissions.py
+  s_3a8019c0602532::t_fc37e9b06cc34d 15,141-151
+backend/app/services/submissions.py
+  s_3a8019c0602532::t_99799b7af7f676 232-238
+backend/tests/postman/v0.1.postman_collection.json
+  s_3a8019c0602532::t_1f586203fa87c9 1519-1575
+backend/tests/test_submission_account_create_gate.py
+  s_3a8019c0602532::t_84933da41dcf12 10-18,20,22,142-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "fdeaafe01ee979982bdf1e0ab21894a69d7870f5",
+  "prompts": {},
+  "sessions": {
+    "s_3a8019c0602532": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e46cc1f2-8090-43ad-856e-021e093b5b07",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

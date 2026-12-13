@@ -1,0 +1,25 @@
+frontend/src/components/SubmissionList.test.ts
+  s_1a5b64cad0d7ba::t_90eec2ac660689 76-94
+frontend/src/components/SubmissionList.vue
+  s_1a5b64cad0d7ba::t_5e07ce202b9934 2,6,10,14,17-20,26,37-40,64,81,117-124
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_1a5b64cad0d7ba::t_d5e4af9de41340 863-888
+frontend/src/views/manuscripts/ManuscriptDetailView.vue
+  s_1a5b64cad0d7ba::t_50d1c303e0c78d 647-660,907
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "18a48959fedafc0f2b10554c97e60616064f3f08",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

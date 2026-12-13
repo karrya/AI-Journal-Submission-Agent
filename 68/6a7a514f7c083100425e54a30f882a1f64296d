@@ -1,0 +1,19 @@
+frontend/src/views/manuscripts/ManuscriptPipelineCancellation.test.ts
+  s_1a5b64cad0d7ba::t_c1e7fca7b4ced8 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "686a7a514f7c083100425e54a30f882a1f64296d",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

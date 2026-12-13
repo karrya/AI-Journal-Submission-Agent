@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
-from app.models import JournalAccount, Submission, utc_now
+from app.models import Author, JournalAccount, Submission, utc_now
 from app.schemas.submissions import SubmissionCreate
 from app.services.submissions import SubmissionService
 
@@ -22,10 +22,11 @@ def grant(operator, submission_records, grant_factory):
     )
 
 
-def add_account(db_session, submission_records, *, portal=None, status="active", verified=True):
+def add_account(db_session, submission_records, *, author=None, portal=None, status="active", verified=True):
     portal = portal or submission_records.portal
+    author = author or submission_records.author
     record = JournalAccount(
-        author_id=submission_records.author.id,
+        author_id=author.id,
         portal_id=portal.id,
         login_name="author@example.test",
         normalized_login_name="author@example.test",
@@ -62,7 +63,7 @@ def test_unregistered_owner_cannot_create_a_submission_target(
 
 @pytest.mark.parametrize(
     ("status", "verified"),
-    [("pending_verification", False), ("active", False)],
+    [("pending_verification", False), ("active", False), ("pending_verification", True)],
 )
 def test_pending_or_unverified_owner_account_cannot_create_target(
     db_session, operator, submission_records, grant_factory, status, verified
@@ -103,6 +104,25 @@ def test_verified_account_for_another_portal_does_not_authorize_target(
 
     with pytest.raises(AppError) as caught:
         SubmissionService(db_session, operator, "create-wrong-portal").create_for_manuscript(
+            submission_records.manuscript.id,
+            create_payload(submission_records),
+        )
+
+    assert caught.value.code == "SUBMISSION_ACCOUNT_NOT_REGISTERED"
+    assert db_session.scalar(select(func.count(Submission.id))) == 0
+
+
+def test_verified_account_for_another_author_does_not_authorize_target(
+    db_session, operator, submission_records, grant_factory
+):
+    grant(operator, submission_records, grant_factory)
+    other = Author(display_name="Other Author", alternate_names=[])
+    db_session.add(other)
+    db_session.flush()
+    add_account(db_session, submission_records, author=other)
+
+    with pytest.raises(AppError) as caught:
+        SubmissionService(db_session, operator, "create-wrong-author").create_for_manuscript(
             submission_records.manuscript.id,
             create_payload(submission_records),
         )

@@ -1,0 +1,31 @@
+backend/app/repositories/submissions.py
+  s_1a5b64cad0d7ba::t_d5ed59623553bc 128-139
+backend/app/services/submissions.py
+  s_1a5b64cad0d7ba::t_eedd1271a6beb1 232-239
+backend/tests/test_submission_account_create_gate.py
+  s_1a5b64cad0d7ba::t_c18244306bf218 1-111
+backend/tests/test_submission_service.py
+  s_1a5b64cad0d7ba::t_dacfdfff446603 24-26
+backend/tests/test_submissions_api.py
+  s_1a5b64cad0d7ba::t_008fb20cecbb55 4-5,8-9
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_1a5b64cad0d7ba::t_d969ccd4019d9a 915-941
+frontend/src/views/manuscripts/ManuscriptDetailView.vue
+  s_1a5b64cad0d7ba::t_c0062815786700 497-503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "3c123a2304232b3c6eeb3b4442301cd666e20899",
+  "prompts": {},
+  "sessions": {
+    "s_1a5b64cad0d7ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "582f006f-c88c-4164-951a-069a96b27dcf",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

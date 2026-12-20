@@ -8,7 +8,7 @@
 
 所有浏览器数据均为合成数据。浏览器脚本拦截全部 `/api/v1/**` 请求，未使用真实账号、真实期刊网站或真实凭据。**真实外部投稿未执行。**
 
-本次没有新增数据库迁移，没有修改 Submission Worker 或平台适配器，没有创建 Git 提交。
+本次没有新增数据库迁移，没有修改 Submission Worker 或平台适配器。实施阶段遵循不提交约束；用户后续明确选择本地合并并创建 PR，集成结果见文末记录。
 
 ## 自动化测试与合同
 
@@ -101,3 +101,11 @@ node .superpowers/sdd/2026-12-20-submission-progress-experience/browser-submissi
 - `/tmp/submission-progress-browser/submission-manual-accepted-desktop.png`
 
 浏览器证据只证明真实 Vue 交互和合成状态投影；后端、数据库和合同行为由上述后端测试与 Newman 单独证明。
+
+## 集成记录
+
+- 功能提交：`1a9b339 feat: clarify submission portals and progress`。
+- 本地 `main` 已 fast-forward 到该提交，其他工作线的未提交改动未纳入功能提交。
+- 合并后主工作区再次验证：后端 `1785 passed in 277.51s`，前端 45 个文件、`375 passed`，生产构建通过。
+- PR：[karrya/AI-Journal-Submission-Agent#4](https://github.com/karrya/AI-Journal-Submission-Agent/pull/4)，目标分支 `main`，源分支 `feat/submission-progress-experience`。
+- 临时隔离工作树的 Ruff 和 mypy 通过；其全量 pytest 受共享测试库已经处于其他工作线 `0026` 的迁移状态影响，未作为通过证据。未修改共享测试库或测试防护。

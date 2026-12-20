@@ -67,6 +67,41 @@ export const SUBMISSION_STATUS_LABELS: Readonly<Record<string, string>> = {
   cancelled: '已取消',
 }
 
+export const SUBMISSION_TASK_STATUS_LABELS: Readonly<Record<string, string>> = {
+  PENDING: '等待执行',
+  PROCESSING: '正在自动准备',
+  NEEDS_SUBMISSION_CONFIRMATION: '等待最终确认',
+  NEEDS_MANUAL_ACTION: '需要人工处理',
+  SUCCEEDED: '已提交成功',
+  FAILED: '执行失败',
+  CANCELLED: '已取消',
+}
+
+export const SUBMISSION_TASK_STEP_LABELS: Readonly<Record<string, string>> = {
+  CLAIMED: '已领取任务',
+  RETRY_REQUESTED: '已请求重试',
+  MANUAL_ACTION_RESUMED: '已人工恢复执行',
+  RETRY_WAIT: '等待重试',
+  FAILED: '执行失败',
+  CANCELLED: '已取消',
+  AWAITING_FINAL_SUBMIT_CONFIRMATION: '等待人工确认最终提交',
+  FINAL_SUBMIT_AUTHORIZED: '最终提交已授权',
+  FINAL_SUBMIT_STARTED: '正在执行最终提交',
+  SUBMITTED: '已提交成功',
+  SUBMISSION_UNKNOWN: '投稿结果待核查',
+  RECONCILED_SUBMITTED: '人工核查确认已提交',
+  RECONCILED_NOT_SUBMITTED: '人工核查确认未提交',
+  ACCOUNT_LOGIN_FAILED: '账号登录失败',
+  WAITING_FOR_ACCOUNT_REGISTRATION: '等待账号注册/验证',
+  ACCOUNT_REGISTRATION_RECHECK_REQUIRED: '账号注册状态待复核',
+}
+
+export const SUBMISSION_HISTORY_SOURCE_LABELS: Readonly<Record<string, string>> = {
+  automation: '自动流程',
+  manual: '人工更新',
+  reconciliation: '人工核查',
+}
+
 export const MANUSCRIPT_LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   en: '英语',
   zh: '中文',

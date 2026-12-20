@@ -178,6 +178,8 @@ class SubmissionResponse(OutputModel):
     platform_code: str
     automation_enabled: bool
     required_declarations: list[str]
+    latest_task_status: str | None = Field(default=None, title="最新任务状态")
+    latest_task_step: str | None = Field(default=None, title="最新任务步骤")
     external_manuscript_id: str | None
     external_status: str | None
     notes: str | None

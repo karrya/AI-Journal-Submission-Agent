@@ -15,7 +15,12 @@ import {
   type SubmissionHistory,
   type SubmissionTask,
 } from '../api/submissions'
-import { displayText, SUBMISSION_STATUS_LABELS } from '../utils/display'
+import {
+  displayText,
+  SUBMISSION_HISTORY_SOURCE_LABELS,
+  SUBMISSION_STATUS_LABELS,
+} from '../utils/display'
+import { deriveSubmissionProgress } from '../utils/submissionProgress'
 
 const props = withDefaults(defineProps<{
   submission: Submission
@@ -47,6 +52,46 @@ const snapshotTitle = computed(() => {
   const title = task.value?.metadata_snapshot.title
   return typeof title === 'string' ? title : '—'
 })
+const WORKFLOW_STEPS = ['添加目标', '冻结材料', '自动准备', '人工确认', '最终提交', '投稿完成']
+const progress = computed(() => deriveSubmissionProgress(business.value.status, task.value))
+const workerStatusText = computed(() => progress.value.workerStatusText)
+const currentStepText = computed(() => progress.value.currentStepText)
+
+function workflowStepState(index: number): { className: string; marker: string; label: string } {
+  if (progress.value.completed) {
+    return { className: 'complete', marker: '✓', label: '已完成' }
+  }
+  const current = progress.value.activeIndex
+  if (current === null) {
+    return { className: 'unknown', marker: '!', label: '状态待核查' }
+  }
+  if (index < current) return { className: 'complete', marker: '✓', label: '已完成' }
+  if (index > current) return { className: 'pending', marker: String(index + 1), label: '未开始' }
+  if (progress.value.attention) {
+    return { className: 'unknown', marker: '!', label: progress.value.summary }
+  }
+  if (index === 0) return { className: 'current', marker: '●', label: '等待准备' }
+  if (index === 1) return { className: 'current', marker: '●', label: '准备冻结材料' }
+  if (index === 2) {
+    return {
+      className: 'current',
+      marker: '●',
+      label: currentStepText.value !== '—' ? currentStepText.value : '自动准备中',
+    }
+  }
+  if (index === 3) return { className: 'current', marker: '●', label: '等待人工确认' }
+  if (index === 4) {
+    return {
+      className: 'current',
+      marker: '●',
+      label: currentStepText.value !== '—' ? currentStepText.value : '正在最终提交',
+    }
+  }
+  return { className: 'current', marker: '●', label: '投稿完成' }
+}
+function historyStatus(value: string | null): string {
+  return value ? displayText(SUBMISSION_STATUS_LABELS, value) : '—'
+}
 
 function clearTimer(): void {
   if (timer !== null) clearTimeout(timer)
@@ -140,14 +185,38 @@ onBeforeUnmount(() => {
 
 <template>
   <section data-test="submission-task-detail" class="stacked-form" aria-label="投稿自动化任务">
+    <ol v-if="progress.mode === 'automation'" class="workflow-steps" data-test="submission-workflow" aria-label="投稿工作流步骤">
+      <li
+        v-for="(step, index) in WORKFLOW_STEPS"
+        :key="step"
+        :class="workflowStepState(index).className"
+        :data-test="`submission-step-${index}`"
+      >
+        <span class="step-marker" aria-hidden="true">{{ workflowStepState(index).marker }}</span>
+        <strong>{{ step }}</strong>
+        <small>{{ workflowStepState(index).label }}</small>
+      </li>
+    </ol>
     <dl class="detail-grid">
-      <div><dt>投稿业务状态</dt><dd>{{ displayText(SUBMISSION_STATUS_LABELS, business.status) }}</dd></div>
-      <div><dt>Worker 状态</dt><dd>{{ task?.task_status || '尚未创建自动化任务' }}</dd></div>
-      <div><dt>当前步骤</dt><dd>{{ task?.current_step || '—' }}</dd></div>
+      <div><dt>投稿业务状态</dt><dd data-test="submission-business-status">{{ displayText(SUBMISSION_STATUS_LABELS, business.status) }}</dd></div>
+      <div><dt>Worker 状态</dt><dd data-test="submission-worker-status">{{ workerStatusText }}</dd></div>
+      <div><dt>当前步骤</dt><dd data-test="submission-current-step">{{ currentStepText }}</dd></div>
       <div><dt>冻结版本</dt><dd>{{ task?.manuscript_version_id || '—' }}</dd></div>
       <div><dt>冻结标题</dt><dd>{{ snapshotTitle }}</dd></div>
       <div><dt>材料摘要</dt><dd><code>{{ task?.payload_hash || '—' }}</code></dd></div>
     </dl>
+    <p v-if="progress.mode === 'business'" class="form-hint" data-test="submission-business-only">
+      {{ business.status === 'cancelled' ? '该投稿目标已取消，未执行自动化投稿。' : '该投稿结果由人工登记，未据此推断自动化步骤。' }}
+    </p>
+    <p v-else-if="progress.mode === 'inconsistent'" class="form-error" role="alert" data-test="submission-inconsistent">
+      {{ progress.summary }}，请刷新或人工核查。
+    </p>
+    <p v-else-if="progress.attention" class="form-hint" data-test="submission-progress-attention">
+      {{ progress.summary }}
+    </p>
+    <p v-if="!task && business.status === 'planned'" class="form-hint" data-test="submission-no-task-hint">
+      当前目标尚未创建自动化任务；Editorial Manager 入口完成适配器验收后可点击“自动化准备”，其他平台目前走人工投稿。
+    </p>
     <p v-if="task?.current_step?.includes('HANDOFF') || task?.task_status === 'NEEDS_MANUAL_ACTION'">
       请在 Worker 主机完成浏览器人工接管；远程网页不会打开或保存本地浏览器会话。
     </p>
@@ -173,7 +242,7 @@ onBeforeUnmount(() => {
     <h3>状态历史</h3>
     <p v-if="history.length === 0">暂无状态历史。</p>
     <ol v-else><li v-for="item in history" :key="item.id">
-      {{ item.from_status || '—' }} → {{ item.to_status }} · {{ item.source }} · {{ item.note }}
+      {{ historyStatus(item.from_status) }} → {{ historyStatus(item.to_status) }} · {{ displayText(SUBMISSION_HISTORY_SOURCE_LABELS, item.source) }} · {{ item.note }}
     </li></ol>
     <h3>受控证据</h3>
     <p v-if="evidence.length === 0">暂无证据。</p>
@@ -186,3 +255,19 @@ onBeforeUnmount(() => {
     <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
   </section>
 </template>
+
+<style scoped>
+.workflow-steps { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; margin: 0 0 22px; padding: 0; list-style: none; }
+.workflow-steps li { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 10px 3px; text-align: center; border-bottom: 2px solid #d7dee8; }
+.workflow-steps li.complete { border-color: #52816d; }
+.workflow-steps li.current { background: #f0f5fc; border-color: #346bb9; }
+.workflow-steps li.unknown { border-bottom-style: dashed; border-color: #b45309; }
+.workflow-steps strong { font-size: 12px; }
+.workflow-steps small { color: var(--ink-secondary); font-size: 10px; }
+.step-marker { font-size: 17px; }
+@media (max-width: 760px) {
+  .workflow-steps { grid-template-columns: 1fr; }
+  .workflow-steps li { display: grid; grid-template-columns: 25px 1fr auto; align-items: center; text-align: left; border-bottom: 0; border-left: 2px solid #d7dee8; }
+  .workflow-steps li.current { border-left-color: #346bb9; }
+}
+</style>

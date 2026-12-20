@@ -11,9 +11,11 @@ from app.models import (
     Author,
     Manuscript,
     ManuscriptAuthor,
+    ManuscriptVersion,
     OperationLog,
     Submission,
     SubmissionStatusHistory,
+    SubmissionTask,
     User,
 )
 from app.schemas.submissions import SubmissionCreate, SubmissionTransition
@@ -77,6 +79,86 @@ def test_same_manuscript_can_plan_different_journals(
     assert first.publisher_name == "Elsevier"
     assert set(first.allowed_transitions) == {"preparing", "submitted", "cancelled"}
     assert db_session.get(Manuscript, first.manuscript_id).status == "active"
+
+
+def test_response_projects_latest_task_with_deterministic_order(
+    db_session,
+    operator,
+    submission_records,
+    grant_factory,
+    verified_submission_accounts,
+):
+    grant_submission_permissions(
+        grant_factory, user=operator, author=submission_records.author
+    )
+    service = SubmissionService(db_session, operator, "request-latest-task")
+    created = service.create_for_manuscript(
+        submission_records.manuscript.id, submission_payload(submission_records)
+    )
+    assert created.latest_task_status is None
+    assert created.latest_task_step is None
+
+    version = ManuscriptVersion(
+        manuscript_id=submission_records.manuscript.id,
+        version_number=1,
+        label="Frozen",
+        metadata_snapshot={"title": "Frozen", "authors": []},
+    )
+    db_session.add(version)
+    db_session.flush()
+    common = {
+        "submission_id": str(created.id),
+        "manuscript_version_id": version.id,
+        "journal_account_id": verified_submission_accounts[0].id,
+        "portal_id": submission_records.portal.id,
+        "adapter_code": "EDITORIAL_MANAGER",
+        "adapter_version": "1.0.0",
+        "metadata_snapshot": {},
+        "authors_snapshot": [],
+        "declarations": {},
+        "payload_hash": "a" * 64,
+        "request_hash": "b" * 64,
+    }
+    older = datetime(2026, 12, 20, 8, 0, tzinfo=UTC)
+    tied = older + timedelta(hours=1)
+    db_session.add_all(
+        [
+            SubmissionTask(
+                id="ffffffff-ffff-ffff-ffff-ffffffffffff",
+                created_at=older,
+                task_status="FAILED",
+                current_step="FAILED",
+                idempotency_key=f"older-{uuid4()}",
+                **common,
+            ),
+            SubmissionTask(
+                id="00000000-0000-0000-0000-000000000001",
+                created_at=tied,
+                task_status="FAILED",
+                current_step="FAILED",
+                idempotency_key=f"tied-low-{uuid4()}",
+                **common,
+            ),
+            SubmissionTask(
+                id="00000000-0000-0000-0000-000000000002",
+                created_at=tied,
+                task_status="SUCCEEDED",
+                current_step="SUBMITTED",
+                idempotency_key=f"tied-high-{uuid4()}",
+                **common,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    detail = service.get(str(created.id))
+    listed = service.list(
+        submission_records.manuscript.id, page=1, page_size=20, status=None
+    )
+    assert detail.latest_task_status == "SUCCEEDED"
+    assert detail.latest_task_step == "SUBMITTED"
+    assert listed.items[0].latest_task_status == "SUCCEEDED"
+    assert listed.items[0].latest_task_step == "SUBMITTED"
 
 
 def test_manage_requires_explicit_author_grant(db_session, operator, submission_records):

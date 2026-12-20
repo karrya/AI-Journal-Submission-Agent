@@ -21253,6 +21253,28 @@
             "type": "array",
             "title": "必须逐项确认的投稿声明"
           },
+          "latest_task_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "最新任务状态"
+          },
+          "latest_task_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "最新任务步骤"
+          },
           "external_manuscript_id": {
             "anyOf": [
               {

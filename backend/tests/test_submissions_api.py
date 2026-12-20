@@ -46,6 +46,8 @@ def test_create_and_transition_submission(
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["status"] == "planned"
+    assert body["latest_task_status"] is None
+    assert body["latest_task_step"] is None
     assert body["round_number"] == 1
     assert body["journal_name"] == "Journal A"
     assert body["publisher_name"] == "Elsevier"

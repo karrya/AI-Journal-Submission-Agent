@@ -10,8 +10,11 @@ from app.core.errors import AppError
 from app.models import (
     Author,
     AuthorEmail,
+    Journal,
     JournalAccount,
+    JournalSubmissionPortal,
     Manuscript,
+    Publisher,
     RegistrationTask,
     Submission,
     utc_now,
@@ -56,6 +59,32 @@ def create_payload(records, *, portal=None):
         journal_id=records.journal.id if portal == records.portal else records.second_journal.id,
         portal_id=portal.id,
     )
+
+
+def add_sibling_portal(db_session, records, final_url):
+    source = records.portal
+    sibling = JournalSubmissionPortal(
+        journal_id=records.journal.id,
+        original_url=final_url,
+        final_url=final_url,
+        redirect_chain=[],
+        verification_status="VERIFIED",
+        access_status="ACCESSIBLE",
+        platform_code=source.platform_code,
+        confidence=1.0,
+        evidence_summary=[],
+        normalized_host=source.normalized_host,
+        adapter_code=source.adapter_code,
+        adapter_name=source.adapter_name,
+        adapter_version=source.adapter_version,
+        adapter_support_status=source.adapter_support_status,
+        adapter_allowed_domains=list(source.adapter_allowed_domains or []),
+        adapter_capability_config={},
+        support_status=source.support_status,
+    )
+    db_session.add(sibling)
+    db_session.commit()
+    return sibling
 
 
 def test_unregistered_owner_cannot_create_a_submission_target(
@@ -152,16 +181,10 @@ def add_registration(
 ):
     author = author or submission_records.author
     portal = portal or submission_records.portal
-    journal = (
-        submission_records.journal
-        if portal == submission_records.portal
-        else submission_records.second_journal
-    )
-    publisher = (
-        submission_records.publisher
-        if portal == submission_records.portal
-        else submission_records.second_publisher
-    )
+    journal = db_session.get(Journal, portal.journal_id)
+    assert journal is not None
+    publisher = db_session.get(Publisher, journal.publisher_id)
+    assert publisher is not None
     record = RegistrationTask(
         author_id=author.id,
         publisher_id=publisher.id,
@@ -326,3 +349,62 @@ def test_completed_standalone_registration_enables_target_through_public_apis(
     assert created.json()["round_number"] == 1
     db_session.expire_all()
     assert db_session.scalar(select(func.count(JournalAccount.id))) == 0
+
+
+def test_registration_on_equivalent_url_authorizes_target(
+    db_session, operator, submission_records, grant_factory
+):
+    authorization = grant(operator, submission_records, grant_factory)
+    sibling = add_sibling_portal(
+        db_session, submission_records, "HTTPS://EDITORIALMANAGER.example/submit/"
+    )
+    add_registration(
+        db_session, submission_records, authorization, portal=sibling
+    )
+
+    result = SubmissionService(
+        db_session, operator, "create-equivalent-portal"
+    ).create_for_manuscript(
+        submission_records.manuscript.id,
+        create_payload(submission_records),
+    )
+
+    assert result.status == "planned"
+
+
+def test_verified_account_on_different_same_journal_url_does_not_authorize(
+    db_session, operator, submission_records, grant_factory
+):
+    grant(operator, submission_records, grant_factory)
+    sibling = add_sibling_portal(
+        db_session, submission_records, "https://editorialmanager.example/other"
+    )
+    add_account(db_session, submission_records, portal=sibling)
+
+    with pytest.raises(AppError) as caught:
+        SubmissionService(
+            db_session, operator, "create-other-url-account"
+        ).create_for_manuscript(
+            submission_records.manuscript.id, create_payload(submission_records)
+        )
+
+    assert caught.value.code == "SUBMISSION_ACCOUNT_NOT_REGISTERED"
+
+
+def test_registration_on_different_same_journal_url_does_not_authorize(
+    db_session, operator, submission_records, grant_factory
+):
+    authorization = grant(operator, submission_records, grant_factory)
+    sibling = add_sibling_portal(
+        db_session, submission_records, "https://editorialmanager.example/other"
+    )
+    add_registration(db_session, submission_records, authorization, portal=sibling)
+
+    with pytest.raises(AppError) as caught:
+        SubmissionService(
+            db_session, operator, "create-other-url-registration"
+        ).create_for_manuscript(
+            submission_records.manuscript.id, create_payload(submission_records)
+        )
+
+    assert caught.value.code == "SUBMISSION_ACCOUNT_NOT_REGISTERED"

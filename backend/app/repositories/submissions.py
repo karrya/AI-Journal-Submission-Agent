@@ -1,5 +1,7 @@
 """Persistence and row-locking queries for manuscript submission rounds."""
 
+from urllib.parse import urlsplit, urlunsplit
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,36 @@ from app.models import (
     SubmissionStatusHistory,
     SubmissionTask,
 )
+
+
+def _normalized_endpoint(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        parts = urlsplit(value.strip())
+        if (
+            parts.scheme.lower() not in {"http", "https"}
+            or not parts.hostname
+            or parts.username is not None
+            or parts.password is not None
+        ):
+            return None
+        host = parts.hostname.lower()
+        if ":" in host:
+            host = f"[{host}]"
+        port = parts.port
+    except ValueError:
+        return None
+    authority = host if port is None else f"{host}:{port}"
+    return urlunsplit(
+        (
+            parts.scheme.lower(),
+            authority,
+            parts.path.rstrip("/"),
+            parts.query,
+            parts.fragment,
+        )
+    )
 
 
 class SubmissionRepository:
@@ -126,12 +158,36 @@ class SubmissionRepository:
     def add_history(self, history: SubmissionStatusHistory) -> None:
         self.db.add(history)
 
+    def _equivalent_portal_ids(
+        self, portal: JournalSubmissionPortal
+    ) -> list[str]:
+        endpoint = _normalized_endpoint(portal.final_url or portal.original_url)
+        if endpoint is None:
+            return [portal.id]
+        candidates = self.db.scalars(
+            select(JournalSubmissionPortal).where(
+                JournalSubmissionPortal.journal_id == portal.journal_id
+            )
+        ).all()
+        return [
+            candidate.id
+            for candidate in candidates
+            if _normalized_endpoint(
+                candidate.final_url or candidate.original_url
+            )
+            == endpoint
+        ]
+
     def has_verified_account(self, *, author_id: str, portal_id: str) -> bool:
+        portal = self.db.get(JournalSubmissionPortal, portal_id)
+        if portal is None:
+            return False
+        portal_ids = self._equivalent_portal_ids(portal)
         return self.db.scalar(
             select(JournalAccount.id)
             .where(
                 JournalAccount.author_id == author_id,
-                JournalAccount.portal_id == portal_id,
+                JournalAccount.portal_id.in_(portal_ids),
                 JournalAccount.status == "active",
                 JournalAccount.last_verified_at.is_not(None),
             )
@@ -139,12 +195,16 @@ class SubmissionRepository:
         ) is not None
 
     def has_completed_registration(self, *, author_id: str, portal_id: str) -> bool:
+        portal = self.db.get(JournalSubmissionPortal, portal_id)
+        if portal is None:
+            return False
+        portal_ids = self._equivalent_portal_ids(portal)
         return self.db.scalar(
             select(RegistrationTask.id)
             .where(
                 RegistrationTask.author_id == author_id,
-                RegistrationTask.portal_id == portal_id,
                 RegistrationTask.task_status == "REGISTERED",
+                RegistrationTask.portal_id.in_(portal_ids),
             )
             .limit(1)
         ) is not None

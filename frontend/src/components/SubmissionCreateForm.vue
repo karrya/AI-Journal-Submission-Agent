@@ -6,12 +6,15 @@ import {
   type SubmissionPortal,
 } from '../api/identification'
 import type { SubmissionCreate } from '../api/submissions'
+import { selectSubmissionPortals } from '../utils/submissionPortals'
 
 const props = withDefaults(defineProps<{
   authorId: string
   journals: JournalOption[]
+  journalsLoading?: boolean
   submitting?: boolean
 }>(), {
+  journalsLoading: false,
   submitting: false,
 })
 
@@ -29,6 +32,8 @@ const portals = ref<SubmissionPortal[]>([])
 const loadingPortals = ref(false)
 const errorMessage = ref('')
 let portalSequence = 0
+
+const selectablePortals = computed(() => selectSubmissionPortals(portals.value))
 
 const canSubmit = computed(() => Boolean(
   form.journal_id
@@ -92,8 +97,8 @@ function submit(): void {
   <form class="stacked-form" data-test="submission-create-form" novalidate @submit.prevent="submit">
     <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
     <label>目标期刊
-      <select v-model="form.journal_id" data-test="submission-journal" required :disabled="submitting">
-        <option value="" disabled>请选择目标期刊</option>
+      <select v-model="form.journal_id" data-test="submission-journal" required :disabled="submitting || (journalsLoading && journals.length === 0)">
+        <option value="" disabled>{{ journalsLoading && journals.length === 0 ? '正在加载目标期刊…' : '请选择目标期刊' }}</option>
         <option v-for="journal in journals" :key="journal.id" :value="journal.id">{{ journal.name }}</option>
       </select>
     </label>
@@ -105,7 +110,7 @@ function submit(): void {
         :disabled="submitting || loadingPortals || portals.length === 0"
       >
         <option value="" disabled>{{ loadingPortals ? '正在加载投稿入口…' : '请选择投稿入口' }}</option>
-        <option v-for="portal in portals" :key="portal.id" :value="portal.id">
+        <option v-for="portal in selectablePortals" :key="portal.id" :value="portal.id">
           {{ portal.platform_code }} · {{ portal.final_url }}
         </option>
       </select>

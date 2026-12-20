@@ -18,6 +18,8 @@ export interface Submission {
   platform_code: string
   automation_enabled?: boolean
   required_declarations?: string[]
+  latest_task_status?: SubmissionTaskStatus | null
+  latest_task_step?: string | null
   round_number: number
   status: SubmissionStatus
   external_manuscript_id: string | null

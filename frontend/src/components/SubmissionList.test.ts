@@ -32,6 +32,7 @@ describe('SubmissionList', () => {
     expect(wrapper.text()).toContain('Journal A')
     expect(wrapper.text()).toContain('第 1 轮')
     expect(wrapper.text()).toContain('审稿中')
+    expect(wrapper.get('[data-test="progress-submission-1"]').text()).toBe('审稿中')
     expect(wrapper.text()).toContain('editorial_manager')
     expect(wrapper.text()).toContain('EM-2026-1')
   })
@@ -110,5 +111,41 @@ describe('SubmissionList', () => {
     const wrapper = mount(SubmissionList, { props: { items: [], busy: false } })
 
     expect(wrapper.text()).toContain('暂无投稿记录')
+  })
+
+  it('shows the latest task progress in Chinese when available', () => {
+    const wrapper = mount(SubmissionList, {
+      props: {
+        items: [{
+          ...submission,
+          status: 'preparing',
+          latest_task_status: 'PROCESSING',
+          latest_task_step: 'FINAL_SUBMIT_STARTED',
+        }],
+        busy: false,
+      },
+    })
+
+    expect(wrapper.get('[data-test="progress-submission-1"]').text()).toBe('正在自动准备 · 正在执行最终提交')
+  })
+
+  it.each([
+    ['submitted', 'SUCCEEDED', 'RECONCILED_SUBMITTED', '人工核查确认已提交'],
+    ['preparing', 'FAILED', 'RECONCILED_NOT_SUBMITTED', '人工核查确认未提交'],
+  ] as const)('shows the localized reconciliation outcome', (business, taskStatus, step, expected) => {
+    const wrapper = mount(SubmissionList, {
+      props: {
+        items: [{
+          ...submission,
+          status: business,
+          latest_task_status: taskStatus,
+          latest_task_step: step,
+        }],
+        busy: false,
+      },
+    })
+
+    expect(wrapper.get('[data-test="progress-submission-1"]').text()).toBe(expected)
+    expect(wrapper.text()).not.toContain(step)
   })
 })

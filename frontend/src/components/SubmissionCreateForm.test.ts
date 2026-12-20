@@ -117,4 +117,63 @@ describe('SubmissionCreateForm', () => {
     expect(wrapper.find('option[value="portal-1"]').exists()).toBe(false)
     expect(wrapper.find('option[value="portal-2"]').exists()).toBe(true)
   })
+
+  it('deduplicates portals pointing to the same URL and prefers the verified one', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/journals/journal-1/submission-portals') {
+        return success(config, {
+          items: [
+            { ...portal('portal-legacy', 'journal-1'), platform_code: 'UNKNOWN', verification_status: 'UNVERIFIED', access_status: 'MANUAL_REVIEW' },
+            portal('portal-verified', 'journal-1'),
+          ],
+        })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountForm()
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-1')
+    await flushPromises()
+
+    expect(wrapper.find('option[value="portal-verified"]').exists()).toBe(true)
+    expect(wrapper.find('option[value="portal-legacy"]').exists()).toBe(false)
+  })
+
+  it('prefers a supported duplicate over a verified manual-only record', async () => {
+    adapter.mockImplementation(async (config) => success(config, {
+      items: [
+        portal('portal-verified-manual', 'journal-1'),
+        {
+          ...portal('portal-supported', 'journal-1'),
+          verification_status: 'UNVERIFIED',
+          support_status: 'SUPPORTED',
+          adapter_support_status: 'SUPPORTED',
+        },
+      ],
+    }))
+    const wrapper = mountForm()
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-1')
+    await flushPromises()
+
+    expect(wrapper.find('option[value="portal-supported"]').exists()).toBe(true)
+    expect(wrapper.find('option[value="portal-verified-manual"]').exists()).toBe(false)
+  })
+
+  it('keeps submission paths with different case as separate portals', async () => {
+    adapter.mockImplementation(async (config) => success(config, {
+      items: [
+        {
+          ...portal('portal-upper', 'journal-1'),
+          original_url: 'https://journal.example/Submit',
+          final_url: 'https://journal.example/Submit',
+        },
+        portal('portal-lower', 'journal-1'),
+      ],
+    }))
+    const wrapper = mountForm()
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-1')
+    await flushPromises()
+
+    expect(wrapper.find('option[value="portal-upper"]').exists()).toBe(true)
+    expect(wrapper.find('option[value="portal-lower"]').exists()).toBe(true)
+  })
 })

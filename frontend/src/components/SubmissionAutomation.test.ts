@@ -308,4 +308,98 @@ describe('submission automation components', () => {
     })
     expect(wrapper.emitted('reconciled')).toHaveLength(1)
   })
+
+  it('shows Chinese workflow progress and current step for a submission task', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/submissions/submission-1/tasks/latest') {
+        return success(config, task({ task_status: 'NEEDS_SUBMISSION_CONFIRMATION', current_step: 'AWAITING_FINAL_SUBMIT_CONFIRMATION' }))
+      }
+      if (config.url === '/submissions/submission-1/history') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1/evidence') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1') {
+        return success(config, { ...submission, status: 'awaiting_confirmation' })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(SubmissionTaskDetail, {
+      props: { submission: { ...submission, status: 'awaiting_confirmation' } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="submission-worker-status"]').text()).toBe('等待最终确认')
+    expect(wrapper.get('[data-test="submission-current-step"]').text()).toBe('等待人工确认最终提交')
+    expect(wrapper.get('[data-test="submission-step-3"]').classes()).toContain('current')
+    expect(wrapper.get('[data-test="submission-step-0"]').classes()).toContain('complete')
+    expect(wrapper.text()).toContain('最终提交')
+  })
+
+  it('does not render automation completion for a manually accepted submission', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/submissions/submission-1/tasks/latest') return success(config, null)
+      if (config.url === '/submissions/submission-1/history') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1/evidence') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1') {
+        return success(config, { ...submission, status: 'accepted' })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(SubmissionTaskDetail, {
+      props: { submission: { ...submission, status: 'accepted' } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="submission-workflow"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('人工登记')
+  })
+
+  it('keeps an unknown final outcome at final submit instead of completed', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/submissions/submission-1/tasks/latest') {
+        return success(config, task({ task_status: 'FAILED', current_step: 'SUBMISSION_UNKNOWN' }))
+      }
+      if (config.url === '/submissions/submission-1/history') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1/evidence') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1') {
+        return success(config, { ...submission, status: 'submission_unknown' })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(SubmissionTaskDetail, {
+      props: { submission: { ...submission, status: 'submission_unknown' } },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="submission-step-4"]').classes()).toContain('unknown')
+    expect(wrapper.get('[data-test="submission-step-5"]').classes()).not.toContain('complete')
+    expect(wrapper.text()).toContain('投稿结果待核查')
+  })
+
+  it.each([
+    ['submitted', 'SUCCEEDED', 'RECONCILED_SUBMITTED', '人工核查确认已提交', true],
+    ['preparing', 'FAILED', 'RECONCILED_NOT_SUBMITTED', '人工核查确认未提交', false],
+  ] as const)('shows reconciliation as a localized resolved outcome', async (business, taskStatus, step, expected, completed) => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/submissions/submission-1/tasks/latest') {
+        return success(config, task({ task_status: taskStatus, current_step: step }))
+      }
+      if (config.url === '/submissions/submission-1/history') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1/evidence') return success(config, { items: [] })
+      if (config.url === '/submissions/submission-1') {
+        return success(config, { ...submission, status: business })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(SubmissionTaskDetail, {
+      props: { submission: { ...submission, status: business } },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain(expected)
+    expect(wrapper.text()).not.toContain(step)
+    expect(wrapper.get('[data-test="submission-step-5"]').classes().includes('complete')).toBe(completed)
+    if (!completed) {
+      expect(wrapper.get('[data-test="submission-step-4"]').classes()).toContain('current')
+      expect(wrapper.get('[data-test="submission-step-4"]').classes()).not.toContain('unknown')
+    }
+  })
 })

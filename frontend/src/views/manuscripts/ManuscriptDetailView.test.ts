@@ -939,4 +939,143 @@ describe('ManuscriptDetailView', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('尚未在该期刊注册并完成验证')
     expect(wrapper.find('[data-test="submission-submission-1"]').exists()).toBe(false)
   })
+
+  it('refreshes journal options when opening the add-target-journal dialog', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    let journalCalls = 0
+    const newJournal = {
+      ...journals[0],
+      id: 'journal-new',
+      name: 'Journal Newly Added',
+    }
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/journals') {
+        journalCalls += 1
+        const items = journalCalls === 1 ? [journals[0]] : [journals[0], newJournal]
+        return success(config, { items, page: 1, page_size: 100, total: items.length })
+      }
+      if (config.method === 'get' && config.url === '/journals/journal-new/submission-portals') {
+        return success(config, {
+          items: [{
+            id: 'portal-new',
+            journal_id: 'journal-new',
+            platform_code: 'EDITORIAL_MANAGER',
+            final_url: 'https://journal-new.example/submit',
+          }],
+        })
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+    expect(wrapper.find('option[value="journal-new"]').exists()).toBe(false)
+
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await flushPromises()
+
+    expect(journalCalls).toBe(2)
+    expect(wrapper.find('option[value="journal-new"]').exists()).toBe(true)
+    await wrapper.get('[data-test="submission-journal"]').setValue('journal-new')
+    await flushPromises()
+    await wrapper.get('[data-test="submission-portal"]').setValue('portal-new')
+    expect(wrapper.get('[data-test="create-submission-submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('ignores a stale journal refresh and keeps the newest options', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    const fresh = { ...journals[0], id: 'journal-fresh', name: 'Fresh Journal' }
+    const stale = { ...journals[0], id: 'journal-stale', name: 'Stale Journal' }
+    let calls = 0
+    let staleConfig: InternalAxiosRequestConfig | undefined
+    let resolveStale: ((response: AxiosResponse) => void) | undefined
+    adapter.mockImplementation((config) => {
+      if (config.method === 'get' && config.url === '/journals') {
+        calls += 1
+        if (calls === 2) {
+          staleConfig = config
+          return new Promise<AxiosResponse>((resolve) => { resolveStale = resolve })
+        }
+        if (calls === 3) {
+          return Promise.resolve(success(config, {
+            items: [...journals, fresh],
+            page: 1,
+            page_size: 100,
+            total: journals.length + 1,
+          }))
+        }
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await wrapper.get('[data-test="submission-create-form"] button[type="button"]').trigger('click')
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await flushPromises()
+    resolveStale?.(success(staleConfig!, {
+      items: [stale], page: 1, page_size: 100, total: 1,
+    }))
+    await flushPromises()
+
+    expect(wrapper.find('option[value="journal-fresh"]').exists()).toBe(true)
+    expect(wrapper.find('option[value="journal-stale"]').exists()).toBe(false)
+  })
+
+  it('keeps previous journal options when a dialog refresh fails', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    let calls = 0
+    adapter.mockImplementation(async (config) => {
+      if (config.method === 'get' && config.url === '/journals') {
+        calls += 1
+        if (calls === 2) throw new Error('synthetic offline')
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find(`option[value="${journals[0].id}"]`).exists()).toBe(true)
+    expect(wrapper.text()).toContain('无法加载期刊列表')
+  })
+
+  it('does not let the initial journal load overwrite a newer dialog refresh', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    const fresh = { ...journals[0], id: 'journal-initial-race', name: 'Initial Race Fresh Journal' }
+    let calls = 0
+    let initialConfig: InternalAxiosRequestConfig | undefined
+    let resolveInitial: ((response: AxiosResponse) => void) | undefined
+    adapter.mockImplementation((config) => {
+      if (config.method === 'get' && config.url === '/journals') {
+        calls += 1
+        if (calls === 1) {
+          initialConfig = config
+          return new Promise<AxiosResponse>((resolve) => { resolveInitial = resolve })
+        }
+        return Promise.resolve(success(config, {
+          items: [...journals, fresh],
+          page: 1,
+          page_size: 100,
+          total: journals.length + 1,
+        }))
+      }
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="add-submission"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('option[value="journal-initial-race"]').exists()).toBe(true)
+
+    resolveInitial?.(success(initialConfig!, {
+      items: journals, page: 1, page_size: 100, total: journals.length,
+    }))
+    await flushPromises()
+
+    expect(wrapper.find('option[value="journal-initial-race"]').exists()).toBe(true)
+  })
 })

@@ -40,7 +40,6 @@ router = APIRouter(prefix="/api/v1", tags=["submissions"])
 @router.get(
     "/submissions/{submission_id}",
     response_model=SubmissionResponse,
-    response_model_exclude_none=True,
 )
 def get_submission(
     request: Request,
@@ -180,7 +179,6 @@ def confirm_submission(
 @router.post(
     "/submissions/{submission_id}/reconcile",
     response_model=SubmissionResponse,
-    response_model_exclude_none=True,
 )
 def reconcile_submission(
     request: Request,
@@ -248,7 +246,6 @@ def resume_submission(
 @router.post(
     "/submissions/{submission_id}/transitions",
     response_model=SubmissionResponse,
-    response_model_exclude_none=True,
 )
 def transition_submission(
     request: Request,

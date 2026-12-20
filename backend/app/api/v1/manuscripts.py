@@ -128,7 +128,6 @@ def archive_manuscript(
 @router.get(
     "/manuscripts/{manuscript_id}/submissions",
     response_model=SubmissionPage,
-    response_model_exclude_none=True,
 )
 def list_submissions(
     request: Request,
@@ -147,7 +146,6 @@ def list_submissions(
 @router.post(
     "/manuscripts/{manuscript_id}/submissions",
     response_model=SubmissionResponse,
-    response_model_exclude_none=True,
     status_code=201,
 )
 def create_submission(

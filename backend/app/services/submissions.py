@@ -162,9 +162,21 @@ class SubmissionService:
                 "created_by",
             )
         }
+        latest_task = self.db.scalar(
+            select(SubmissionTask)
+            .where(SubmissionTask.submission_id == submission.id)
+            .order_by(SubmissionTask.created_at.desc(), SubmissionTask.id.desc())
+            .limit(1)
+        )
         values.update(
             journal_name=journal.name,
             publisher_name=publisher.name,
+            latest_task_status=(
+                latest_task.task_status if latest_task is not None else None
+            ),
+            latest_task_step=(
+                latest_task.current_step if latest_task is not None else None
+            ),
             automation_enabled=(
                 get_settings().submission_em_automation_enabled
                 and portal.platform_code == "EDITORIAL_MANAGER"

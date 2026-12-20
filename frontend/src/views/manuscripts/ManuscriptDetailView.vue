@@ -6,7 +6,7 @@ import { listAuthors, type AuthorResponse } from '../../api/authors'
 import { getSafeRequestId } from '../../api/client'
 import { downloadFile, listFiles, type ManuscriptFile } from '../../api/files'
 import type { JournalOption } from '../../api/identification'
-import { listJournals } from '../../api/journals'
+import { listJournals, type JournalResponse } from '../../api/journals'
 import {
   createManuscriptVersion,
   archiveManuscript,
@@ -115,6 +115,8 @@ const showPreview = ref(false)
 const fileError = ref('')
 const submissions = ref<Submission[]>([])
 const journalOptions = ref<JournalOption[]>([])
+const journalsLoading = ref(false)
+let journalRefreshSequence = 0
 const submissionBusy = ref(false)
 const submissionError = ref('')
 const showSubmissionCreate = ref(false)
@@ -232,6 +234,43 @@ function clearWorkspace(): void {
   confirmationContext.value = null
 }
 
+function toJournalOption(journal: JournalResponse): JournalOption {
+  return {
+    id: journal.id,
+    publisher_id: journal.publisher_id,
+    name: journal.name,
+    issn: journal.issn ?? null,
+    eissn: journal.eissn ?? null,
+    website_url: journal.website_url ?? null,
+  }
+}
+
+async function fetchJournalOptions(): Promise<JournalOption[]> {
+  const journalPage = await fetchAllPages((page, pageSize) => listJournals({
+    page, page_size: pageSize, sort: 'name', order: 'asc',
+  }))
+  return journalPage.items.map(toJournalOption)
+}
+
+async function refreshJournalOptions(): Promise<void> {
+  const sequence = ++journalRefreshSequence
+  journalsLoading.value = true
+  try {
+    const items = await fetchJournalOptions()
+    if (sequence === journalRefreshSequence) {
+      journalOptions.value = items
+    }
+  } catch (error) {
+    if (sequence === journalRefreshSequence && showSubmissionCreate.value) {
+      submissionError.value = safeError(error, '无法加载期刊列表。')
+    }
+  } finally {
+    if (sequence === journalRefreshSequence) {
+      journalsLoading.value = false
+    }
+  }
+}
+
 async function loadWorkspace(): Promise<void> {
   const manuscriptId = props.manuscriptId
   const sequence = ++loadSequence
@@ -244,6 +283,7 @@ async function loadWorkspace(): Promise<void> {
     if (!isCurrent(sequence)) return
     manuscript.value = result
     syncMetadata(result)
+    const journalSequence = journalRefreshSequence
     const [versionPage, authors, submissionPage, journalPage] = await Promise.all([
       fetchAllPages((page, pageSize) => listManuscriptVersions(
         manuscriptId, { page, page_size: pageSize },
@@ -254,22 +294,15 @@ async function loadWorkspace(): Promise<void> {
       fetchAllPages((page, pageSize) => listSubmissions(
         manuscriptId, { page, page_size: pageSize },
       )),
-      fetchAllPages((page, pageSize) => listJournals({
-        page, page_size: pageSize, sort: 'name', order: 'asc',
-      })),
+      fetchJournalOptions(),
     ])
     if (!isCurrent(sequence)) return
     versions.value = versionPage.items
     authorOptions.value = authors.items
     submissions.value = submissionPage.items
-    journalOptions.value = journalPage.items.map((journal) => ({
-      id: journal.id,
-      publisher_id: journal.publisher_id,
-      name: journal.name,
-      issn: journal.issn ?? null,
-      eissn: journal.eissn ?? null,
-      website_url: journal.website_url ?? null,
-    }))
+    if (journalSequence === journalRefreshSequence) {
+      journalOptions.value = journalPage
+    }
     await loadCurrentVersion(sequence, manuscriptId, result.current_version_id)
   } catch (error) {
     if (!isCurrent(sequence)) return
@@ -468,6 +501,7 @@ function openSubmissionCreate(): void {
   submissionError.value = ''
   submissionFormKey.value += 1
   showSubmissionCreate.value = true
+  void refreshJournalOptions()
 }
 
 function openSubmissionStatus(submission: Submission): void {
@@ -925,6 +959,7 @@ watch(() => props.manuscriptId, () => {
           :key="submissionFormKey"
           :author-id="manuscript.owner_author_id"
           :journals="journalOptions"
+          :journals-loading="journalsLoading"
           :submitting="submissionBusy"
           @submit="saveSubmission"
           @cancel="showSubmissionCreate = false"

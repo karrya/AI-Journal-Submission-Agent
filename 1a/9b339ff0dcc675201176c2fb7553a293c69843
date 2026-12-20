@@ -1,0 +1,69 @@
+backend/app/repositories/submissions.py
+  s_58e92662486aab::t_28cb3b45b2e57c 3-4,24-53,161-180,182-185,190,198-201,207
+backend/app/schemas/submissions.py
+  s_58e92662486aab::t_2b30d1c40d73a5 181-182
+backend/app/services/submissions.py
+  s_ebf7137ceb02e0::t_b6e7e20f2fa9cd 165-170,174-179
+backend/tests/test_submission_account_create_gate.py
+  s_58e92662486aab::t_aafed0ce029dc0 13,15,17,64-89,184-187,352-410
+backend/tests/test_submission_service.py
+  s_58e92662486aab::t_a82e6f44f7edd0 14,18,84-163
+backend/tests/test_submissions_api.py
+  s_58e92662486aab::t_b863e29cb91c31 49-50
+docs/api/v0.1-openapi.json
+  s_58e92662486aab::t_924e576c3af4c3 21256-21277
+docs/superpowers/plans/2026-12-20-submission-progress-experience.md
+  s_58e92662486aab::t_225b5acca344cb 1-809
+frontend/src/api/submissions.ts
+  s_ebf7137ceb02e0::t_c2da3451ceb27e 21-22
+frontend/src/components/SubmissionAutomation.test.ts
+  s_58e92662486aab::t_9eb66a68c533de 311-404
+frontend/src/components/SubmissionCreateForm.test.ts
+  s_58e92662486aab::t_f5482f49c10280 120-178
+frontend/src/components/SubmissionCreateForm.vue
+  s_58e92662486aab::t_1f91ada73022e1 9,14,17,36-37,100-101,113
+frontend/src/components/SubmissionList.test.ts
+  s_58e92662486aab::t_a7899a794f63c9 35,115-150
+frontend/src/components/SubmissionList.vue
+  s_58e92662486aab::t_852a699d80ba4c 5,49-61,97,111,135
+frontend/src/components/SubmissionTaskDetail.vue
+  s_58e92662486aab::t_7bfbf5cf548b04 18-23,55-94,188-199,201-203,208-219,245,258-273
+frontend/src/utils/display.ts
+  s_58e92662486aab::t_d3010bc83ae9c0 70-104
+frontend/src/utils/submissionPortals.test.ts
+  s_58e92662486aab::t_e6a9bd2db8f295 1-74
+frontend/src/utils/submissionPortals.ts
+  s_58e92662486aab::t_8c3c5c016aa4a5 1-59
+frontend/src/utils/submissionProgress.test.ts
+  s_58e92662486aab::t_5e374e1f2105f6 1-112
+frontend/src/utils/submissionProgress.ts
+  s_58e92662486aab::t_83d7d3e54a9da9 1-168
+frontend/src/views/manuscripts/ManuscriptDetailView.test.ts
+  s_58e92662486aab::t_2c3c991ba28eac 942-1080
+frontend/src/views/manuscripts/ManuscriptDetailView.vue
+  s_58e92662486aab::t_f5e787b2c95e2f 9,118-119,237-273,286,297,303-305,504,962
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612172125.163",
+  "base_commit_sha": "1a9b339ff0dcc675201176c2fb7553a293c69843",
+  "prompts": {},
+  "sessions": {
+    "s_58e92662486aab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43272c8b-73eb-4d6f-a369-1d1e5826e02b",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_ebf7137ceb02e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "944f4e5a-dc68-45d1-8c5e-0cdca444d605",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

@@ -1,0 +1,237 @@
+README.md
+  s_9b6e511b923c8d::t_129179fa6f2612 74
+backend/app/api/v1/contract_manifest.py
+  s_16cb037fd5cdf4::t_5b71d59b34d464 49-53
+backend/app/api/v1/registration.py
+  s_16cb037fd5cdf4::t_7dcbb07829c386 43,316,748-766
+backend/app/automation/manual_browser.py
+  s_ebf7137ceb02e0::t_7ab15342981903 22-26,56-64,144-239,244-261,270,288,386-401,424-435,440,450-456,474-480,499-511,527-534,539,543,548-554,569,571-575,578-581,583-584,595-604,612,718-728,869-871,886
+backend/app/automation/registration_actions.py
+  s_ebf7137ceb02e0::t_0e8feb7fef7c3a 13-14,23-24,26
+backend/app/automation/registration_ai.py
+  s_ebf7137ceb02e0::t_dc99e32aac38f5 21-24,30,37-51,57-58,61-63,95,103,152-156,165,177-182,186-193,254,288-302,313,342,367-373,447,482-488,495-496,511-587,589,596-606
+backend/app/automation/registration_browser.py
+  s_ebf7137ceb02e0::t_ab722d873d31b1 4,11-44,46,57-182,186-268,272-273,278-307,317,319-332,334-344,387,392,408,414-415,420,465-480,520-535,543,549,566,581-585,589-761,763,768-781,786-796,819-847,851-856,858-861,874-887,889-952,960-963,976-990,996,999-1000,1019,1051,1053-1055,1071-1079,1086,1114,1150,1163,1173-1181,1187,1193
+backend/app/automation/registration_completion.py
+  s_ebf7137ceb02e0::t_15fe8c766e7bb8 20-30,70,219-227
+backend/app/automation/registration_data.py
+  s_16cb037fd5cdf4::t_084f3831b67a95 235,239-241,244,246-249,252,255-256,259-270,272-276,279-293
+backend/app/automation/registration_executor.py
+  s_ebf7137ceb02e0::t_9dddb540672346 2,22-33,62-73,79-82,87,145-157,161-172,182-184,209-216,220,233,257-264,268,281,285-289,291,293,297,303-330,339-343
+backend/app/automation/registration_model.py
+  s_ebf7137ceb02e0::t_2ae26097bd4eaf 11-13,17-23
+backend/app/automation/registration_observation.py
+  s_ebf7137ceb02e0::t_dc1df65f6578dd 12-13,34,80-90,113-129,145-147
+backend/app/automation/registration_preflight.py
+  s_16cb037fd5cdf4::t_fe745d856e7cd5 138-154
+backend/app/core/config.py
+  s_ebf7137ceb02e0::t_02cd26c6378228 36-39,46
+backend/app/crawlers/browser.py
+  s_16cb037fd5cdf4::t_1a2bafd0f5d573 2-3,5-8,10-11,15-92,120-123,137,143,151,158,191,196,215-303,307-409
+backend/app/crawlers/html_parser.py
+  s_16cb037fd5cdf4::t_89f47f8b966f0b 3,20,86-89,91-114,123-154,163-165,174-176,178-186,188-189,191,193-198,204-205,212
+backend/app/crawlers/url_security.py
+  s_16cb037fd5cdf4::t_55ad4d2a0feffe 197-202,204-207,231-236,242
+backend/app/main.py
+  s_16cb037fd5cdf4::t_d9a464def5da8a 80,215-217,547
+backend/app/models/authors.py
+  s_16cb037fd5cdf4::t_ca1606bbc37a5f 67-75
+backend/app/schemas/authors.py
+  s_16cb037fd5cdf4::t_3aa50325fb0619 87-98,133-141,172-180,217-225,255-263,329-337
+backend/app/schemas/files.py
+  s_9b6e511b923c8d::t_d8f355aeb1c5b4 12,18
+backend/app/schemas/manuscript_pipeline.py
+  s_9b6e511b923c8d::t_601556b644a817 15-16,18,284-315,378-379,381
+backend/app/schemas/registration.py
+  s_16cb037fd5cdf4::t_4a616cc6a0d282 85-89,161-163
+backend/app/services/author_profile_parser.py
+  s_16cb037fd5cdf4::t_6893c2ded938c4 79-125,191-269,687-803,808-823,858-878
+backend/app/services/authors.py
+  s_16cb037fd5cdf4::t_2e41caad3dd438 385-390,394-399
+backend/app/services/discovery_providers.py
+  s_16cb037fd5cdf4::t_5e72b993389e76 9-11,75-78,260
+backend/app/services/document_rendering.py
+  s_9b6e511b923c8d::t_217c470a6d687b 22,24,29,33,40,157-304,490,494-495,500-505,508-509,518-520,522-523,571
+backend/app/services/document_templates.py
+  s_9b6e511b923c8d::t_7d5b5e1c4a7ff0 1,10,15,29-30,91-152,166-169,294-295,297,326-329,331-338
+backend/app/services/identification.py
+  s_16cb037fd5cdf4::t_bb7e98be6fead5 591-592
+backend/app/services/manuscript_documents.py
+  s_9b6e511b923c8d::t_42a55486c879db 22,53-54,56,303,328
+backend/app/services/manuscript_generation.py
+  s_9b6e511b923c8d::t_a08b2d7441584b 73-74,76,155-158,289-297
+backend/app/services/network_identification.py
+  s_16cb037fd5cdf4::t_9735210968bb9c 169-177,380,382,385-388,395-397,430-453
+backend/app/services/registration.py
+  s_16cb037fd5cdf4::t_5cbe12f74b4f40 47,78,1022-1084
+backend/app/services/registration_admission.py
+  s_9b6e511b923c8d::t_aef7a6646ee7e7 25-27,33-34
+backend/app/services/registration_workflow.py
+  s_ebf7137ceb02e0::t_2f8e42486d2e54 333,358-368,371,391
+backend/app/workers/run_registration_worker.py
+  s_ebf7137ceb02e0::t_431a33001bf8cb 78-80,86
+backend/tests/conftest.py
+  s_9b6e511b923c8d::t_ffef903e184434 581
+backend/tests/test_author_profile_migration.py
+  s_16cb037fd5cdf4::t_f8d2bdc20c3884 111-126
+backend/tests/test_author_profile_parser.py
+  s_16cb037fd5cdf4::t_f9a2ce42efeea7 148-191,320-321
+backend/tests/test_author_profiles_api.py
+  s_16cb037fd5cdf4::t_a6dc447ea32469 37-45,96-102,188-189
+backend/tests/test_browser_security.py
+  s_16cb037fd5cdf4::t_20854ea9202d7f 7,60-62,70,74,81-137,173-235,248-249,257,260-280,289-318,321-365,374-376,379-386,397-398
+backend/tests/test_contract_manifest.py
+  s_16cb037fd5cdf4::t_567f0b5e5d8c75 95
+backend/tests/test_discovery_providers.py
+  s_16cb037fd5cdf4::t_065356a4abc30c 38-39,70-76,157
+backend/tests/test_html_discovery.py
+  s_16cb037fd5cdf4::t_ed6db4d92529f4 24-75,86-87,100-135
+backend/tests/test_manuscript_documents_api.py
+  s_9b6e511b923c8d::t_453caeb8ec70fe 108-109
+backend/tests/test_manuscript_generation_worker.py
+  s_9b6e511b923c8d::t_195265b79f3b71 119,284-286,323,475-477
+backend/tests/test_manuscript_pipeline_acceptance.py
+  s_9b6e511b923c8d::t_5cc0a2a2e158f9 117-118
+backend/tests/test_manuscript_pipeline_schema.py
+  s_9b6e511b923c8d::t_7236518d48466f 28-29,31
+backend/tests/test_network_identification_api.py
+  s_16cb037fd5cdf4::t_ce94c9aac69e62 224-262
+backend/tests/test_network_identification_pipeline.py
+  s_16cb037fd5cdf4::t_82101eabd1ec21 34-41,152-179,306-307,315,336-377,424,432-435,484,498-501,514-515,519-620
+backend/tests/test_registration_accounts_api.py
+  s_9b6e511b923c8d::t_044a83bb3cda41 53
+backend/tests/test_registration_admission.py
+  s_9b6e511b923c8d::t_2fe3b9e644e9fd 40,123,129-130,132,135-138,140-149,155-159
+backend/tests/test_registration_ai.py
+  s_ebf7137ceb02e0::t_56a8468d18cf50 177-321,976-1016,1385,1496-1543,1560-2042
+backend/tests/test_registration_api.py
+  s_9b6e511b923c8d::t_12285c43e62f4a 60,196-224
+backend/tests/test_registration_automation_preflight.py
+  s_16cb037fd5cdf4::t_fccc4b4bba8ec3 47-110
+backend/tests/test_registration_browser_hardening.py
+  s_ebf7137ceb02e0::t_ad22c9867993ba 123-156,231-292,479-841
+backend/tests/test_registration_config.py
+  s_ebf7137ceb02e0::t_c8b85c1104dcab 36-44
+backend/tests/test_registration_confirmation.py
+  s_9b6e511b923c8d::t_38cc799fe91fc6 38
+backend/tests/test_registration_data.py
+  s_16cb037fd5cdf4::t_22352fb855618e 72,142-186
+backend/tests/test_registration_handoff_api.py
+  s_ebf7137ceb02e0::t_0101dcf54b0ec2 174-221,341-360
+backend/tests/test_registration_manual_browser.py
+  s_ebf7137ceb02e0::t_dd10a5a0d3e0aa 4,40,56-58,89-97,99,104-165,168-173,379-442,586-757
+backend/tests/test_registration_repository.py
+  s_9b6e511b923c8d::t_3ec755faf42e39 47,165,170-174
+backend/tests/test_registration_safety_regressions.py
+  s_16cb037fd5cdf4::t_2182bea5854f57 406-418
+backend/tests/test_registration_schema.py
+  s_16cb037fd5cdf4::t_a591f23645e4de 46
+backend/tests/test_registration_service.py
+  s_ebf7137ceb02e0::t_194c3994048e92 77,358,368
+backend/tests/test_registration_worker.py
+  s_9b6e511b923c8d::t_8b35d73c8ae447 69
+backend/tests/test_schema_constraints.py
+  s_16cb037fd5cdf4::t_55b6659cba70a3 672,786
+backend/tests/test_submission_schema.py
+  s_16cb037fd5cdf4::t_0a6529c1e38c0e 35
+backend/tests/test_url_security.py
+  s_16cb037fd5cdf4::t_bbf006ddffc90b 226-246
+docs/acceptance-author-profile-import.md
+  s_16cb037fd5cdf4::t_2b66f4fe32582f 117-125
+docs/api/v0.1-openapi.json
+  s_58e92662486aab::t_fb6f367a7bd51c 8740-8824,11284-11398,12013-12031,12033-12043,12045,12048-12049,12055,12057-12065,12067,12069-12079,12081-12171,12466-12580,12947-13061,13318-13434,13438,13444,13446,13456,13458,13468,13470,13480,13482,13492,13494,13498,13504,13506,13509,13515,13925-14039,14376-14490,15530-15531,15533,15940,15946,21064-21090
+docs/network-discovery.md
+  s_16cb037fd5cdf4::t_235127593975ed 14,71,86
+frontend/src/App.test.ts
+  s_8d2181d2c462ae::t_76a70ae7d914cf 54
+frontend/src/App.vue
+  s_8d2181d2c462ae::t_28babd426f9a6d 22
+frontend/src/api/authors.ts
+  s_16cb037fd5cdf4::t_400eae854419f4 22,80-88,133-141,173-181
+frontend/src/api/files.ts
+  s_9b6e511b923c8d::t_dfb145bfafec28 8,14
+frontend/src/api/manuscriptPipeline.ts
+  s_9b6e511b923c8d::t_cccb759b304da1 4
+frontend/src/api/registration.ts
+  s_16cb037fd5cdf4::t_be732097a38623 233-242
+frontend/src/components/AuthorForm.test.ts
+  s_16cb037fd5cdf4::t_f23d92d7fe2d68 3,183-208,356-379
+frontend/src/components/AuthorForm.vue
+  s_16cb037fd5cdf4::t_567dc145235146 72-80,125-133,181-182,251-261,293-304,318-321,326-337,393
+frontend/src/components/AuthorProfileImport.test.ts
+  s_16cb037fd5cdf4::t_fc7e38a522c51b 41-48,121-126
+frontend/src/components/AuthorProfileImport.vue
+  s_16cb037fd5cdf4::t_996dd29edc8d2d 40-48
+frontend/src/components/RegistrationHandoffDialog.vue
+  s_16cb037fd5cdf4::t_bd2b2a5bfc4a08 47-48
+frontend/src/components/authorFormState.ts
+  s_16cb037fd5cdf4::t_017ab2c1a9e41e 1,26-34,70-78,117-125
+frontend/src/components/manuscripts/DocumentEditor.test.ts
+  s_9b6e511b923c8d::t_6a2a33320e184a 85-120
+frontend/src/components/manuscripts/DocumentEditor.vue
+  s_9b6e511b923c8d::t_a4f4821f9d4033 7,37-47,108-150
+frontend/src/components/manuscripts/DocumentGrid.test.ts
+  s_9b6e511b923c8d::t_00c83878f0ce42 3,6-13,17,29-30,39,41,48
+frontend/src/components/manuscripts/DocumentGrid.vue
+  s_9b6e511b923c8d::t_89a0f5de55bfd8 14-15,20-21,23
+frontend/src/test/manuscriptDocuments.ts
+  s_9b6e511b923c8d::t_76184c120afd79 6-16,22-27,73
+frontend/src/utils/display.ts
+  s_58e92662486aab::t_ec4ea338946509 139,145
+frontend/src/views/authors/AuthorDetailView.test.ts
+  s_ebf7137ceb02e0::t_1004acedbcd312 275-325
+frontend/src/views/authors/AuthorDetailView.vue
+  s_ebf7137ceb02e0::t_cfa2942025db74 149,178-179,183-200
+frontend/src/views/registration/RegistrationView.test.ts
+  s_16cb037fd5cdf4::t_61a0ae2f0a48a4 224,230-233,431-467,549-577
+frontend/src/views/registration/RegistrationView.vue
+  s_16cb037fd5cdf4::t_655a8dd7e30d32 29,79,81-96,170,181,365-367,475,573,600-602,786,834-841,844,856,860-863,866-869,871-878,1057,1339-1344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612172125.163",
+  "base_commit_sha": "fb7707125074dbe6e75cb56e15cbfd16c50c37bb",
+  "prompts": {},
+  "sessions": {
+    "s_16cb037fd5cdf4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1400de43-ff0f-4ece-8522-d00bf2e99f25",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_58e92662486aab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43272c8b-73eb-4d6f-a369-1d1e5826e02b",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_8d2181d2c462ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff2a2e17-d698-4c6d-b11b-c0b30193ea08",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_9b6e511b923c8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb0ff1bf-86f0-45d7-a8e4-3a855a5b2976",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    },
+    "s_ebf7137ceb02e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "944f4e5a-dc68-45d1-8c5e-0cdca444d605",
+        "model": "unknown"
+      },
+      "human_author": "kevin_v <kevin_v@didiglobal.com>"
+    }
+  }
+}

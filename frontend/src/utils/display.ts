@@ -94,6 +94,20 @@ export const SUBMISSION_TASK_STEP_LABELS: Readonly<Record<string, string>> = {
   ACCOUNT_LOGIN_FAILED: '账号登录失败',
   WAITING_FOR_ACCOUNT_REGISTRATION: '等待账号注册/验证',
   ACCOUNT_REGISTRATION_RECHECK_REQUIRED: '账号注册状态待复核',
+  AUTHENTICATE: '正在登录投稿账号',
+  START_OR_RESTORE_DRAFT: '正在创建或恢复投稿草稿',
+  EDIT_METADATA: '正在填写稿件信息',
+  EDIT_AUTHORS: '正在填写作者信息',
+  UPLOAD_FILES: '正在上传并核对文件',
+  ADDITIONAL_REQUIREMENTS: '正在处理期刊附加要求',
+  REVIEW: '正在核对投稿页面',
+  HANDOFF_DATA_INCOMPLETE: '缺少投稿所需资料',
+  HANDOFF_FORM_CHANGED: '投稿页面需要人工复核',
+  HANDOFF_CAPTCHA: '需要人工完成验证码',
+  HANDOFF_MFA: '需要人工完成多因素验证',
+  HANDOFF_TERMS_NOT_AUTHORIZED: '需要人工确认声明或条款',
+  HANDOFF_TRUST_EXPANSION_REQUIRED: '需要确认额外受信域名',
+  HANDOFF_AMBIGUOUS_MAPPING: '字段或选项需要人工确认',
 }
 
 export const SUBMISSION_HISTORY_SOURCE_LABELS: Readonly<Record<string, string>> = {

@@ -46,6 +46,13 @@ export interface SubmissionCreate {
   notes?: string | null
 }
 
+export interface SubmissionStartPayload {
+  journal_id: string
+  portal_id?: string
+  journal_account_id?: string
+  idempotency_key: string
+}
+
 export interface SubmissionTransition {
   target: SubmissionStatus
   note: string
@@ -134,8 +141,11 @@ export interface SubmissionConfirmationContext {
     journal_id?: string
     journal_name?: string
     portal_id?: string
+    review_excerpt?: string
+    review_authors?: string[] | null
+    review_files?: string[] | null
     authors?: ManuscriptAuthor[]
-    files?: Array<{ purpose: string; sha256: string }>
+    files?: Array<{ purpose: string; sha256: string; filename?: string; file_id?: string }>
     declarations?: Record<string, boolean>
     [key: string]: unknown
   }
@@ -166,6 +176,17 @@ export async function createSubmission(
   payload: SubmissionCreate,
 ): Promise<Submission> {
   const response = await api.post<Submission>(`/manuscripts/${manuscriptId}/submissions`, payload)
+  return response.data
+}
+
+export async function startUniversalSubmission(
+  manuscriptId: string,
+  payload: SubmissionStartPayload,
+): Promise<SubmissionTask> {
+  const response = await api.post<SubmissionTask>(
+    `/manuscripts/${manuscriptId}/ai-submissions`,
+    payload,
+  )
   return response.data
 }
 

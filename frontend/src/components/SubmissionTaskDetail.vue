@@ -52,7 +52,10 @@ const snapshotTitle = computed(() => {
   const title = task.value?.metadata_snapshot.title
   return typeof title === 'string' ? title : '—'
 })
-const WORKFLOW_STEPS = ['添加目标', '冻结材料', '自动准备', '人工确认', '最终提交', '投稿完成']
+const LEGACY_WORKFLOW_STEPS = ['添加目标', '冻结材料', '自动准备', '人工确认', '最终提交', '投稿完成']
+const UNIVERSAL_WORKFLOW_STEPS = ['选择期刊', 'AI 投递', '最终确认', '最终提交', '投稿完成']
+const isUniversal = computed(() => task.value?.adapter_code === 'UNIVERSAL_AI')
+const workflowSteps = computed(() => isUniversal.value ? UNIVERSAL_WORKFLOW_STEPS : LEGACY_WORKFLOW_STEPS)
 const progress = computed(() => deriveSubmissionProgress(business.value.status, task.value))
 const workerStatusText = computed(() => progress.value.workerStatusText)
 const currentStepText = computed(() => progress.value.currentStepText)
@@ -69,6 +72,16 @@ function workflowStepState(index: number): { className: string; marker: string; 
   if (index > current) return { className: 'pending', marker: String(index + 1), label: '未开始' }
   if (progress.value.attention) {
     return { className: 'unknown', marker: '!', label: progress.value.summary }
+  }
+  if (isUniversal.value) {
+    const labels = [
+      '已选择目标期刊',
+      currentStepText.value !== '—' ? currentStepText.value : 'AI 投递中',
+      '等待最终确认',
+      currentStepText.value !== '—' ? currentStepText.value : '正在最终提交',
+      '投稿完成',
+    ]
+    return { className: 'current', marker: '●', label: labels[index] }
   }
   if (index === 0) return { className: 'current', marker: '●', label: '等待准备' }
   if (index === 1) return { className: 'current', marker: '●', label: '准备冻结材料' }
@@ -185,9 +198,15 @@ onBeforeUnmount(() => {
 
 <template>
   <section data-test="submission-task-detail" class="stacked-form" aria-label="投稿自动化任务">
-    <ol v-if="progress.mode === 'automation'" class="workflow-steps" data-test="submission-workflow" aria-label="投稿工作流步骤">
+    <ol
+      v-if="progress.mode === 'automation'"
+      class="workflow-steps"
+      data-test="submission-workflow"
+      aria-label="投稿工作流步骤"
+      :style="{ gridTemplateColumns: `repeat(${workflowSteps.length}, minmax(0, 1fr))` }"
+    >
       <li
-        v-for="(step, index) in WORKFLOW_STEPS"
+        v-for="(step, index) in workflowSteps"
         :key="step"
         :class="workflowStepState(index).className"
         :data-test="`submission-step-${index}`"
@@ -201,8 +220,8 @@ onBeforeUnmount(() => {
       <div><dt>投稿业务状态</dt><dd data-test="submission-business-status">{{ displayText(SUBMISSION_STATUS_LABELS, business.status) }}</dd></div>
       <div><dt>Worker 状态</dt><dd data-test="submission-worker-status">{{ workerStatusText }}</dd></div>
       <div><dt>当前步骤</dt><dd data-test="submission-current-step">{{ currentStepText }}</dd></div>
-      <div><dt>冻结版本</dt><dd>{{ task?.manuscript_version_id || '—' }}</dd></div>
-      <div><dt>冻结标题</dt><dd>{{ snapshotTitle }}</dd></div>
+      <div><dt>{{ isUniversal ? '本次投递版本' : '冻结版本' }}</dt><dd>{{ task?.manuscript_version_id || '—' }}</dd></div>
+      <div><dt>{{ isUniversal ? '本次投递标题' : '冻结标题' }}</dt><dd>{{ snapshotTitle }}</dd></div>
       <div><dt>材料摘要</dt><dd><code>{{ task?.payload_hash || '—' }}</code></dd></div>
     </dl>
     <p v-if="progress.mode === 'business'" class="form-hint" data-test="submission-business-only">
@@ -215,7 +234,7 @@ onBeforeUnmount(() => {
       {{ progress.summary }}
     </p>
     <p v-if="!task && business.status === 'planned'" class="form-hint" data-test="submission-no-task-hint">
-      当前目标尚未创建自动化任务；Editorial Manager 入口完成适配器验收后可点击“自动化准备”，其他平台目前走人工投稿。
+      当前目标尚未创建自动化任务；可从稿件工作区直接启动通用 AI 投递，旧 Editorial Manager 入口仍可使用原自动化准备。
     </p>
     <p v-if="task?.current_step?.includes('HANDOFF') || task?.task_status === 'NEEDS_MANUAL_ACTION'">
       请在 Worker 主机完成浏览器人工接管；远程网页不会打开或保存本地浏览器会话。
@@ -229,10 +248,10 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-if="task">
-      <h3>冻结作者</h3>
+      <h3>{{ isUniversal ? '本次作者清单' : '冻结作者' }}</h3>
       <ol><li v-for="(author, index) in task.authors_snapshot" :key="index">{{ author.display_name }}</li></ol>
-      <h3>冻结文件与哈希</h3>
-      <ul><li v-for="file in task.files || []" :key="file.purpose">
+      <h3>{{ isUniversal ? '本次文件清单与哈希' : '冻结文件与哈希' }}</h3>
+      <ul><li v-for="(file, index) in task.files || []" :key="`${file.purpose}-${index}`">
         {{ file.purpose }} · {{ file.original_filename }} · <code>{{ file.sha256 }}</code>
       </li></ul>
       <h3>声明</h3>

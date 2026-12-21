@@ -21,6 +21,23 @@ def test_exported_openapi_matches_generated_schema():
     assert json.loads(artifact.read_text(encoding="utf-8")) == app.openapi()
 
 
+def test_universal_ai_submission_route_uses_dedicated_contract():
+    operation = app.openapi()["paths"][
+        "/api/v1/manuscripts/{manuscript_id}/ai-submissions"
+    ]["post"]
+    assert operation["summary"] == "一键创建并启动通用 AI 投稿任务"
+    assert operation["requestBody"]["content"]["application/json"]["schema"][
+        "$ref"
+    ].endswith("/SubmissionStart")
+    assert operation["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ].endswith("/SubmissionTaskResponse")
+    assert "422" in operation["responses"]
+    assert app.openapi()["components"]["schemas"]["SubmissionStart"]["title"] == (
+        "通用 AI 投稿启动请求"
+    )
+
+
 def test_openapi_titles_are_localized_for_readers():
     document = app.openapi()
     untranslated = []

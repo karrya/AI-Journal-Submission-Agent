@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Event, Thread
 from typing import Any, cast
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from cryptography.fernet import InvalidToken
@@ -33,6 +34,7 @@ from app.automation.adapters import (
     SubmissionReceipt,
 )
 from app.automation.registry import AdapterRegistry
+from app.automation.submission_handoff import SubmissionHandoffRequested
 from app.core.errors import AppError
 from app.models import (
     Journal,
@@ -57,7 +59,7 @@ from app.services.credentials import (
     MacOSKeychainCredentialStore,
 )
 from app.services.storage import StorageService
-from app.services.submission_automation import require_em_automation_enabled
+from app.services.submission_automation import require_submission_automation_enabled
 from app.services.submission_evidence import SubmissionEvidenceService
 from app.services.submission_preparation import SubmissionPreparationService
 from app.services.submission_task_workflow import (
@@ -72,6 +74,17 @@ _AUDIT_FIELDS = frozenset(
     {"task_status", "current_step", "retryable", "retry_count", "error_code"}
 )
 _CHUNK_SIZE = 1024 * 1024
+_AGENT_CHECKPOINT_FIELDS = frozenset(
+    {
+        "schema_version",
+        "phase",
+        "action_count",
+        "draft_id",
+        "draft_url",
+        "portal_url",
+        "normalized_host",
+    }
+)
 
 
 class TaskCancelled(Exception):
@@ -85,6 +98,7 @@ class TaskLeaseLost(Exception):
 @dataclass
 class _Execution:
     adapter: SubmissionAdapter
+    adapter_code: str
     context: AdapterContext
     confirmation: SubmissionConfirmation | None
     expected_summary: dict[str, Any] | None
@@ -105,6 +119,7 @@ class SubmissionWorker:
         max_retry_delay_seconds: int = 300,
         retry_jitter_ratio: float = 0.2,
         max_retries: int = 3,
+        handoff_manager=None,
     ):
         if not 0 <= retry_jitter_ratio <= 1:
             raise ValueError("retry_jitter_ratio must be between 0 and 1")
@@ -125,6 +140,9 @@ class SubmissionWorker:
         self.retry_jitter_ratio = retry_jitter_ratio
         self.max_retries = max_retries
         self.workflow = SubmissionTaskWorkflowService()
+        self.handoff_manager = handoff_manager or getattr(
+            adapter_registry, "handoff_manager", None
+        )
 
     @staticmethod
     def _audit(
@@ -421,10 +439,37 @@ class SubmissionWorker:
                 code="ADAPTER_UNSUPPORTED",
             )
         try:
+            if (
+                task.adapter_code == "UNIVERSAL_AI"
+                and task.browser_handoff_id
+                and self.handoff_manager is None
+            ):
+                raise AdapterExecutionError(
+                    "submission handoff manager is unavailable",
+                    retryable=False,
+                    code="HANDOFF_SESSION_EXPIRED",
+                )
+            if (
+                task.adapter_code == "UNIVERSAL_AI"
+                and task.browser_handoff_id
+                and self.handoff_manager is not None
+            ):
+                resumed, session_state = self.handoff_manager.take(
+                    task.browser_handoff_id, worker_id=self.worker_id
+                )
+                if resumed is not None:
+                    return cast(SubmissionAdapter, resumed)
             registry = self.adapter_registry
             if isinstance(registry, AdapterRegistry):
                 registry = registry.for_portal(portal)
             adapter = registry.get(task.adapter_code, task.adapter_version)
+            if (
+                task.adapter_code == "UNIVERSAL_AI"
+                and task.browser_handoff_id
+                and self.handoff_manager is not None
+                and session_state is not None
+            ):
+                adapter.resume_session_state = session_state
         except AdapterExecutionError:
             raise
         except (KeyError, LookupError):
@@ -443,6 +488,8 @@ class SubmissionWorker:
 
     @staticmethod
     def _close_adapter(adapter: SubmissionAdapter) -> None:
+        if getattr(adapter, "detached", False):
+            return
         close = getattr(adapter, "close", None)
         if callable(close):
             try:
@@ -457,6 +504,62 @@ class SubmissionWorker:
             retryable=False,
             code="FILE_INTEGRITY_ERROR",
         )
+
+    def _persist_adapter_session(self, task_id: str, adapter) -> None:
+        if getattr(adapter, "detached", False):
+            return
+        browser = getattr(adapter, "browser", None)
+        read_state = getattr(browser, "storage_state", None)
+        if not callable(read_state):
+            return
+        try:
+            state = read_state()
+        except Exception:
+            return
+        if not isinstance(state, dict):
+            return
+        try:
+            with Session(bind=self.engine, expire_on_commit=False) as session:
+                task = session.get(SubmissionTask, str(task_id))
+                if task is None or task.adapter_code != "UNIVERSAL_AI":
+                    return
+                account = session.get(JournalAccount, task.journal_account_id)
+                if account is None or account.status != "active":
+                    return
+                expected_reference = getattr(
+                    adapter, "session_reference_at_start", account.session_ref
+                )
+                if account.session_ref != expected_reference:
+                    return
+                store = EncryptedSessionStore(
+                    self.credentials, storage_root=self.storage.root
+                )
+                new_reference = store.save(account.id, state)
+                now = utc_now()
+                reference_matches = (
+                    JournalAccount.session_ref.is_(None)
+                    if expected_reference is None
+                    else JournalAccount.session_ref == expected_reference
+                )
+                result = session.execute(
+                    update(JournalAccount)
+                    .where(
+                        JournalAccount.id == account.id,
+                        JournalAccount.status == "active",
+                        reference_matches,
+                    )
+                    .values(session_ref=new_reference, last_login_at=now)
+                )
+                if result.rowcount != 1:
+                    session.rollback()
+                    self.credentials.delete(new_reference)
+                    return
+                account.session_ref = new_reference
+                session.commit()
+                if expected_reference and expected_reference != new_reference:
+                    self.credentials.delete(expected_reference)
+        except Exception:
+            logger.warning("could not persist universal submission session", exc_info=True)
 
     def _copy_verified_upload(self, record: ManuscriptFile, snapshot: SubmissionFile, target: Path) -> FrozenUpload:
         if (
@@ -502,6 +605,79 @@ class SubmissionWorker:
             purpose=snapshot.purpose,
             filename=snapshot.original_filename,
             sha256=snapshot.sha256,
+            file_id=snapshot.id,
+        )
+
+    def save_agent_checkpoint(self, task_id: str, checkpoint: dict) -> None:
+        values = {
+            key: deepcopy(value)
+            for key, value in checkpoint.items()
+            if key in _AGENT_CHECKPOINT_FIELDS
+        }
+        if "action_count" in values and (
+            not isinstance(values["action_count"], int)
+            or isinstance(values["action_count"], bool)
+            or values["action_count"] < 0
+        ):
+            raise AdapterExecutionError(
+                "invalid AI checkpoint", retryable=False, code="AI_CHECKPOINT_INVALID"
+            )
+        with Session(bind=self.engine, expire_on_commit=False) as session:
+            task = session.get(SubmissionTask, str(task_id))
+            now = utc_now()
+            if task is None or task.worker_id != self.worker_id:
+                raise TaskLeaseLost()
+            if task.cancel_requested:
+                raise TaskCancelled()
+            if (
+                task.task_status != "PROCESSING"
+                or task.last_external_action is not None
+                or task.lease_expires_at is None
+                or task.lease_expires_at <= now
+            ):
+                raise TaskLeaseLost()
+            merged = {**deepcopy(task.checkpoint), **values}
+            result = session.execute(
+                update(SubmissionTask)
+                .where(
+                    SubmissionTask.id == task.id,
+                    SubmissionTask.worker_id == self.worker_id,
+                    SubmissionTask.task_status == "PROCESSING",
+                    SubmissionTask.cancel_requested.is_(False),
+                    SubmissionTask.last_external_action.is_(None),
+                    SubmissionTask.lease_expires_at > now,
+                )
+                .values(
+                    checkpoint=merged,
+                    lease_expires_at=now + timedelta(seconds=self.lease_seconds),
+                    last_heartbeat_at=now,
+                    last_activity_at=now,
+                )
+            )
+            if result.rowcount != 1:
+                session.rollback()
+                raise TaskLeaseLost()
+            session.commit()
+
+    @staticmethod
+    def _universal_portal_current(
+        task: SubmissionTask, portal: JournalSubmissionPortal
+    ) -> bool:
+        host = (urlsplit(portal.final_url).hostname or "").lower().rstrip(".")
+        allowed = {
+            str(item).lower().rstrip(".")
+            for item in (portal.adapter_allowed_domains or [])
+        }
+        return (
+            portal.support_status in {"SUPPORTED", "TESTING"}
+            and portal.verification_status == "VERIFIED"
+            and portal.access_status == "ACCESSIBLE"
+            and not portal.disabled_reason
+            and bool(host)
+            and host == (portal.normalized_host or "").lower().rstrip(".")
+            and task.checkpoint.get("portal_url") == portal.final_url
+            and task.checkpoint.get("normalized_host") == portal.normalized_host
+            and (not allowed or host in allowed)
         )
 
     def _build_execution(self, task_id: str) -> _Execution:
@@ -532,8 +708,18 @@ class SubmissionWorker:
                     or account.status != "active"
                     or account.portal_id != task.portal_id
                     or account.author_id != submission.author_id
-                    or portal.adapter_code != task.adapter_code
-                    or portal.adapter_version != task.adapter_version
+                    or (
+                        task.adapter_code != "UNIVERSAL_AI"
+                        and portal.adapter_version != task.adapter_version
+                    )
+                    or (
+                        task.adapter_code != "UNIVERSAL_AI"
+                        and portal.adapter_code != task.adapter_code
+                    )
+                    or (
+                        task.adapter_code == "UNIVERSAL_AI"
+                        and not self._universal_portal_current(task, portal)
+                    )
                 ):
                     raise AdapterExecutionError(
                         "frozen account or portal is no longer usable",
@@ -635,10 +821,21 @@ class SubmissionWorker:
                     portal_id=portal.id,
                     manuscript_version_id=task.manuscript_version_id,
                     session_state=session_state,
+                    task_id=task.id,
+                    checkpoint_callback=(
+                        lambda value: self.save_agent_checkpoint(task.id, value)
+                    ),
+                    final_submission_authorized=confirmation is not None,
+                    final_action_callback=(
+                        lambda: self._start_final_submit(task.id)
+                    ),
                 )
                 adapter = self._adapter(task, portal)
+                setattr(adapter, "worker_id", self.worker_id)
+                setattr(adapter, "session_reference_at_start", account.session_ref)
                 return _Execution(
                     adapter=adapter,
+                    adapter_code=task.adapter_code,
                     context=context,
                     confirmation=confirmation,
                     expected_summary=expected_summary,
@@ -856,6 +1053,7 @@ class SubmissionWorker:
                     **deepcopy(result.checkpoint),
                 }
                 task.external_evidence_ref = records[-1].id
+                task.browser_handoff_id = None
                 task.retryable = False
                 task.available_at = now
                 task.worker_id = None
@@ -1004,7 +1202,15 @@ class SubmissionWorker:
     def execute_claimed(self, task_id: str) -> None:
         execution: _Execution | None = None
         try:
-            require_em_automation_enabled()
+            with Session(bind=self.engine) as session:
+                adapter_code = session.scalar(
+                    select(SubmissionTask.adapter_code).where(
+                        SubmissionTask.id == str(task_id)
+                    )
+                )
+            if adapter_code is None:
+                return
+            require_submission_automation_enabled(adapter_code)
             execution = self._build_execution(str(task_id))
             with self._heartbeat(str(task_id)):
                 if execution.confirmation is None:
@@ -1014,7 +1220,8 @@ class SubmissionWorker:
                     self._save_preparation(str(task_id), result)
                 else:
                     expected_summary = execution.expected_summary
-                    self._start_final_submit(str(task_id))
+                    if execution.adapter_code != "UNIVERSAL_AI":
+                        self._start_final_submit(str(task_id))
                     receipt = execution.adapter.submit(
                         execution.context, deepcopy(expected_summary or {})
                     )
@@ -1028,25 +1235,48 @@ class SubmissionWorker:
             self._save_failure(
                 str(task_id), code="TASK_LEASE_LOST", retryable=False
             )
+        except SubmissionHandoffRequested as exc:
+            if exc.handoff_id:
+                self._save_handoff(str(task_id), exc)
+            else:
+                self._save_failure(
+                    str(task_id), code=exc.code, retryable=False
+                )
         except AdapterExecutionError as exc:
-            self._save_failure(
-                str(task_id), code=exc.code, retryable=exc.retryable
-            )
+            if not (
+                execution is not None
+                and execution.confirmation is not None
+                and self._save_preclick_failure(str(task_id), exc)
+            ):
+                self._save_failure(
+                    str(task_id), code=exc.code, retryable=exc.retryable
+                )
         except AppError as exc:
             self._save_failure(
                 str(task_id), code=exc.code, retryable=False
             )
         except Exception as exc:
-            logger.error(
+            logger.exception(
                 "submission task failed with %s task_id=%s",
                 type(exc).__name__,
                 task_id,
             )
-            self._save_failure(
-                str(task_id), code="SUBMISSION_EXECUTION_FAILED", retryable=False
+            execution_error = AdapterExecutionError(
+                "submission execution failed",
+                retryable=False,
+                code="SUBMISSION_EXECUTION_FAILED",
             )
+            if not (
+                execution is not None
+                and execution.confirmation is not None
+                and self._save_preclick_failure(str(task_id), execution_error)
+            ):
+                self._save_failure(
+                    str(task_id), code="SUBMISSION_EXECUTION_FAILED", retryable=False
+                )
         finally:
             if execution is not None:
+                self._persist_adapter_session(str(task_id), execution.adapter)
                 self._close_adapter(execution.adapter)
                 shutil.rmtree(execution.temporary_directory, ignore_errors=True)
 
@@ -1111,6 +1341,92 @@ class SubmissionWorker:
             task.current_step = "ACCOUNT_LOGIN_FAILED"
             task.retryable = False
             task.completed_at = None
+
+    def _save_preclick_failure(
+        self, task_id: str, error: AdapterExecutionError
+    ) -> bool:
+        with Session(bind=self.engine, expire_on_commit=False) as session:
+            task = session.scalar(
+                select(SubmissionTask)
+                .where(SubmissionTask.id == str(task_id))
+                .with_for_update()
+            )
+            if task is None or task.last_external_action is not None:
+                return False
+            self._ensure_owned(task)
+            now = utc_now()
+            task.task_status = "NEEDS_SUBMISSION_CONFIRMATION"
+            task.current_step = "AWAITING_FINAL_SUBMIT_CONFIRMATION"
+            task.browser_handoff_id = None
+            task.retryable = False
+            task.available_at = now
+            task.worker_id = None
+            task.lease_expires_at = None
+            task.last_heartbeat_at = now
+            task.last_activity_at = now
+            task.completed_at = None
+            task.error_code = error.code
+            task.error_message = "最终提交前校验未通过，请核对后重新确认"
+            self._audit(
+                session,
+                task,
+                action="submission.task.preclick_validation_failed",
+                result="failure",
+                before={"task_status": "PROCESSING", "current_step": "FINAL_SUBMIT_AUTHORIZED"},
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "retryable": False,
+                    "error_code": error.code,
+                },
+                error_code=error.code,
+            )
+            session.commit()
+            return True
+
+    def _save_handoff(
+        self, task_id: str, error: SubmissionHandoffRequested
+    ) -> None:
+        with Session(bind=self.engine, expire_on_commit=False) as session:
+            claimed = session.get(SubmissionTask, str(task_id))
+            if claimed is None:
+                return
+            self._lock_submission(session, claimed.submission_id)
+            task = session.scalar(
+                select(SubmissionTask)
+                .where(SubmissionTask.id == str(task_id))
+                .with_for_update()
+            )
+            if task is None:
+                raise TaskLeaseLost()
+            self._ensure_owned(task)
+            now = utc_now()
+            before = {"task_status": task.task_status, "current_step": task.current_step}
+            task.task_status = "NEEDS_MANUAL_ACTION"
+            task.current_step = error.code
+            task.browser_handoff_id = error.handoff_id
+            task.retryable = False
+            task.available_at = now
+            task.worker_id = None
+            task.lease_expires_at = None
+            task.last_heartbeat_at = now
+            task.last_activity_at = now
+            task.completed_at = None
+            task.error_code = error.code
+            task.error_message = "需要在本机完成人工处理后恢复原投稿任务"
+            self._audit(
+                session,
+                task,
+                action="submission.task.handoff",
+                result="success",
+                before=before,
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "retryable": False,
+                },
+            )
+            session.commit()
 
     def _save_failure(
         self, task_id: str, *, code: str, retryable: bool

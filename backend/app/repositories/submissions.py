@@ -2,11 +2,12 @@
 
 from urllib.parse import urlsplit, urlunsplit
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
     Author,
+    FileFamily,
     Journal,
     JournalAccount,
     JournalSubmissionPortal,
@@ -231,6 +232,87 @@ class SubmissionRepository:
         if lock:
             statement = statement.with_for_update()
         return list(self.db.scalars(statement))
+
+    def eligible_portals(
+        self, journal_id: str, *, lock: bool = False
+    ) -> list[JournalSubmissionPortal]:
+        statement = (
+            select(JournalSubmissionPortal)
+            .where(
+                JournalSubmissionPortal.journal_id == journal_id,
+                JournalSubmissionPortal.verification_status == "VERIFIED",
+                JournalSubmissionPortal.access_status == "ACCESSIBLE",
+                JournalSubmissionPortal.support_status.in_(["SUPPORTED", "TESTING"]),
+            )
+            .order_by(
+                JournalSubmissionPortal.created_at.desc(),
+                JournalSubmissionPortal.id.asc(),
+            )
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return list(self.db.scalars(statement).all())
+
+    def portal_accounts(
+        self,
+        *,
+        author_id: str,
+        portal_id: str,
+        lock: bool = False,
+    ) -> list[JournalAccount]:
+        statement = (
+            select(JournalAccount)
+            .where(
+                JournalAccount.author_id == author_id,
+                JournalAccount.portal_id == portal_id,
+                JournalAccount.status.in_(["active", "pending_verification"]),
+            )
+            .order_by(
+                case((JournalAccount.status == "active", 0), else_=1),
+                JournalAccount.created_at.asc(),
+                JournalAccount.id.asc(),
+            )
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return list(self.db.scalars(statement).all())
+
+    def reusable_submission(
+        self, *, manuscript_id: str, journal_id: str, portal_id: str
+    ) -> Submission | None:
+        return self.db.scalar(
+            select(Submission)
+            .where(
+                Submission.manuscript_id == manuscript_id,
+                Submission.journal_id == journal_id,
+                Submission.portal_id == portal_id,
+                Submission.status.in_(["planned", "revision_requested"]),
+            )
+            .order_by(Submission.created_at.desc(), Submission.id.asc())
+            .limit(1)
+            .with_for_update()
+        )
+
+    def current_files(
+        self, version_id: str, *, lock: bool = False
+    ) -> list[tuple[ManuscriptFile, str]]:
+        statement = (
+            select(ManuscriptFile, FileFamily.file_type)
+            .join(FileFamily, FileFamily.id == ManuscriptFile.file_family_id)
+            .where(
+                ManuscriptFile.manuscript_version_id == version_id,
+                ManuscriptFile.deleted_at.is_(None),
+                ManuscriptFile.status == "active",
+                FileFamily.deleted_at.is_(None),
+            )
+            .order_by(ManuscriptFile.created_at.asc(), ManuscriptFile.id.asc())
+        )
+        if lock:
+            statement = statement.with_for_update()
+        return [
+            (record, file_type)
+            for record, file_type in self.db.execute(statement).all()
+        ]
 
     def task_by_idempotency(
         self, idempotency_key: str, *, lock: bool = False

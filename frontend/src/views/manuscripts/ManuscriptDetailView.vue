@@ -26,11 +26,13 @@ import {
   getSubmissionConfirmationContext,
   listSubmissions,
   prepareSubmission,
+  startUniversalSubmission as startUniversalSubmissionRequest,
   transitionSubmission,
   type Submission,
   type SubmissionConfirmationContext,
   type SubmissionCreate,
   type SubmissionPreparePayload,
+  type SubmissionStartPayload,
   type SubmissionTransition,
 } from '../../api/submissions'
 import {
@@ -44,6 +46,7 @@ import AuthorshipEditor from '../../components/AuthorshipEditor.vue'
 import FileFamilyUpload from '../../components/FileFamilyUpload.vue'
 import FilePreviewModal from '../../components/FilePreviewModal.vue'
 import SubmissionCreateForm from '../../components/SubmissionCreateForm.vue'
+import SubmissionStartForm from '../../components/SubmissionStartForm.vue'
 import SubmissionList from '../../components/SubmissionList.vue'
 import SubmissionStatusForm from '../../components/SubmissionStatusForm.vue'
 import SubmissionPrepareForm from '../../components/SubmissionPrepareForm.vue'
@@ -120,6 +123,7 @@ let journalRefreshSequence = 0
 const submissionBusy = ref(false)
 const submissionError = ref('')
 const showSubmissionCreate = ref(false)
+const showUniversalStart = ref(false)
 const showSubmissionStatus = ref(false)
 const showSubmissionPrepare = ref(false)
 const showSubmissionTask = ref(false)
@@ -225,6 +229,7 @@ function clearWorkspace(): void {
   showPreview.value = false
   previewFile.value = null
   showSubmissionCreate.value = false
+  showUniversalStart.value = false
   showSubmissionStatus.value = false
   showSubmissionPrepare.value = false
   showSubmissionTask.value = false
@@ -504,6 +509,46 @@ function openSubmissionCreate(): void {
   void refreshJournalOptions()
 }
 
+function openUniversalStart(): void {
+  if (!canManageSubmissions.value || submissionBusy.value) return
+  submissionError.value = ''
+  submissionFormKey.value += 1
+  showUniversalStart.value = true
+  void refreshJournalOptions()
+}
+
+async function startUniversal(payload: SubmissionStartPayload): Promise<void> {
+  const current = manuscript.value
+  if (submissionBusy.value || !current || current.id !== props.manuscriptId || !canManageSubmissions.value) return
+  const sequence = loadSequence
+  submissionBusy.value = true
+  submissionError.value = ''
+  try {
+    const task = await startUniversalSubmissionRequest(current.id, payload)
+    const created = await getSubmission(task.submission_id)
+    if (!isCurrent(sequence)) return
+    selectedSubmission.value = created
+    submissions.value = [created, ...submissions.value.filter((item) => item.id !== created.id)]
+    showUniversalStart.value = false
+    showSubmissionTask.value = true
+    showSaveSuccess()
+    submissionBusy.value = false
+    await loadWorkspace()
+  } catch (error) {
+    if (!isCurrent(sequence)) return
+    const code = axios.isAxiosError(error)
+      ? (error.response?.data as { code?: string } | undefined)?.code
+      : undefined
+    submissionError.value = code === 'SUBMISSION_ACCOUNT_NOT_REGISTERED'
+      ? '稿件所有者尚未在该期刊注册并完成验证，请先完成注册。'
+      : code === 'SUBMISSION_AI_DISABLED'
+        ? '通用 AI 投稿尚未启用，请检查 Worker 配置。'
+        : safeError(error, '无法启动 AI 投稿，请核对目标期刊和账号。')
+  } finally {
+    if (isCurrent(sequence)) submissionBusy.value = false
+  }
+}
+
 function openSubmissionStatus(submission: Submission): void {
   if (!canManageSubmissions.value || submissionBusy.value) return
   if (submission.manuscript_id !== props.manuscriptId) return
@@ -726,6 +771,7 @@ watch(canManage, (allowed) => {
   showVersion.value = false
   showUpload.value = false
   showSubmissionCreate.value = false
+  showUniversalStart.value = false
   showSubmissionStatus.value = false
   showSubmissionPrepare.value = false
   showSubmissionTask.value = false
@@ -933,7 +979,7 @@ watch(() => props.manuscriptId, () => {
       </section>
 
       <p
-        v-if="submissionError && !showSubmissionCreate && !showSubmissionStatus && !showSubmissionPrepare && !showSubmissionTask && !showSubmissionConfirm && !showSubmissionReconcile"
+        v-if="submissionError && !showUniversalStart && !showSubmissionCreate && !showSubmissionStatus && !showSubmissionPrepare && !showSubmissionTask && !showSubmissionConfirm && !showSubmissionReconcile"
         class="form-error"
         role="alert"
       >{{ submissionError }}</p>
@@ -941,12 +987,31 @@ watch(() => props.manuscriptId, () => {
         :items="submissions"
         :busy="submissionBusy"
         :can-manage="canManageSubmissions"
+        @start="openUniversalStart"
         @create="openSubmissionCreate"
         @status="openSubmissionStatus"
         @prepare="openSubmissionPrepare"
         @details="openSubmissionDetails"
         @remove="removeSubmissionTarget"
       />
+      <AppModal
+        v-model="showUniversalStart"
+        title="AI 开始投递"
+        description="选择目标期刊，系统自动固定当前稿件、作者和文件并开始投稿。"
+        width="720px"
+        :busy="submissionBusy"
+        :error="submissionError"
+      >
+        <SubmissionStartForm
+          :key="submissionFormKey"
+          :author-id="manuscript.owner_author_id"
+          :journals="journalOptions"
+          :journals-loading="journalsLoading"
+          :busy="submissionBusy"
+          @start="startUniversal"
+          @cancel="showUniversalStart = false"
+        />
+      </AppModal>
       <AppModal
         v-model="showSubmissionCreate"
         title="添加目标期刊"

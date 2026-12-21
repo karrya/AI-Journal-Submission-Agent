@@ -63,7 +63,7 @@ async function confirm(): Promise<void> {
 
 <template>
   <section data-test="submission-confirmation" class="stacked-form" aria-label="最终投稿确认">
-    <p><strong>只能确认当前冻结材料。</strong>确认后 Worker 才会执行一次最终 Submit；结果不明时必须人工核查。</p>
+    <p><strong>只能确认本次投递材料。</strong>确认后 Worker 才会执行一次最终 Submit；结果不明时必须人工核查。</p>
     <dl class="detail-grid">
       <div><dt>稿件标题</dt><dd>{{ context.summary.title || '—' }}</dd></div>
       <div><dt>目标期刊</dt><dd>{{ context.summary.journal_name || context.summary.journal_id || '—' }}</dd></div>
@@ -76,9 +76,13 @@ async function confirm(): Promise<void> {
       {{ author.display_name }}<span v-if="author.is_corresponding"> · 通讯作者</span>
     </li></ol>
     <h3>冻结文件</h3>
-    <ul><li v-for="file in context.summary.files || []" :key="file.purpose">
-      {{ file.purpose }} · <code>{{ file.sha256 }}</code>
+    <ul><li v-for="(file, index) in context.summary.files || []" :key="`${file.purpose}-${index}`">
+      {{ file.filename || file.purpose }} · {{ file.purpose }} · <code>{{ file.sha256 }}</code>
     </li></ul>
+    <details v-if="context.summary.review_excerpt" data-test="review-readback">
+      <summary>查看实际 Review 回读</summary>
+      <pre>{{ context.summary.review_excerpt }}</pre>
+    </details>
     <h3>声明</h3>
     <p>{{ Object.entries(context.summary.declarations || {}).map(([name, accepted]) => `${name}: ${accepted ? '已同意' : '未同意'}`).join('；') || '—' }}</p>
     <img v-if="evidenceUrl" :src="evidenceUrl" data-test="confirmation-evidence" alt="最终提交前受控页面证据">

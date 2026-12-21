@@ -109,4 +109,18 @@ describe('deriveSubmissionProgress', () => {
       currentStepText: step,
     })
   })
+
+  it.each([
+    ['preparing', 'PENDING', 'CLAIMED', 1, false],
+    ['preparing', 'NEEDS_MANUAL_ACTION', 'HANDOFF_DATA_INCOMPLETE', 1, true],
+    ['awaiting_confirmation', 'NEEDS_SUBMISSION_CONFIRMATION', 'AWAITING_FINAL_SUBMIT_CONFIRMATION', 2, false],
+    ['awaiting_confirmation', 'PENDING', 'FINAL_SUBMIT_AUTHORIZED', 3, false],
+    ['preparing', 'PROCESSING', 'FINAL_SUBMIT_STARTED', 3, false],
+    ['submission_unknown', 'FAILED', 'SUBMISSION_UNKNOWN', 3, true],
+    ['submitted', 'SUCCEEDED', 'SUBMITTED', 4, false],
+  ])('maps universal AI state to five-step workflow', (business, status, step, index, attention) => {
+    expect(deriveSubmissionProgress(business, {
+      task_status: status, current_step: step, adapter_code: 'UNIVERSAL_AI',
+    })).toMatchObject({ activeIndex: index, attention })
+  })
 })

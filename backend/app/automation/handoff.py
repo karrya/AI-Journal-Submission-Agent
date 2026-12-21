@@ -22,7 +22,17 @@ from app.services.credentials import (
 )
 
 
-HandoffReason = Literal["captcha", "mfa", "email_verification"]
+HandoffReason = Literal[
+    "captcha",
+    "mfa",
+    "email_verification",
+    "data_incomplete",
+    "terms_not_authorized",
+    "trust_expansion_required",
+    "form_changed",
+    "ambiguous_mapping",
+    "browser_error",
+]
 
 
 @dataclass(frozen=True)
@@ -121,7 +131,17 @@ class LocalHandoffCoordinator:
     ) -> None:
         handoff_id = self._uuid(request.id)
         task_id = self._uuid(request.task_id)
-        if request.reason not in {"captcha", "mfa", "email_verification"}:
+        if request.reason not in {
+            "captcha",
+            "mfa",
+            "email_verification",
+            "data_incomplete",
+            "terms_not_authorized",
+            "trust_expansion_required",
+            "form_changed",
+            "ambiguous_mapping",
+            "browser_error",
+        }:
             raise ValueError("unsupported handoff reason")
         expires_at = request.expires_at
         if expires_at.tzinfo is None or expires_at.utcoffset() is None:

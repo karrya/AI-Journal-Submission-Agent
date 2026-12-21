@@ -44,6 +44,13 @@ class SubmissionCreate(InputModel):
     notes: str | None = None
 
 
+class SubmissionStart(InputModel):
+    journal_id: UUID
+    portal_id: UUID | None = None
+    journal_account_id: UUID | None = None
+    idempotency_key: str = Field(min_length=16, max_length=128)
+
+
 class SubmissionTransition(InputModel):
     target: str = Field(min_length=1, max_length=40)
     note: str = Field(min_length=1)

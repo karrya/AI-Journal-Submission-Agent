@@ -826,6 +826,14 @@ class ManuscriptService(DomainService):
             self._rollback_exception(exc)
             raise
 
+    def create_version_for_automation(self, manuscript: Manuscript) -> ManuscriptVersion:
+        """Create a current snapshot inside the caller's submission transaction."""
+        if manuscript.current_version_id is not None:
+            raise ValueError("manuscript already has a current version")
+        return self._create_version_locked(
+            manuscript, ManuscriptVersionCreate(label="AI submission snapshot")
+        )
+
     def create_version(
         self, manuscript_id: str, payload: ManuscriptVersionCreate
     ) -> ManuscriptVersionResponse:

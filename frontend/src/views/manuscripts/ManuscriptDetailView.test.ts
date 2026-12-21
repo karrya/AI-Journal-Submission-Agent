@@ -1078,4 +1078,68 @@ describe('ManuscriptDetailView', () => {
 
     expect(wrapper.find('option[value="journal-initial-race"]').exists()).toBe(true)
   })
+
+  it('starts universal AI without calling legacy target creation or preparation', async () => {
+    const baseAdapter = adapter.getMockImplementation()!
+    const target = submissionRecord({
+      id: 'submission-ai', platform_code: 'SCHOLARONE', status: 'awaiting_confirmation',
+      automation_enabled: true, required_declarations: [], latest_task_status: 'NEEDS_SUBMISSION_CONFIRMATION',
+      latest_task_step: 'AWAITING_FINAL_SUBMIT_CONFIRMATION',
+    })
+    const task = {
+      id: 'task-ai', submission_id: target.id, manuscript_version_id: 'v2',
+      journal_account_id: 'account-1', portal_id: 'portal-1', registration_task_id: null,
+      task_type: 'SUBMISSION', task_status: 'NEEDS_SUBMISSION_CONFIRMATION',
+      current_step: 'AWAITING_FINAL_SUBMIT_CONFIRMATION', adapter_code: 'UNIVERSAL_AI',
+      adapter_version: '1.0.0', metadata_snapshot: snapshot, authors_snapshot: [owner],
+      declarations: {}, checkpoint: {}, confirmation_summary: null, payload_hash: 'a'.repeat(64),
+      retry_count: 1, retryable: false, available_at: '2026-12-21T00:00:00Z',
+      cancel_requested: false, error_code: null, error_message: null, files: [],
+      created_at: '2026-12-21T00:00:00Z', updated_at: '2026-12-21T00:00:00Z',
+    }
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/journals/journal-1/submission-portals') {
+        return success(config, { items: [{
+          id: 'portal-1', journal_id: 'journal-1', original_url: 'https://journal.example/submit',
+          final_url: 'https://journal.example/submit', redirect_chain: [], verification_status: 'VERIFIED',
+          access_status: 'ACCESSIBLE', platform_code: 'SCHOLARONE', adapter_code: null,
+          adapter_name: null, adapter_version: null, adapter_support_status: null,
+          adapter_allowed_domains: ['journal.example'], adapter_last_verified_at: null,
+          support_status: 'SUPPORTED', confidence: 1, evidence_summary: [],
+        }] })
+      }
+      if (config.url === '/journal-accounts') {
+        return success(config, { items: [{
+          id: 'account-1', author_id: 'a1', portal_id: 'portal-1', login_name: 'author@example.test',
+          status: 'active', has_session: true, last_login_at: null, last_verified_at: null,
+          created_at: '2026-12-21T00:00:00Z', updated_at: '2026-12-21T00:00:00Z', created_by: null,
+        }], page: 1, page_size: 100, total: 1 })
+      }
+      if (config.method === 'post' && config.url === '/manuscripts/m1/ai-submissions') return success(config, task)
+      if (config.url === `/submissions/${target.id}`) return success(config, target)
+      if (config.url === `/submissions/${target.id}/tasks/latest`) return success(config, task)
+      if (config.url === `/submissions/${target.id}/history`) return success(config, { items: [] })
+      if (config.url === `/submissions/${target.id}/evidence`) return success(config, { items: [] })
+      return baseAdapter(config)
+    })
+    const wrapper = mountDetail()
+    await flushPromises()
+
+    await wrapper.get('[data-test="start-submission"]').trigger('click')
+    await wrapper.get('[data-test="start-journal"]').setValue('journal-1')
+    await flushPromises()
+    await wrapper.get('[data-test="start-ai-form"]').trigger('submit')
+    await flushPromises()
+
+    const startCall = adapter.mock.calls.find(([config]) => config.url === '/manuscripts/m1/ai-submissions')
+    const payload = JSON.parse(String(startCall?.[0].data))
+    expect(payload).toMatchObject({ journal_id: 'journal-1', portal_id: 'portal-1', journal_account_id: 'account-1' })
+    expect(payload).not.toHaveProperty('manuscript_version_id')
+    expect(payload).not.toHaveProperty('files')
+    expect(payload).not.toHaveProperty('declarations')
+    expect(adapter.mock.calls.some(([config]) => config.method === 'post' && config.url === '/manuscripts/m1/submissions')).toBe(false)
+    expect(adapter.mock.calls.some(([config]) => config.method === 'post' && config.url === '/submissions/submission-ai/prepare')).toBe(false)
+    expect(wrapper.find('[data-test="submission-task-detail"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })

@@ -22,6 +22,7 @@ const visibleItems = computed(() => props.items.filter(
 ))
 
 const emit = defineEmits<{
+  start: []
   create: []
   status: [submission: Submission]
   prepare: [submission: Submission]
@@ -72,6 +73,16 @@ function progressText(item: Submission): string {
         data-test="toggle-cancelled"
         @click="showCancelled = !showCancelled"
       >{{ showCancelled ? '隐藏已取消记录' : '查看已取消记录' }}</button>
+      <button
+        v-if="canManage"
+        class="action-button action-button--create"
+        type="button"
+        data-test="start-submission"
+        :disabled="busy"
+        @click="emit('start')"
+      >
+        AI 开始投递
+      </button>
       <button
         v-if="canManage"
         class="action-button action-button--create"

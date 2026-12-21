@@ -178,14 +178,20 @@ class SubmissionService:
                 latest_task.current_step if latest_task is not None else None
             ),
             automation_enabled=(
-                get_settings().submission_em_automation_enabled
+                get_settings().submission_ai_automation_enabled
+                if latest_task is not None
+                and latest_task.adapter_code == "UNIVERSAL_AI"
+                else get_settings().submission_em_automation_enabled
                 and portal.platform_code == "EDITORIAL_MANAGER"
                 and portal.adapter_support_status == "SUPPORTED"
                 and portal.support_status == "SUPPORTED"
                 and portal.verification_status == "VERIFIED"
             ),
-            required_declarations=required_declaration_names(
-                portal.adapter_capability_config
+            required_declarations=(
+                []
+                if latest_task is not None
+                and latest_task.adapter_code == "UNIVERSAL_AI"
+                else required_declaration_names(portal.adapter_capability_config)
             ),
             allowed_transitions=(
                 []
@@ -466,6 +472,11 @@ class SubmissionService:
                 after={"status": "cancelled"},
             )
             self.db.commit()
+            from app.automation.submission_handoff_manager import (
+                SubmissionHandoffManager,
+            )
+
+            SubmissionHandoffManager.cancel_task(task.id)
             return task
         except Exception:
             self.db.rollback()

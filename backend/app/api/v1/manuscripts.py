@@ -21,10 +21,13 @@ from app.schemas.submissions import (
     SubmissionCreate,
     SubmissionPage,
     SubmissionResponse,
+    SubmissionStart,
     SubmissionStatus,
+    SubmissionTaskResponse,
 )
 from app.services.manuscripts import ManuscriptService
 from app.services.submissions import SubmissionService
+from app.services.universal_submission_start import UniversalSubmissionStartService
 
 router = APIRouter(prefix="/api/v1", tags=["manuscripts"])
 Order = Literal["asc", "desc"]
@@ -158,6 +161,24 @@ def create_submission(
     return SubmissionService(
         db, principal.user, request.state.request_id
     ).create_for_manuscript(str(manuscript_id), payload)
+
+
+@router.post(
+    "/manuscripts/{manuscript_id}/ai-submissions",
+    response_model=SubmissionTaskResponse,
+    response_model_exclude_none=True,
+)
+def start_ai_submission(
+    request: Request,
+    manuscript_id: UUID,
+    payload: SubmissionStart,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> SubmissionTaskResponse:
+    task = UniversalSubmissionStartService(
+        db, principal.user, request.state.request_id
+    ).start(str(manuscript_id), payload)
+    return SubmissionTaskResponse.model_validate(task)
 
 
 @router.get(

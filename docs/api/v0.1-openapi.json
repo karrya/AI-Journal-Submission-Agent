@@ -2911,6 +2911,91 @@
         }
       }
     },
+    "/api/v1/manuscripts/{manuscript_id}/ai-submissions": {
+      "post": {
+        "tags": [
+          "manuscripts"
+        ],
+        "summary": "一键创建并启动通用 AI 投稿任务",
+        "operationId": "start_ai_submission_api_v1_manuscripts__manuscript_id__ai_submissions_post",
+        "parameters": [
+          {
+            "name": "manuscript_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "稿件 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "请求参数校验失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manuscripts/{manuscript_id}/authors": {
       "get": {
         "tags": [
@@ -17566,6 +17651,18 @@
             "format": "uuid",
             "title": "出版商 ID"
           },
+          "publisher_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "出版社名称"
+          },
           "platform_code": {
             "anyOf": [
               {
@@ -22166,7 +22263,7 @@
           },
           "automation_enabled": {
             "type": "boolean",
-            "title": "是否启用 Editorial Manager 自动化"
+            "title": "是否启用投稿自动化"
           },
           "required_declarations": {
             "items": {
@@ -22310,6 +22407,52 @@
           "created_by"
         ],
         "title": "投稿响应"
+      },
+      "SubmissionStart": {
+        "properties": {
+          "journal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "期刊 ID"
+          },
+          "portal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "投稿入口 ID"
+          },
+          "journal_account_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "期刊账号 ID"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 16,
+            "title": "幂等键"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "journal_id",
+          "idempotency_key"
+        ],
+        "title": "通用 AI 投稿启动请求"
       },
       "SubmissionTaskResponse": {
         "properties": {

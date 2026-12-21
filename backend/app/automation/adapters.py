@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 
 class AdapterExecutionError(Exception):
@@ -45,6 +45,7 @@ class FrozenUpload:
     purpose: str
     filename: str
     sha256: str
+    file_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,10 @@ class AdapterContext:
     portal_id: str | None = None
     manuscript_version_id: str | None = None
     session_state: dict[str, Any] | None = None
+    task_id: str | None = None
+    checkpoint_callback: Callable[[dict], None] | None = None
+    final_submission_authorized: bool = False
+    final_action_callback: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True)

@@ -8,6 +8,7 @@ import {
 export interface SubmissionProgressTask {
   task_status: string | null
   current_step: string | null
+  adapter_code?: string | null
 }
 
 export interface SubmissionProgress {
@@ -34,14 +35,28 @@ const MANUAL_ACTION_STEPS = new Set([
   'ACCOUNT_LOGIN_FAILED',
   'WAITING_FOR_ACCOUNT_REGISTRATION',
   'ACCOUNT_REGISTRATION_RECHECK_REQUIRED',
+  'HANDOFF_DATA_INCOMPLETE',
+  'HANDOFF_FORM_CHANGED',
+  'HANDOFF_CAPTCHA',
+  'HANDOFF_MFA',
+  'HANDOFF_TERMS_NOT_AUTHORIZED',
+  'HANDOFF_TRUST_EXPANSION_REQUIRED',
+  'HANDOFF_AMBIGUOUS_MAPPING',
 ])
 const PREPARATION_STEPS = new Set([
   'CLAIMED', 'RETRY_REQUESTED', 'MANUAL_ACTION_RESUMED', 'RETRY_WAIT',
+  'AUTHENTICATE', 'START_OR_RESTORE_DRAFT', 'EDIT_METADATA', 'EDIT_AUTHORS',
+  'UPLOAD_FILES', 'ADDITIONAL_REQUIREMENTS', 'REVIEW',
 ])
 type Overrides = Partial<Pick<
   SubmissionProgress,
   'completed' | 'attention' | 'summary' | 'currentStepText'
 >>
+
+function mappedIndex(index: number | null, task: SubmissionProgressTask | null): number | null {
+  if (index === null || task?.adapter_code !== 'UNIVERSAL_AI') return index
+  return [0, 1, 1, 2, 3, 4][index] ?? null
+}
 
 function progressFor(
   mode: SubmissionProgress['mode'],
@@ -63,7 +78,7 @@ function progressFor(
       : workerStatusText
   return {
     mode,
-    activeIndex,
+    activeIndex: mappedIndex(activeIndex, task),
     completed: false,
     attention: false,
     summary,

@@ -142,8 +142,8 @@ class SubmissionFile(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __table_args__ = (
         UniqueConstraint(
             "submission_task_id",
-            "purpose",
-            name="uq_submission_files_task_purpose",
+            "manuscript_file_id",
+            name="uq_submission_files_task_manuscript_file",
         ),
         Index(
             "ix_submission_files_task", "submission_task_id", "manuscript_file_id"

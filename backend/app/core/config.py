@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     )
     registration_imap_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
     submission_em_automation_enabled: bool = False
+    submission_ai_automation_enabled: bool = False
+    submission_ai_max_steps: int = Field(default=80, ge=10, le=200)
+    submission_ai_timeout_seconds: int = Field(default=900, ge=30, le=3600)
+    submission_model_timeout_seconds: float = Field(default=180.0, gt=0, le=600)
     submission_automation_allow_loopback: bool = False
     submission_worker_poll_interval: float = Field(default=2.0, gt=0, le=60)
     submission_worker_max_concurrency: int = Field(default=1, ge=1, le=4)

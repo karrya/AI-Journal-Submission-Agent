@@ -196,6 +196,7 @@ EXPECTED_ROUTES = {
     ("POST", "/manuscript-documents/{document_id}/regenerate", "GenerationJobResponse"),
     ("GET", "/manuscripts/{manuscript_id}/submissions", "SubmissionPage"),
     ("POST", "/manuscripts/{manuscript_id}/submissions", "SubmissionResponse"),
+    ("POST", "/manuscripts/{manuscript_id}/ai-submissions", "SubmissionTaskResponse"),
     ("GET", "/submissions/{submission_id}", "SubmissionResponse"),
     ("GET", "/submissions/{submission_id}/tasks/latest", "SubmissionTaskResponse"),
     ("GET", "/submissions/{submission_id}/evidence", "SubmissionEvidenceListResponse"),

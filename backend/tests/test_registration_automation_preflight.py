@@ -44,6 +44,70 @@ def test_apec_returns_manual_handoff_without_opening_browser():
     assert checker.calls == [portal().final_url]
 
 
+def test_generic_ai_portal_relaxes_robots_after_url_policy_check():
+    class RobotsChecker:
+        def __init__(self):
+            self.calls = []
+
+        def assert_allowed(self, url, *, respect_robots=True):
+            self.calls.append((url, respect_robots))
+            if respect_robots:
+                raise UrlSecurityError("robots 规则禁止访问该路径")
+
+    portal = SimpleNamespace(
+        final_url="https://mc.manuscriptcentral.com/hk_jab",
+        normalized_host="mc.manuscriptcentral.com",
+        adapter_allowed_domains=["mc.manuscriptcentral.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["mc.manuscriptcentral.com"],
+    )
+    checker = RobotsChecker()
+    ai = FakeAI()
+    preflight = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=checker,
+        ai_adapter=ai,
+        ai_enabled=False,
+        generic_ai_enabled=True,
+    )
+
+    assert preflight.evaluate(portal) is ai
+    assert checker.calls == [(portal.final_url, True), (portal.final_url, False)]
+
+
+def test_generic_ai_portal_blocks_when_url_security_fails_without_robots():
+    class BlockedChecker:
+        def assert_allowed(self, url, *, respect_robots=True):
+            raise UrlSecurityError("目标地址属于禁止访问的网络范围")
+
+    portal = SimpleNamespace(
+        final_url="https://register.example.com/start",
+        normalized_host="register.example.com",
+        adapter_allowed_domains=[],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="GENERIC_AI",
+        support_status="TESTING",
+        trust_domain_set=["example.com"],
+    )
+    preflight = RegistrationPreflight(
+        adapters=RegistrationAdapterRegistry(),
+        url_checker=BlockedChecker(),
+        ai_adapter=FakeAI(),
+        ai_enabled=False,
+        generic_ai_enabled=True,
+    )
+
+    result = preflight.evaluate(portal)
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_ROBOTS"
+
+
 def test_missing_adapter_cannot_be_fabricated():
     with pytest.raises(RegistrationAutomationError) as error:
         RegistrationAdapterRegistry().get("WILEY_RESEARCH_EXCHANGE", "1.0.0")

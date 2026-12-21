@@ -17,7 +17,17 @@ from app.automation.registration_contracts import (
 )
 
 _CONTINUE_LABELS = frozenset(
-    {"verify", "confirm", "continue", "验证", "确认", "继续"}
+    {
+        "verify",
+        "confirm",
+        "continue",
+        "continue >",
+        "continue >>",
+        "proceed",
+        "验证",
+        "确认",
+        "继续",
+    }
 )
 
 
@@ -57,6 +67,7 @@ def _observe(browser, data: RegistrationData):
         "captcha": False,
         "mfa": False,
         "consent_required": False,
+        "consent_acknowledgement_required": False,
         **(raw.get("signals") or {}),
     }
     signals = SimpleNamespace(**raw_signals)
@@ -205,7 +216,15 @@ class RegistrationCompletionService:
             and " ".join(button.label.split()).casefold()
             in _CONTINUE_LABELS
         ]
-        if len(buttons) == 1 and state.post_submit_continue_count < 2:
+        if (
+            len(buttons) == 1
+            and state.post_submit_continue_count < 2
+            and not getattr(
+                observation.signals,
+                "consent_acknowledgement_required",
+                False,
+            )
+        ):
             next_count = state.post_submit_continue_count + 1
             checkpoint(
                 {

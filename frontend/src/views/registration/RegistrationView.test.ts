@@ -221,13 +221,16 @@ describe('RegistrationView', () => {
     expect((wrapper.get('[data-test="confirm-registration-email"]').element as HTMLInputElement).checked).toBe(false)
   })
 
-  it('shows workflow steps and disables unsupported targets without exposing secrets', async () => {
+  it('shows workflow steps and allows any publisher while disabling unsupported platforms', async () => {
     const wrapper = mountView()
     await flushPromises()
 
     expect(wrapper.find('[data-test="registration-workflow"]').exists()).toBe(true)
     await wrapper.get('[data-test="open-create-registration"]').trigger('click')
-    expect(wrapper.get('[data-test="unsupported-target"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="unsupported-target"]').exists()).toBe(false)
+    await wrapper.get('[data-test="registration-publisher"]').setValue('p2')
+    await flushPromises()
+    expect(adapter.mock.calls.some(([config]) => config.url === '/registration/publishers/p2/journals')).toBe(true)
     expect(wrapper.find('[data-test="registration-platform"]').text()).toContain('请选择投稿平台')
     await selectSupportedTarget(wrapper)
     expect(wrapper.get('[data-test="unsupported-platform"]').attributes('disabled')).toBeDefined()
@@ -425,6 +428,43 @@ describe('RegistrationView', () => {
     expect(wrapper.get('[data-test="selected-task-status"]').text()).toContain('已取消')
   })
 
+  it('requires platform reconciliation confirmation to cancel submission-unknown tasks', async () => {
+    const unknownTask = {
+      ...task,
+      task_status: 'NEEDS_MANUAL_REVIEW',
+      current_step: 'HANDOFF_SUBMISSION_UNKNOWN',
+    }
+    const cancelledTask = {
+      ...unknownTask,
+      task_status: 'CANCELLED',
+      current_step: '平台核查未注册，已取消',
+    }
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/publishers') return success(config, { items: [supportedPublisher] })
+      if (config.url === '/author-authorizations/options') return success(config, { authors: [], users: [] })
+      if (config.url === '/registration/tasks') return success(config, page([unknownTask]))
+      if (config.method === 'post' && config.url === '/registration/tasks/t1/reconcile') {
+        return success(config, cancelledTask)
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-test="cancel-task-t1"]').trigger('click')
+    expect(wrapper.text()).toContain('已在官方平台核查')
+    await wrapper.get('[data-test="cancel-confirmation"]').setValue(true)
+    await wrapper.get('[data-test="confirm-cancel-t1"]').trigger('click')
+    await flushPromises()
+
+    const calls = adapter.mock.calls.map(([config]) => config)
+    expect(calls.some((config) => config.url === '/registration/tasks/t1/cancel')).toBe(false)
+    const reconcile = calls.find((config) => config.url === '/registration/tasks/t1/reconcile')
+    expect(reconcile?.method).toBe('post')
+    expect(JSON.parse(String(reconcile?.data))).toMatchObject({ outcome: 'not_registered' })
+    expect(wrapper.text()).toContain('已按平台核查未注册取消任务')
+  })
+
   it('keeps the cancellation dialog open with its error when cancellation fails', async () => {
     adapter.mockImplementation(async (config) => {
       if (config.url?.endsWith('/cancel')) throw new Error('cancel failed')
@@ -504,6 +544,35 @@ describe('RegistrationView', () => {
     await flushPromises()
     expect(wrapper.find('[data-test="task-skeleton"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="task-empty"]').text()).toContain('清除筛选')
+  })
+
+  it('clears the loading skeleton when a background poll supersedes initial load', async () => {
+    vi.useFakeTimers()
+    let taskCalls = 0
+    let resolveFirstTask!: (value: AxiosResponse) => void
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/registration/tasks') {
+        taskCalls += 1
+        if (taskCalls === 1) {
+          return new Promise<AxiosResponse>((resolve) => { resolveFirstTask = resolve })
+        }
+        return success(config, page([task]))
+      }
+      if (config.url === '/registration/publishers') return success(config, { items: [] })
+      if (config.url === '/author-authorizations/options') return success(config, { authors: [], users: [] })
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('[data-test="task-skeleton"]').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(2100)
+    await flushPromises()
+    expect(taskCalls).toBeGreaterThanOrEqual(2)
+    expect(wrapper.find('[data-test="task-skeleton"]').exists()).toBe(true)
+    resolveFirstTask(success({} as InternalAxiosRequestConfig, page([task])))
+    await flushPromises()
+    expect(wrapper.find('[data-test="task-skeleton"]').exists()).toBe(false)
+    vi.useRealTimers()
   })
 
   it('keeps current tasks on a refresh error and retries the same safe query', async () => {

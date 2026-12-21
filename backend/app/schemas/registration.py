@@ -82,6 +82,11 @@ class ManualRegistrationConfirmRequest(InputModel):
     )
 
 
+class RegistrationReconcile(InputModel):
+    outcome: Literal["not_registered"] = Field(title="平台核查结果")
+    note: str | None = Field(default=None, max_length=2000, title="核查说明")
+
+
 class ManualBrowserResponse(OutputModel):
     status: Literal["STARTED", "FOCUSED", "CDP_STARTED"]
 
@@ -153,11 +158,9 @@ class PublisherSupportResponse(OutputModel):
 
     @classmethod
     def from_publisher(cls, publisher: "Publisher") -> "PublisherSupportResponse":
-        code = publisher.registration_code
-        status = publisher.registration_support_status
-        level = publisher.registration_support_level
-        if code is None or status is None or level is None:
-            raise ValueError("注册支持配置不完整")
+        code = publisher.registration_code or publisher.normalized_name.upper().replace(" ", "_")
+        status = publisher.registration_support_status or "SUPPORTED"
+        level = publisher.registration_support_level or "V0_1"
         return cls(
             id=UUID(publisher.id),
             publisher_id=UUID(publisher.id),

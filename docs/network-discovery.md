@@ -11,7 +11,7 @@
 5. 投稿平台特征识别；
 6. 保存期刊、投稿入口、页面文本快照和追加式发现日志。
 
-只有单一候选具备充分证据时才自动建档并标记 `VERIFIED`。多候选或证据不足时保留在任务结果中，由管理员通过 `confirm-candidate` 选择。单个 Provider 失败会记录降级警告，不会直接抹掉其他来源的结果。
+只有单一候选同时具备充分身份证据和可识别的投稿注册入口（`submission_url`）时才自动建档并标记 `VERIFIED`。缺少投稿注册入口的候选会降级为 `NEEDS_CONFIRMATION`，且不允许确认建档，避免后续注册任务没有可用入口。多候选或证据不足时保留在任务结果中，由管理员通过 `confirm-candidate` 选择。单个 Provider 失败会记录降级警告，不会直接抹掉其他来源的结果。
 
 ## Kimi 配置
 
@@ -68,7 +68,7 @@ Worker 使用 `DATABASE_URL` 连接开发库，以 `主机名:进程 ID` 作为�
 - `POST /api/v1/tasks/{id}/confirm-candidate`：确认歧义候选；
 - `GET /api/v1/journals/{id}/submission-portals`：查看入口、平台和证据摘要。
 
-文本快照保存在 `STORAGE_ROOT/discovery/{task_id}/` 下，数据库只保存受控相对路径。外部访问统一执行 HTTPS、DNS/IP、逐跳重定向、Content-Type 和内容大小校验。`SafeHttpClient` 使用固定 Chrome 指纹的 `curl_cffi.Session` 复用 Cookie，并通过 `CurlOpt.RESOLVE` 固定已审核 IP；JavaScript、401/403 或挑战页面通过隔离 Chrome 回退，不加载用户个人浏览器配置。
+文本快照保存在 `STORAGE_ROOT/discovery/{task_id}/` 下，数据库只保存受控相对路径。外部访问统一执行 HTTPS、DNS/IP、逐跳重定向、Content-Type 和内容大小校验。`SafeHttpClient` 使用固定 Chrome 指纹的 `curl_cffi.Session` 复用 Cookie，并通过 `CurlOpt.RESOLVE` 固定已审核 IP；普通 JavaScript 或 401/403 页面通过隔离的无头 Playwright Chrome 回退，不加载用户个人浏览器配置。检测到 Cloudflare 等验证挑战页时，不使用 Playwright 启动验证窗口，而是通过系统 Google Chrome 调试端口直接打开原始 URL，等待验证通过后再通过 CDP 读取页面内容。
 
 ## robots 与人机验证
 
@@ -83,7 +83,7 @@ DISCOVERY_CHALLENGE_POLL_SECONDS=2
 
 ScienceDirect 当前对通用爬虫设置 `User-agent: *` / `Disallow: /`，默认配置会在本地拒绝请求，不启动浏览器绕行。对单个公开期刊页进行本地人工验收时，操作人可在未跟踪的 `.env` 中显式设置 `DISCOVERY_RESPECT_ROBOTS=false` 和 `DISCOVERY_INTERACTIVE_BROWSER=true`，然后只重启现有 discovery Worker。该设置仅跳过 robots 准入，不放宽 HTTPS、公网 IP、逐跳 DNS、内容大小、超时或凭据重定向保护，也不是 CAPTCHA 绕过开关。
 
-HTTP 或无头 Chrome 检出 CAPTCHA 后，系统最多打开一次有头系统 Chrome。任务进入 `WAITING_HUMAN`，前端提示“请在打开的 Chrome 中完成人机验证”；等待期间按租约间隔续期，取消或租约丢失会关闭浏览器。验证码必须由操作人亲自完成，程序不自动点击、代答或求解挑战。超时、取消或仍未通过时返回人工失败信息；挑战页不会保存为文本快照、`OFFICIAL_SITE` 身份证据或投稿入口证据，只有最终真实正文才进入既有解析与身份核验流程。
+HTTP 或无头 Chrome 检出 CAPTCHA 后，系统直接通过 Chrome 调试端口打开一个系统 Google Chrome 窗口，而不是由 Playwright 启动验证窗口。任务进入 `WAITING_HUMAN`，前端提示“请在打开的 Chrome 中完成人机验证”；等待期间按租约间隔续期，取消或租约丢失会关闭浏览器。验证码必须由操作人亲自完成，程序不自动点击、代答或求解挑战。超时、取消或仍未通过时返回人工失败信息；挑战页不会保存为文本快照、`OFFICIAL_SITE` 身份证据或投稿入口证据，只有最终真实正文才进入既有解析与身份核验流程。
 
 ## 测试
 

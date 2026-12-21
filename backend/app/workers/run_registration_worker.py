@@ -75,12 +75,15 @@ def main() -> None:
         or settings.registration_generic_ai_enabled
     ) and settings.kimi_api_key:
         ai_adapter = AIRegistrationAdapter(
-            model=RegistrationModelClient(),
+            model=RegistrationModelClient(
+                timeout=settings.registration_model_timeout_seconds
+            ),
             max_steps=settings.ai_registration_max_steps,
             timeout_seconds=settings.ai_registration_timeout_seconds,
             email_verifier=email_verifier,
             email_timeout_seconds=settings.registration_email_timeout_seconds,
             completion=completion,
+            terms_authorized=settings.registration_terms_authorized,
         )
     automation_executor = RegistrationAutomationExecutor(
         preflight=RegistrationPreflight(

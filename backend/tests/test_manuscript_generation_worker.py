@@ -116,7 +116,7 @@ def test_renderer_failure_retries_only_missing_renditions(
     documents = db_session.query(ManuscriptDocument).filter_by(
         manuscript_version_id=committed_import.manuscript_version_id
     ).all()
-    assert len(documents) == 4
+    assert len(documents) == 7
 
 
 def test_final_job_rejects_content_edited_after_approval(
@@ -281,8 +281,9 @@ def test_declaration_policy_uses_metadata_and_explicit_not_applicable_choices():
     )
 
     assert required_document_types(context, set()) == [
-        "MANUSCRIPT", "COVER_LETTER", "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION",
-        "ETHICS", "PERMISSION", "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
+        "MANUSCRIPT", "TITLE_PAGE", "ANONYMOUS", "COVER_LETTER", "DECLARATION",
+        "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION", "ETHICS", "PERMISSION",
+        "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
     ]
 
 
@@ -319,7 +320,7 @@ def test_generation_reports_current_document_type_during_drafting_and_rendering(
         ("HIGHLIGHTS", "DRAFTING_HIGHLIGHTS"),
         ("GRAPHICAL_ABSTRACT", "DRAFTING_GRAPHICAL_ABSTRACT"),
     ]
-    assert len(render_steps) == 4
+    assert len(render_steps) == 7
     assert all(
         step == f"RENDERING_{document_type}" for document_type, step in render_steps
     )
@@ -471,6 +472,7 @@ def test_generation_includes_accepted_declaration_materials_from_archive(
         manuscript_version_id=confirmed.json()["manuscript_version_id"]
     ).all()
     assert {document.document_type for document in documents} == {
-        "MANUSCRIPT", "COVER_LETTER", "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION",
-        "ETHICS", "PERMISSION", "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
+        "MANUSCRIPT", "TITLE_PAGE", "ANONYMOUS", "COVER_LETTER", "DECLARATION",
+        "CONFLICT_OF_INTEREST", "AUTHOR_CONTRIBUTION", "ETHICS", "PERMISSION",
+        "HIGHLIGHTS", "GRAPHICAL_ABSTRACT",
     }

@@ -69,6 +69,7 @@ def build_task(db_session):
         name="Data Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()
@@ -136,6 +137,51 @@ def test_loads_author_data_and_keeps_secret_out_of_checkpoint(db_session):
     assert store.values == {}
     assert "secret" not in data.checkpoint
     assert "password" not in data.checkpoint
+
+
+def test_loads_academic_profile_fields_for_registration_salutation(db_session):
+    task = build_task(db_session)
+    author = db_session.get(Author, task.author_id)
+    author.professional_title_en = "Associate Professor"
+    author.professional_title_zh = "副教授"
+    author.degree_en = "Master's degree"
+    author.gender = "female"
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(
+        task, db_session
+    )
+
+    author.salutation = "Prof."
+    author.department_zh = "体育学院"
+    author.department_en = "School of Physical Education"
+    author.address_line1 = "示例路 1 号"
+    author.address_line2 = "Building B"
+    author.city = "郑州"
+    author.region = "河南"
+    author.postal_code = "450000"
+    author.country_code = "CN"
+    author.affiliation_en = "Example University"
+    db_session.commit()
+
+    data = RegistrationDataProvider(store=FakeCredentialStore()).load(
+        task, db_session
+    )
+
+    assert data.profile["professional_title_en"] == "Associate Professor"
+    assert data.profile["professional_title_zh"] == "副教授"
+    assert data.profile["degree_en"] == "Master's degree"
+    assert data.profile["gender"] == "female"
+    assert data.profile["title"] == "Associate Professor"
+    assert data.profile["salutation"] == "Prof."
+    assert data.profile["department"] == "School of Physical Education"
+    assert data.profile["position_title"] == "Associate Professor"
+    assert data.profile["address_line1"] == "示例路 1 号"
+    assert data.profile["address_line2"] == "Building B"
+    assert data.profile["city"] == "郑州"
+    assert data.profile["region"] == "河南"
+    assert data.profile["postal_code"] == "450000"
+    assert data.profile["country_code"] == "CN"
 
 
 def test_missing_all_passwords_is_rejected_without_generating_secret(db_session):

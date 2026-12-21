@@ -114,8 +114,8 @@ def test_archive_to_needed_renditions_with_secret_isolation_and_ooxml_preservati
         f"/api/v1/manuscripts/{confirmed.json()['manuscript_id']}/versions/{confirmed.json()['manuscript_version_id']}/documents"
     )
     assert documents.status_code == 200, documents.text
-    assert len(documents.json()["items"]) == 4
-    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 4
+    assert len(documents.json()["items"]) == 7
+    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 7
     assert {
         rendition["format"]
         for item in documents.json()["items"] for rendition in item["renditions"]

@@ -19,6 +19,11 @@ from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.registration_contracts import RegistrationData
 from app.automation.registration_data import RegistrationDataProvider
 from app.automation.registration_entry import resolve_entry_url
+from app.automation.registration_fields import (
+    field_key_for_control,
+    local_field_values,
+    normalize_field_text,
+)
 from app.core.errors import AppError
 from app.models import (
     Journal,
@@ -48,7 +53,15 @@ _LOGIN_LABELS = frozenset(
     {"sign in", "log in", "login", "continue", "登录", "继续"}
 )
 _REGISTER_LABELS = frozenset(
-    {"register", "create account", "sign up", "注册"}
+    {
+        "register",
+        "create account",
+        "create an account",
+        "new account",
+        "sign up",
+        "signup",
+        "注册",
+    }
 )
 _LOGIN_ERROR_MARKERS = (
     "does not match",
@@ -128,53 +141,124 @@ def _split_name(data: RegistrationData) -> tuple[str, str]:
     return given or " ", family or " "
 
 
+_COUNTRY_OPTION_NAMES = {
+    "CN": {"cn", "china", "中国", "中华人民共和国"},
+    "US": {"us", "usa", "united states", "united states of america", "美国"},
+    "GB": {"gb", "uk", "united kingdom", "england", "英国"},
+    "CA": {"ca", "canada", "加拿大"},
+    "AU": {"au", "australia", "澳大利亚", "澳洲"},
+    "JP": {"jp", "japan", "日本"},
+    "KR": {"kr", "south korea", "korea", "韩国"},
+    "SG": {"sg", "singapore", "新加坡"},
+    "DE": {"de", "germany", "德国"},
+    "FR": {"fr", "france", "法国"},
+    "IT": {"it", "italy", "意大利"},
+    "ES": {"es", "spain", "西班牙"},
+    "NL": {"nl", "netherlands", "荷兰"},
+    "SE": {"se", "sweden", "瑞典"},
+    "CH": {"ch", "switzerland", "瑞士"},
+    "HK": {"hk", "hong kong", "香港"},
+    "TW": {"tw", "taiwan", "台湾"},
+}
+
+
+def _salutation_option(control, data: RegistrationData) -> str | None:
+    options = tuple(getattr(control, "options", ()) or ())
+    if not options:
+        return None
+    profile = data.profile
+    explicit = str(profile.get("salutation") or "").strip().casefold().rstrip(".")
+    if explicit:
+        for option in options:
+            if option.strip().casefold().rstrip(".") == explicit:
+                return option
+    title = " ".join(
+        str(profile.get(key) or "")
+        for key in ("professional_title_en", "professional_title_zh", "title")
+    ).casefold()
+    degree = " ".join(
+        str(profile.get(key) or "")
+        for key in ("degree_en", "degree_zh")
+    ).casefold()
+    gender = str(profile.get("gender") or "").strip().casefold()
+    if "professor" in title or "教授" in title:
+        candidates = {"prof", "professor"}
+    elif "doctor" in degree or "phd" in degree or "博士" in degree:
+        candidates = {"dr", "doctor"}
+    elif gender in {"female", "女", "f"}:
+        candidates = {"ms", "mrs", "miss"}
+    elif gender in {"male", "男", "m"}:
+        candidates = {"mr"}
+    else:
+        return None
+    for option in options:
+        normalized = option.strip().casefold().rstrip(".")
+        if normalized in candidates:
+            return option
+    return None
+
+
+def _country_option(control, data: RegistrationData) -> str | None:
+    options = tuple(getattr(control, "options", ()) or ())
+    code = str(data.profile.get("country_code") or "").strip().upper()
+    if not options or not code:
+        return None
+    candidates = _COUNTRY_OPTION_NAMES.get(code, {code.casefold()})
+    for option in options:
+        normalized = option.strip().casefold().rstrip(".")
+        if normalized in candidates or normalized == code.casefold():
+            return option
+    return None
+
+
+def _is_select_control(control) -> bool:
+    return (
+        (getattr(control, "role", "") or "").casefold() == "select"
+        or (control.input_type or "").casefold().startswith("select")
+        or bool(getattr(control, "options", ()) or ())
+    )
+
+
+def _option_matching(options, value: str) -> str | None:
+    wanted = normalize_field_text(value)
+    if not wanted:
+        return None
+    candidates = [
+        (option, normalize_field_text(option))
+        for option in options
+        if str(option or "").strip()
+    ]
+    for option, normalized in candidates:
+        if normalized == wanted:
+            return option
+    for option, normalized in candidates:
+        if normalized and (wanted in normalized or normalized in wanted):
+            return option
+    return None
+
+
 def _value_for(control, data: RegistrationData, given: str, family: str):
     input_type = (control.input_type or "").casefold()
     if input_type in {"checkbox", "radio", "submit", "button", "hidden", "file", "image"}:
         return None
-    autocomplete = (getattr(control, "autocomplete", None) or "").casefold()
-    raw = f"{control.label} {autocomplete}"
-    normalized = _normalized(raw)
-    if input_type == "password" or "password" in normalized or "密码" in normalized:
-        return data.secret
-    if (
-        input_type == "email"
-        or "email" in normalized
-        or "邮箱" in normalized
-        or "电子邮件" in normalized
-        or autocomplete == "email"
-    ):
-        return data.login_name
-    if "username" in normalized or "user name" in normalized:
-        return data.login_name
-    if (
-        "given" in normalized
-        or "first name" in normalized
-        or "firstname" in normalized
-        or normalized == "名"
-        or autocomplete == "given-name"
-    ):
-        return given
-    if (
-        "family" in normalized
-        or "last name" in normalized
-        or "lastname" in normalized
-        or "surname" in normalized
-        or normalized == "姓"
-        or autocomplete == "family-name"
-    ):
-        return family
-    if "institution" in normalized:
-        return data.profile.get("institution_name") or None
-    if "department" in normalized:
-        return data.profile.get("department") or None
-    if "position" in normalized:
-        return data.profile.get("position_title") or None
-    if "city" in normalized:
-        return data.profile.get("city") or None
-    if "postal" in normalized or "zip" in normalized:
-        return data.profile.get("postal_code") or None
-    return None
+    key = field_key_for_control(control)
+    if key is None:
+        return None
+    values = local_field_values(data)
+    value = values.get(key, "")
+    if key == "given_name":
+        value = given or value
+    elif key == "family_name":
+        value = family or value
+    if _is_select_control(control):
+        if key == "salutation":
+            return _salutation_option(control, data)
+        if key == "country_code":
+            return _country_option(control, data)
+        return _option_matching(
+            getattr(control, "options", ()) or (), value
+        )
+    return value or None
 
 
 def _continue_button(observation):
@@ -183,7 +267,7 @@ def _continue_button(observation):
         for button in observation.buttons
         if button.enabled and _normalized(button.label) in _CONTINUE_LABELS
     ]
-    return matches[0] if len(matches) == 1 else None
+    return matches[0] if matches else None
 
 
 def _cookie_reject_button(observation):
@@ -201,7 +285,7 @@ def _button_matching(observation, labels):
         for button in observation.buttons
         if button.enabled and _normalized(button.label) in labels
     ]
-    return matches[0] if len(matches) == 1 else None
+    return matches[0] if matches else None
 
 
 def _page_text(browser) -> str:
@@ -299,6 +383,22 @@ def _has_fillable_form(observation) -> bool:
     return False
 
 
+def _registration_identifier_control(control) -> bool:
+    input_type = (control.input_type or "").casefold()
+    normalized = _normalized(control.label)
+    return (
+        input_type == "email"
+        or "email" in normalized
+        or "邮箱" in normalized
+        or "电子邮件" in normalized
+        or "user id" in normalized
+        or "userid" in normalized
+        or "username" in normalized
+        or "user name" in normalized
+        or normalized in {"账号", "用户名"}
+    )
+
+
 def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResult:
     filled: list[str] = []
     wait = getattr(browser, "wait", None)
@@ -321,14 +421,23 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
         _bring_to_front(browser)
         return ManualLoginResult("CHALLENGE")
 
+    register_entry = _button_matching(observation, _REGISTER_LABELS)
+    if register_entry is not None:
+        browser.click(
+            [register_entry.label], frame_path=register_entry.frame_path
+        )
+        browser.wait(2)
+        result = fill_registration_page(browser, data)
+        return ManualLoginResult(
+            "REGISTRATION_FORM_READY",
+            result.filled_fields,
+        )
+
     email_control = next(
         (
             control
             for control in observation.controls
-            if (control.input_type or "").casefold() == "email"
-            or "email" in _normalized(control.label)
-            or "邮箱" in _normalized(control.label)
-            or "电子邮件" in _normalized(control.label)
+            if _registration_identifier_control(control)
         ),
         None,
     )
@@ -338,6 +447,13 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
 
     login_result = _try_password_login(browser, data, observation, filled)
     if login_result is not None:
+        if login_result.outcome != "LOGIN_FAILED":
+            return login_result
+        register_after_failure = _register_after_login_failure(
+            browser, observation, data, filled
+        )
+        if register_after_failure is not None:
+            return register_after_failure
         return login_result
 
     continue_button = _continue_button(observation)
@@ -355,6 +471,13 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
             return ManualLoginResult("CHALLENGE", tuple(filled))
         login_result = _try_password_login(browser, data, observation, filled)
         if login_result is not None:
+            if login_result.outcome != "LOGIN_FAILED":
+                return login_result
+            register_after_failure = _register_after_login_failure(
+                browser, observation, data, filled
+            )
+            if register_after_failure is not None:
+                return register_after_failure
             return login_result
 
     register_button = _button_matching(observation, _REGISTER_LABELS)
@@ -373,6 +496,19 @@ def login_first_then_prepare(browser, data: RegistrationData) -> ManualLoginResu
     return ManualLoginResult("NO_ACTION", tuple(filled))
 
 
+def _register_after_login_failure(browser, observation, data, filled):
+    register_button = _button_matching(observation, _REGISTER_LABELS)
+    if register_button is None:
+        return None
+    browser.click([register_button.label], frame_path=register_button.frame_path)
+    browser.wait(2)
+    result = fill_registration_page(browser, data)
+    return ManualLoginResult(
+        "REGISTRATION_FORM_READY",
+        (*filled, *result.filled_fields),
+    )
+
+
 def _challenge(browser) -> str | None:
     challenge = getattr(browser, "challenge_kind", None)
     if callable(challenge):
@@ -388,18 +524,34 @@ def _fill(browser, label: str, value: str, frame_path: str) -> None:
         browser.fill([label], value, frame_path=frame_path)
 
 
+def _select(browser, label: str, option: str, frame_path: str) -> None:
+    select = getattr(browser, "select", None)
+    if callable(select):
+        select([label], option, frame_path=frame_path)
+    else:
+        browser.fill([label], option, frame_path=frame_path)
+
+
 def fill_registration_page(
     browser,
     data: RegistrationData,
     *,
-    max_steps: int = 2,
+    max_steps: int = 3,
 ) -> ManualFillResult:
     given, family = _split_name(data)
     filled: list[str] = []
+    previous_signature = None
     for step in range(max_steps):
         observation = browser.observe_structured(
             sensitive_values=(data.login_name, data.secret)
         )
+        signature = (
+            observation.url,
+            tuple(item.label for item in observation.controls),
+            tuple(item.label for item in observation.buttons),
+        )
+        if signature == previous_signature:
+            return ManualFillResult(tuple(filled), False, "FILLED")
         cookie_button = _cookie_reject_button(observation)
         if cookie_button is not None:
             browser.click(
@@ -414,11 +566,22 @@ def fill_registration_page(
             return ManualFillResult(tuple(filled), False, "CHALLENGE")
         step_filled: list[str] = []
         required_unmapped = []
+        seen_labels: set[str] = set()
         for control in observation.controls:
+            if getattr(control, "disabled", False):
+                continue
+            label_key = normalize_field_text(control.label)
+            if label_key and label_key in seen_labels:
+                continue
             value = _value_for(control, data, given, family)
             if value is not None:
-                _fill(browser, control.label, value, control.frame_path)
+                if _is_select_control(control):
+                    _select(browser, control.label, value, control.frame_path)
+                else:
+                    _fill(browser, control.label, value, control.frame_path)
                 step_filled.append(control.label)
+                if label_key:
+                    seen_labels.add(label_key)
             elif control.required and (control.input_type or "").casefold() not in {
                 "checkbox",
                 "radio",
@@ -429,7 +592,16 @@ def fill_registration_page(
         if not step_filled:
             return ManualFillResult(tuple(filled), False, "NO_FILLABLE_FIELDS")
         button = _continue_button(observation)
-        if button is None:
+        has_password = any(
+            (control.input_type or "").casefold() == "password"
+            for control in observation.controls
+        )
+        submit_like = (
+            normalize_field_text(button.label) in {"continue", "continue >", "continue >>", "proceed"}
+            if button is not None
+            else False
+        )
+        if button is None or (has_password and submit_like):
             return ManualFillResult(tuple(filled), False, "FILLED")
         if required_unmapped:
             return ManualFillResult(
@@ -437,6 +609,7 @@ def fill_registration_page(
             )
         if step + 1 >= max_steps:
             break
+        previous_signature = signature
         browser.click([button.label], frame_path=button.frame_path)
         browser.wait(2)
     return ManualFillResult(tuple(filled), True, "FILLED")
@@ -540,6 +713,17 @@ def _cdp_challenge_title(title: str) -> bool:
         any(marker in normalized for marker in _CDP_CHALLENGE_MARKERS)
         or normalized.startswith("loading http")
     )
+
+
+def _cdp_page_ready(page: dict | None, host: str) -> bool:
+    if not page:
+        return False
+    title = page.get("title") or ""
+    try:
+        page_host = (urlsplit(page.get("url") or "").hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return page_host == host and not _cdp_challenge_title(title)
 
 
 def _chrome_binary() -> str | None:
@@ -680,9 +864,11 @@ class ManualRegistrationBrowserLauncher:
                 profile,
             )
             deadline = time.time() + 600
-            seen_challenge = False
             last_title = None
             while time.time() < deadline:
+                if process.poll() is not None:
+                    logger.info("cdp chrome closed task=%s", task_id)
+                    return
                 try:
                     page = _cdp_page(port)
                 except Exception:
@@ -697,20 +883,7 @@ class ManualRegistrationBrowserLauncher:
                         page_url.split("?")[0],
                     )
                     last_title = title
-                if _cdp_challenge_title(title):
-                    seen_challenge = True
-                if seen_challenge and page and not _cdp_challenge_title(title):
-                    break
-                if (
-                    not seen_challenge
-                    and page
-                    and time.time() > deadline - 570
-                    and not _cdp_challenge_title(title)
-                    and (
-                        "login" in page_url.lower()
-                        or "sign in" in title.lower()
-                    )
-                ):
+                if _cdp_page_ready(page, host):
                     break
                 time.sleep(3)
             else:

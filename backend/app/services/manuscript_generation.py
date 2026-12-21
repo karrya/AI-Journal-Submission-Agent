@@ -70,7 +70,10 @@ def required_document_types(
 
     selected = {
         DocumentType.MANUSCRIPT.value,
+        DocumentType.TITLE_PAGE.value,
+        DocumentType.ANONYMOUS.value,
         DocumentType.COVER_LETTER.value,
+        DocumentType.DECLARATION.value,
         DocumentType.HIGHLIGHTS.value,
         DocumentType.GRAPHICAL_ABSTRACT.value,
     }
@@ -149,7 +152,10 @@ class ManuscriptGenerationService:
         ).all())
 
     def _main_file(self, manuscript: Manuscript, target: ManuscriptDocument | None) -> ManuscriptFile | None:
-        if target is not None and target.document_type == DocumentType.MANUSCRIPT.value:
+        if target is not None and target.document_type in {
+            DocumentType.MANUSCRIPT.value,
+            DocumentType.ANONYMOUS.value,
+        }:
             source_id = target.content.get("source_file_id")
             if source_id and source_id != str(UUID(int=0)):
                 record = self.db.scalar(
@@ -280,7 +286,15 @@ class ManuscriptGenerationService:
         context: DocumentContext,
         source_path: Path | None,
     ) -> MaterialDraftResult | None:
-        if document_type in {DocumentType.MANUSCRIPT, DocumentType.CONFLICT_OF_INTEREST, DocumentType.ETHICS, DocumentType.PERMISSION}:
+        if document_type in {
+            DocumentType.MANUSCRIPT,
+            DocumentType.TITLE_PAGE,
+            DocumentType.ANONYMOUS,
+            DocumentType.DECLARATION,
+            DocumentType.CONFLICT_OF_INTEREST,
+            DocumentType.ETHICS,
+            DocumentType.PERMISSION,
+        }:
             return None
         parsed_sections: list[ModelSection] = []
         if source_path is not None:

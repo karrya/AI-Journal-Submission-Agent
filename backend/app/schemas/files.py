@@ -9,11 +9,13 @@ from app.schemas.common import OutputModel, Page
 FileType = Literal[
     "main_manuscript",
     "title_page",
+    "anonymous_manuscript",
     "abstract",
     "figure",
     "table",
     "supplement",
     "cover_letter",
+    "declaration",
     "conflict_of_interest",
     "author_contribution",
     "ethics_statement",

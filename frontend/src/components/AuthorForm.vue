@@ -69,6 +69,15 @@ watch(() => props.author, (author) => {
     degree_en: author?.degree_en ?? '',
     professional_title_zh: author?.professional_title_zh ?? '',
     professional_title_en: author?.professional_title_en ?? '',
+    salutation: author?.salutation ?? '',
+    department_zh: author?.department_zh ?? '',
+    department_en: author?.department_en ?? '',
+    address_line1: author?.address_line1 ?? '',
+    address_line2: author?.address_line2 ?? '',
+    city: author?.city ?? '',
+    region: author?.region ?? '',
+    postal_code: author?.postal_code ?? '',
+    country_code: author?.country_code ?? '',
     research_areas_zh: [...(author?.research_areas_zh ?? [])],
     research_areas_en: [...(author?.research_areas_en ?? [])],
     notes: author?.notes ?? '',
@@ -113,6 +122,15 @@ const IMPORT_FIELDS = [
   'degree_en',
   'professional_title_zh',
   'professional_title_en',
+  'salutation',
+  'department_zh',
+  'department_en',
+  'address_line1',
+  'address_line2',
+  'city',
+  'region',
+  'postal_code',
+  'country_code',
   'research_areas_zh',
   'research_areas_en',
   'primary_email',
@@ -160,8 +178,8 @@ function canEditPhone(): boolean {
   ))
 }
 
-function nullable(value: string): string | null {
-  const trimmed = value.trim()
+function nullable(value: string | null | undefined): string | null {
+  const trimmed = (value ?? '').trim()
   return trimmed || null
 }
 
@@ -230,8 +248,17 @@ function submit(): void {
     degree_en: nullable(form.degree_en),
     professional_title_zh: nullable(form.professional_title_zh),
     professional_title_en: nullable(form.professional_title_en),
-    research_areas_zh: [...form.research_areas_zh],
-    research_areas_en: [...form.research_areas_en],
+    salutation: form.salutation || null,
+    department_zh: nullable(form.department_zh),
+    department_en: nullable(form.department_en),
+    address_line1: nullable(form.address_line1),
+    address_line2: nullable(form.address_line2),
+    city: nullable(form.city),
+    region: nullable(form.region),
+    postal_code: nullable(form.postal_code),
+    country_code: nullable(form.country_code),
+    research_areas_zh: [...(form.research_areas_zh ?? [])],
+    research_areas_en: [...(form.research_areas_en ?? [])],
     notes: nullable(form.notes),
     status: form.status,
     primary_email: form.primary_email.trim(),
@@ -251,7 +278,6 @@ function submit(): void {
 
 <template>
   <form class="stacked-form" novalidate @submit.prevent="submit">
-    <p v-if="errorMessage" class="form-error" role="alert">{{ errorMessage }}</p>
     <AuthorProfileImport
       :author-id="author?.id"
       :existing-fields="existingFields"
@@ -264,6 +290,18 @@ function submit(): void {
       <div class="form-grid">
         <label>中文姓名<input v-model="form.display_name" v-bind="warningAttrs('display_name')" data-test="display-name" required maxlength="255"></label>
         <label>英文署名<input v-model="form.english_display_name" v-bind="warningAttrs('english_display_name')" data-test="english-display-name" required maxlength="255" @input="englishDisplayTouched = true"></label>
+        <label>称谓（Prefix）
+          <select v-model="form.salutation" v-bind="warningAttrs('salutation')" data-test="salutation">
+            <option value="">未选择</option>
+            <option value="Prof.">Prof.</option>
+            <option value="Dr.">Dr.</option>
+            <option value="Mr.">Mr.</option>
+            <option value="Ms.">Ms.</option>
+            <option value="Mrs.">Mrs.</option>
+            <option value="Miss">Miss</option>
+            <option value="Mx.">Mx.</option>
+          </select>
+        </label>
         <label>英文姓<input v-model="form.family_name" v-bind="warningAttrs('family_name')" data-test="family-name" required maxlength="128"></label>
         <label>英文名<input v-model="form.given_name" v-bind="warningAttrs('given_name')" data-test="given-name" required maxlength="128"></label>
         <label>英文中间名<input v-model="form.middle_name" data-test="middle-name" maxlength="128"></label>
@@ -277,8 +315,24 @@ function submit(): void {
 
     <fieldset class="form-section">
       <legend>单位信息</legend>
+      <div class="form-grid">
+        <label>院系/部门（中文）<input v-model="form.department_zh" v-bind="warningAttrs('department_zh')" data-test="department-zh" maxlength="255"></label>
+        <label>院系/部门（英文）<input v-model="form.department_en" v-bind="warningAttrs('department_en')" data-test="department-en" maxlength="255"></label>
+      </div>
       <label>中文单位<textarea v-model="form.affiliation_zh" data-test="affiliation-zh" rows="4" placeholder="单位、院系、地址、邮编和国家，每段一个单位"></textarea></label>
       <label>英文单位<textarea v-model="form.affiliation_en" data-test="affiliation-en" rows="4" placeholder="Full affiliation, department, address, postal code and country"></textarea></label>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>投稿联系地址</legend>
+      <div class="form-grid">
+        <label>地址第一行<input v-model="form.address_line1" v-bind="warningAttrs('address_line1')" data-test="address-line1" maxlength="255"></label>
+        <label>地址第二行<input v-model="form.address_line2" data-test="address-line2" maxlength="255"></label>
+        <label>城市<input v-model="form.city" v-bind="warningAttrs('city')" data-test="city" maxlength="128"></label>
+        <label>省/州<input v-model="form.region" v-bind="warningAttrs('region')" data-test="region" maxlength="128"></label>
+        <label>邮政编码<input v-model="form.postal_code" v-bind="warningAttrs('postal_code')" data-test="postal-code" maxlength="32"></label>
+        <label>国家/地区代码（两位字母）<input v-model="form.country_code" v-bind="warningAttrs('country_code')" data-test="country-code" maxlength="2" placeholder="CN"></label>
+      </div>
     </fieldset>
 
     <fieldset class="form-section">
@@ -336,6 +390,7 @@ function submit(): void {
       <input v-model="form.confirm_identity_change" data-test="identity-confirm" type="checkbox">
       我确认该作者身份及以上变更准确无误。
     </label>
+    <p v-if="errorMessage" class="form-error form-error--submit" role="alert">{{ errorMessage }}</p>
     <div class="form-actions">
       <button class="action-button action-button--create" type="submit" :disabled="submitting">{{ submitting ? '保存中…' : '保存作者' }}</button>
       <button class="action-button action-button--neutral" type="button" :disabled="submitting" @click="emit('cancel')">取消</button>

@@ -11,12 +11,16 @@ const emit = defineEmits<{
 }>()
 
 const order: DocumentType[] = [
-  'MANUSCRIPT', 'COVER_LETTER', 'CONFLICT_OF_INTEREST', 'AUTHOR_CONTRIBUTION',
+  'MANUSCRIPT', 'TITLE_PAGE', 'ANONYMOUS', 'COVER_LETTER', 'DECLARATION',
+  'CONFLICT_OF_INTEREST', 'AUTHOR_CONTRIBUTION',
   'ETHICS', 'PERMISSION', 'HIGHLIGHTS', 'GRAPHICAL_ABSTRACT',
 ]
 const labels: Record<DocumentType, string> = {
   MANUSCRIPT: '主稿件正文',
+  TITLE_PAGE: 'Title Page 标题页',
+  ANONYMOUS: 'Anonymous 匿名稿件',
   COVER_LETTER: 'Cover Letter 投稿信',
+  DECLARATION: 'Declaration 声明',
   CONFLICT_OF_INTEREST: '利益冲突声明',
   AUTHOR_CONTRIBUTION: '作者贡献声明',
   ETHICS: '伦理声明',

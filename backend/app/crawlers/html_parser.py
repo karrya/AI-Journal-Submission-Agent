@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class ParsedPage:
     links: tuple[PageLink, ...]
     requires_login: bool
     has_captcha: bool
+    cloudflare_challenge: bool
 
 
 @dataclass(frozen=True)
@@ -82,9 +83,35 @@ def parse_page(html: str, url: str) -> ParsedPage:
     requires_login = parser.has_password or any(
         marker in lowered for marker in ("sign in", "log in", "login", "登录")
     )
-    has_captcha = any(
+    markup = html.lower()
+    cloudflare_challenge = (
+        "challenges.cloudflare.com" in markup and "challenge-platform" in markup
+    ) or any(
         marker in lowered
-        for marker in ("captcha", "verify you are human", "are you a robot", "cloudflare_error_", "人机验证", "验证码")
+        for marker in (
+            "just a moment",
+            "checking your browser",
+            "performing security verification",
+            "needs to review the security",
+            "cloudflare_error_",
+            "正在进行安全验证",
+            "验证您不是自动程序",
+            "验证您是否为真人",
+            "由 cloudflare 提供",
+            "请稍候…",
+            "请稍候...",
+        )
+    )
+    has_captcha = cloudflare_challenge or any(
+        marker in lowered
+        for marker in (
+            "captcha",
+            "verify you are human",
+            "verifying you are human",
+            "are you a robot",
+            "人机验证",
+            "验证码",
+        )
     )
     return ParsedPage(
         url=url,
@@ -93,6 +120,38 @@ def parse_page(html: str, url: str) -> ParsedPage:
         links=tuple(parser.links),
         requires_login=requires_login,
         has_captcha=has_captcha,
+        cloudflare_challenge=cloudflare_challenge,
+    )
+
+
+_SUBMISSION_PORTAL_HOSTS = (
+    "editorialmanager.com",
+    "manuscriptcentral.com",
+    "scholarone.com",
+    "wiley.atyponrex.com",
+    "submission.springernature.com",
+    "submit.elsevier.com",
+    "submission.nature.com",
+    "susy.mdpi.com",
+)
+
+
+def _is_pdf_url(url: str) -> bool:
+    return url.split("?", maxsplit=1)[0].lower().endswith(".pdf")
+
+
+def _is_submission_link(link: PageLink, markers: tuple[str, ...]) -> bool:
+    if _is_pdf_url(link.url):
+        return False
+    if any(marker in link.text.lower() for marker in markers):
+        return True
+    try:
+        host = (urlsplit(link.url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return any(
+        host == domain or host.endswith(f".{domain}")
+        for domain in _SUBMISSION_PORTAL_HOSTS
     )
 
 
@@ -101,6 +160,9 @@ def discover_page_links(page: ParsedPage) -> DiscoveredLinks:
         "guide for authors",
         "author guidelines",
         "instructions for authors",
+        "information for authors",
+        "author resource center",
+        "author resources",
         "submission guidelines",
         "作者指南",
         "投稿指南",
@@ -109,25 +171,45 @@ def discover_page_links(page: ParsedPage) -> DiscoveredLinks:
     submission_markers = (
         "submit your article",
         "submit your manuscript",
+        "submit an article",
+        "submit a manuscript",
+        "submit article",
         "submit manuscript",
-        "online submission",
-        "author login",
+        "submit your paper",
+        "submit a paper",
+        "submit paper",
+        "submit online",
         "submit now",
-        "投稿系统",
+        "start submission",
+        "new submission",
+        "begin submission",
+        "go to submission",
+        "online submission",
+        "submission system",
+        "submission portal",
+        "author login",
+        "author portal",
         "在线投稿",
+        "投稿系统",
+        "投稿入口",
+        "立即投稿",
+        "提交稿件",
+        "开始投稿",
+        "作者登录",
     )
     guidelines = tuple(
         dict.fromkeys(
             link.url
             for link in page.links
-            if any(marker in link.text.lower() for marker in guideline_markers)
+            if not _is_pdf_url(link.url)
+            and any(marker in link.text.lower() for marker in guideline_markers)
         )
     )
     submissions = tuple(
         dict.fromkeys(
             link.url
             for link in page.links
-            if any(marker in link.text.lower() for marker in submission_markers)
+            if _is_submission_link(link, submission_markers)
         )
     )
     return DiscoveredLinks(guideline_urls=guidelines, submission_urls=submissions)

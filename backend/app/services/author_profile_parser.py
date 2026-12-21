@@ -76,6 +76,53 @@ _LABELS = {
     "英文单位": "affiliation_en",
     "affiliation": "affiliation_en",
     "affiliations": "affiliation_en",
+    "称谓": "salutation",
+    "称呼": "salutation",
+    "头衔": "salutation",
+    "prefix": "salutation",
+    "salutation": "salutation",
+    "honorific": "salutation",
+    "院系": "department_zh",
+    "部门": "department_zh",
+    "科室": "department_zh",
+    "所在院系": "department_zh",
+    "department": "department_en",
+    "division": "department_en",
+    "地址": "address_line1",
+    "详细地址": "address_line1",
+    "通信地址": "address_line1",
+    "联系地址": "address_line1",
+    "街道地址": "address_line1",
+    "address": "address_line1",
+    "address line 1": "address_line1",
+    "address line1": "address_line1",
+    "地址（第二行）": "address_line2",
+    "地址第二行": "address_line2",
+    "address line 2": "address_line2",
+    "address line2": "address_line2",
+    "城市": "city",
+    "所在城市": "city",
+    "city": "city",
+    "省": "region",
+    "州": "region",
+    "省份": "region",
+    "省/州": "region",
+    "所在省份": "region",
+    "province": "region",
+    "state": "region",
+    "state/province": "region",
+    "region": "region",
+    "邮编": "postal_code",
+    "邮政编码": "postal_code",
+    "postal code": "postal_code",
+    "postcode": "postal_code",
+    "zip": "postal_code",
+    "zip code": "postal_code",
+    "国家": "country_code",
+    "国籍": "country_code",
+    "国家/地区": "country_code",
+    "country": "country_code",
+    "country/region": "country_code",
     "作者简介": "biography_auto",
     "中文简介": "biography_auto",
     "简介": "biography_auto",
@@ -141,6 +188,85 @@ _MONTHS = {
     )
 }
 _NAME_FIELDS = {"display_name", "english_display_name", "family_name", "given_name", "middle_name"}
+_SALUTATION_VALUES = {
+    "prof": "Prof.",
+    "prof.": "Prof.",
+    "professor": "Prof.",
+    "教授": "Prof.",
+    "副教授": "Prof.",
+    "助理教授": "Prof.",
+    "dr": "Dr.",
+    "dr.": "Dr.",
+    "doctor": "Dr.",
+    "博士": "Dr.",
+    "mr": "Mr.",
+    "mr.": "Mr.",
+    "先生": "Mr.",
+    "ms": "Ms.",
+    "ms.": "Ms.",
+    "女士": "Ms.",
+    "mrs": "Mrs.",
+    "mrs.": "Mrs.",
+    "夫人": "Mrs.",
+    "miss": "Miss",
+    "小姐": "Miss",
+    "mx": "Mx.",
+    "mx.": "Mx.",
+}
+_COUNTRY_CODES = {
+    "china": "CN", "中国": "CN", "中华人民共和国": "CN",
+    "united states": "US", "united states of america": "US", "usa": "US", "us": "US", "美国": "US",
+    "united kingdom": "GB", "uk": "GB", "england": "GB", "英国": "GB",
+    "canada": "CA", "加拿大": "CA",
+    "australia": "AU", "澳大利亚": "AU", "澳洲": "AU",
+    "japan": "JP", "日本": "JP",
+    "south korea": "KR", "korea": "KR", "韩国": "KR",
+    "singapore": "SG", "新加坡": "SG",
+    "germany": "DE", "德国": "DE",
+    "france": "FR", "法国": "FR",
+    "italy": "IT", "意大利": "IT",
+    "spain": "ES", "西班牙": "ES",
+    "netherlands": "NL", "荷兰": "NL",
+    "sweden": "SE", "瑞典": "SE",
+    "switzerland": "CH", "瑞士": "CH",
+    "belgium": "BE", "比利时": "BE",
+    "austria": "AT", "奥地利": "AT",
+    "denmark": "DK", "丹麦": "DK",
+    "norway": "NO", "挪威": "NO",
+    "finland": "FI", "芬兰": "FI",
+    "ireland": "IE", "爱尔兰": "IE",
+    "new zealand": "NZ", "新西兰": "NZ",
+    "india": "IN", "印度": "IN",
+    "brazil": "BR", "巴西": "BR",
+    "mexico": "MX", "墨西哥": "MX",
+    "russia": "RU", "俄罗斯": "RU",
+    "poland": "PL", "波兰": "PL",
+    "portugal": "PT", "葡萄牙": "PT",
+    "turkey": "TR", "土耳其": "TR",
+    "saudi arabia": "SA", "沙特": "SA", "沙特阿拉伯": "SA",
+    "uae": "AE", "united arab emirates": "AE", "阿联酋": "AE",
+    "south africa": "ZA", "南非": "ZA",
+    "malaysia": "MY", "马来西亚": "MY",
+    "thailand": "TH", "泰国": "TH",
+    "vietnam": "VN", "越南": "VN",
+    "indonesia": "ID", "印度尼西亚": "ID", "印尼": "ID",
+    "philippines": "PH", "菲律宾": "PH",
+    "pakistan": "PK", "巴基斯坦": "PK",
+    "bangladesh": "BD", "孟加拉国": "BD",
+    "egypt": "EG", "埃及": "EG",
+    "israel": "IL", "以色列": "IL",
+    "greece": "GR", "希腊": "GR",
+    "czech republic": "CZ", "czechia": "CZ", "捷克": "CZ",
+    "hungary": "HU", "匈牙利": "HU",
+    "romania": "RO", "罗马尼亚": "RO",
+    "ukraine": "UA", "乌克兰": "UA",
+    "argentina": "AR", "阿根廷": "AR",
+    "chile": "CL", "智利": "CL",
+    "colombia": "CO", "哥伦比亚": "CO",
+    "taiwan": "TW", "台湾": "TW",
+    "hong kong": "HK", "香港": "HK",
+    "macau": "MO", "macao": "MO", "澳门": "MO",
+}
 _EXTENDED_TEXT_FIELDS = (
     "ethnicity_zh",
     "ethnicity_en",
@@ -558,10 +684,143 @@ def _research_areas(
     return items
 
 
+def _normalize_salutation(value: Any) -> str | None:
+    cleaned = str(value or "").strip().strip(".,;:!?，。；：").casefold()
+    if not cleaned:
+        return None
+    direct = _SALUTATION_VALUES.get(cleaned)
+    if direct:
+        return direct
+    if "教授" in cleaned or "professor" in cleaned:
+        return "Prof."
+    if "博士" in cleaned or "doctor" in cleaned or "phd" in cleaned:
+        return "Dr."
+    if cleaned in {"mrs", "mrs."} or "夫人" in cleaned:
+        return "Mrs."
+    if "小姐" in cleaned:
+        return "Miss"
+    if "女士" in cleaned or cleaned in {"ms", "ms."}:
+        return "Ms."
+    if "先生" in cleaned or cleaned in {"mr", "mr."}:
+        return "Mr."
+    if "非二元" in cleaned or cleaned in {"mx", "mx."}:
+        return "Mx."
+    return None
+
+
+def _normalize_country(value: Any) -> str | None:
+    cleaned = str(value or "").strip().strip(".,;，。；")
+    if not cleaned:
+        return None
+    if re.fullmatch(r"[A-Za-z]{2}", cleaned):
+        return cleaned.upper()
+    return _COUNTRY_CODES.get(cleaned.casefold())
+
+
+def _derive_salutation(values: dict[str, Any]) -> None:
+    if values.get("salutation"):
+        return
+    title = " ".join(
+        str(values.get(key) or "")
+        for key in ("professional_title_en", "professional_title_zh")
+    ).casefold()
+    degree = " ".join(
+        str(values.get(key) or "")
+        for key in ("degree_en", "degree_zh")
+    ).casefold()
+    if "professor" in title or "教授" in title:
+        values["salutation"] = "Prof."
+    elif "doctor" in degree or "phd" in degree or "博士" in degree:
+        values["salutation"] = "Dr."
+    elif values.get("gender") == "female":
+        values["salutation"] = "Ms."
+    elif values.get("gender") == "male":
+        values["salutation"] = "Mr."
+
+
+def _split_affiliation_segments(text: str) -> list[str]:
+    return [
+        segment.strip().strip(".,;，。；")
+        for segment in re.split(r"[,，;；]", text)
+        if segment.strip().strip(".,;，。；")
+    ]
+
+
+def _extract_affiliation_contact(values: dict[str, Any]) -> None:
+    for field, language in (("affiliation_en", "en"), ("affiliation_zh", "zh")):
+        affiliation = values.get(field)
+        if not affiliation:
+            continue
+        segments = _split_affiliation_segments(str(affiliation))
+        if not segments:
+            continue
+        country_segment = segments[-1]
+        country_code = _normalize_country(country_segment)
+        if country_code and country_segment.casefold() in _COUNTRY_CODES:
+            values.setdefault("country_code", country_code)
+            segments = segments[:-1]
+        postcode_index = next(
+            (
+                index
+                for index, segment in enumerate(segments)
+                if re.search(r"\b\d{5,6}\b", segment)
+            ),
+            None,
+        )
+        if postcode_index is not None:
+            segment = segments[postcode_index]
+            match = re.search(r"\b(\d{5,6})\b", segment)
+            if match:
+                values.setdefault("postal_code", match.group(1))
+                remainder = (segment[: match.start()] + " " + segment[match.end():]).strip(" ,，")
+                tokens = [token for token in re.split(r"\s+", remainder) if token]
+                if len(tokens) == 2:
+                    values.setdefault("region", tokens[0])
+                    values.setdefault("city", tokens[1])
+                elif len(tokens) == 1:
+                    values.setdefault("region", tokens[0])
+                    if postcode_index > 0:
+                        values.setdefault("city", segments[postcode_index - 1])
+        department_field = "department_en" if language == "en" else "department_zh"
+        for segment in segments:
+            lowered = segment.casefold()
+            if (
+                any(
+                    marker in lowered
+                    for marker in (
+                        "school",
+                        "college",
+                        "department",
+                        "faculty",
+                        "division",
+                    )
+                )
+                or any(marker in segment for marker in ("学院", "系", "部门", "研究院"))
+            ):
+                values.setdefault(department_field, segment)
+                break
+
+
 def _extract_extended_profile(values: dict[str, Any], warnings: _Warnings) -> None:
     _resolve_gender(values, warnings)
     _resolve_birth_date(values, warnings)
     _extract_extended_text_fields(values)
+    if values.get("salutation"):
+        normalized = _normalize_salutation(values["salutation"])
+        if normalized:
+            values["salutation"] = normalized
+        else:
+            values.pop("salutation", None)
+            warnings.add("无法识别称谓/Prefix，请手动选择", "salutation")
+    if values.get("country_code"):
+        normalized = _normalize_country(values["country_code"])
+        if normalized:
+            values["country_code"] = normalized
+        else:
+            values.pop("country_code", None)
+            warnings.add("无法识别国家/地区，请手动填写两位国家代码", "country_code")
+    _extract_affiliation_contact(values)
+    _derive_salutation(values)
     for field, language in (
         ("research_areas_zh", "zh"),
         ("research_areas_en", "en"),
@@ -596,6 +855,27 @@ def parse_author_profile_text(text: str) -> AuthorProfileImportResponse:
     for field, message in _REQUIRED_WARNINGS:
         if not values.get(field):
             warnings.add(message, field)
+    registration_fields = (
+        ("salutation", "称谓/Prefix"),
+        ("phone_number", "手机号"),
+        ("address_line1", "详细地址"),
+        ("city", "城市"),
+        ("region", "省/州"),
+        ("postal_code", "邮编"),
+        ("country_code", "国家/地区"),
+    )
+    missing_registration = [
+        (field, label)
+        for field, label in registration_fields
+        if not values.get(field)
+    ]
+    if missing_registration:
+        warnings.add(
+            "未能识别投稿注册所需的联系信息："
+            + "、".join(label for _, label in missing_registration)
+            + "，请手动补齐",
+            *(field for field, _ in missing_registration),
+        )
     if unrecognized:
         warnings.add(f"有 {unrecognized} 行内容未识别，请手动检查原文")
     return AuthorProfileImportResponse(

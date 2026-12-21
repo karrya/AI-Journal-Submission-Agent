@@ -171,6 +171,54 @@ def test_manual_registration_confirmation_rejects_read_only_role(
     assert response.status_code == 403
 
 
+def test_submission_unknown_cancel_requires_reconcile_not_registered(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "NEEDS_MANUAL_REVIEW"
+    handoff_task.current_step = "HANDOFF_SUBMISSION_UNKNOWN"
+    handoff_task.last_external_action = "SUBMISSION_UNKNOWN"
+    handoff_task.automation_checkpoint = {"schema_version": 1, "phase": "SUBMITTED"}
+    db_session.commit()
+
+    blocked = client.post(f"/api/v1/registration/tasks/{handoff_task.id}/cancel")
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["code"] == "PLATFORM_RECONCILIATION_REQUIRED"
+
+    denied = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/reconcile",
+        json={"outcome": "not_registered"},
+        headers={"X-CSRF-Token": "wrong"},
+    )
+    assert denied.status_code == 403
+
+    reconciled = client.post(
+        f"/api/v1/registration/tasks/{handoff_task.id}/reconcile",
+        json={"outcome": "not_registered", "note": "平台登录失败，确认未注册"},
+    )
+    assert reconciled.status_code == 200, reconciled.text
+    body = reconciled.json()
+    assert body["task_status"] == "CANCELLED"
+    assert body["current_step"] == "平台核查未注册，已取消"
+
+    db_session.expire_all()
+    stored = db_session.get(RegistrationTask, handoff_task.id)
+    assert stored.last_external_action is None
+    assert stored.browser_handoff_id is None
+    assert stored.automation_checkpoint is None
+    assert stored.completed_at is not None
+    log = db_session.scalar(
+        select(OperationLog).where(
+            OperationLog.action == "registration.task.reconcile"
+        )
+    )
+    assert log.result == "success"
+    assert log.after_summary["reconciled_outcome"] == "not_registered"
+
+    retried = client.post(f"/api/v1/registration/tasks/{handoff_task.id}/retry")
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["task_status"] == "PENDING"
+
+
 def test_submission_unknown_handoff_is_queryable_without_browser_handoff_id(
     client, db_session, operator_context, handoff_task
 ):
@@ -290,3 +338,23 @@ def test_manual_registration_confirmation_rejects_terminal_task(
 
     assert response.status_code == 409
     assert response.json()["code"] == "INVALID_TASK_STATE"
+
+
+def test_retry_limit_with_open_browser_can_resume(
+    client, db_session, operator_context, handoff_task
+):
+    handoff_task.task_status = "NEEDS_MANUAL_REVIEW"
+    handoff_task.current_step = "RETRY_LIMIT_MANUAL_REVIEW"
+    handoff_task.browser_handoff_id = str(uuid4())
+    db_session.commit()
+
+    response = client.get(f"/api/v1/registration/tasks/{handoff_task.id}/handoff")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["browser_handoff_id"] == handoff_task.browser_handoff_id
+    assert body["resumable"] is True
+
+    resumed = client.post(f"/api/v1/registration/tasks/{handoff_task.id}/resume")
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["task_status"] == "PENDING"

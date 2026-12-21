@@ -1,5 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import AuthorForm from './AuthorForm.vue'
+import { emptyAuthorProfileForm } from './authorFormState'
 import {
   parseAuthorProfileImport,
   type AuthorProfileResponse,
@@ -179,6 +180,32 @@ describe('AuthorForm', () => {
     expect(payload.research_areas_en).toEqual([])
   })
 
+  it('submits salutation, department, and structured contact address', async () => {
+    const wrapper = mount(AuthorForm)
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="registration-password"]').setValue(password)
+    await wrapper.get('[data-test="salutation"]').setValue('Prof.')
+    await wrapper.get('[data-test="department-en"]').setValue('School of Physical Education')
+    await wrapper.get('[data-test="address-line1"]').setValue('1 Example Road')
+    await wrapper.get('[data-test="address-line2"]').setValue('Building B')
+    await wrapper.get('[data-test="city"]').setValue('Xinzheng')
+    await wrapper.get('[data-test="region"]').setValue('Henan')
+    await wrapper.get('[data-test="postal-code"]').setValue('451150')
+    await wrapper.get('[data-test="country-code"]').setValue('CN')
+    await wrapper.get('form').trigger('submit')
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload).toMatchObject({
+      salutation: 'Prof.',
+      department_en: 'School of Physical Education',
+      address_line1: '1 Example Road',
+      address_line2: 'Building B',
+      city: 'Xinzheng',
+      region: 'Henan',
+      postal_code: '451150',
+      country_code: 'CN',
+    })
+  })
+
   it('loads extended fields and tracks research list edits as dirty', async () => {
     const wrapper = mount(AuthorForm, { props: { author: fullAuthor } })
     expect(
@@ -324,6 +351,30 @@ describe('AuthorForm', () => {
     expect(
       (wrapper.get('[data-test="display-name"]').element as HTMLInputElement).value,
     ).toBe('未保存姓名')
+  })
+
+  it('submits safely when form state misses newly added optional keys', async () => {
+    const legacyState = {
+      ...emptyAuthorProfileForm(),
+      salutation: undefined,
+      department_zh: undefined,
+      department_en: undefined,
+      address_line1: undefined,
+      address_line2: undefined,
+      city: undefined,
+      region: undefined,
+      postal_code: undefined,
+      country_code: undefined,
+    }
+    const wrapper = mount(AuthorForm, {
+      props: { formState: legacyState as never },
+    })
+    await fillRequiredFields(wrapper)
+    await wrapper.get('[data-test="registration-password"]').setValue(password)
+    await wrapper.get('form').trigger('submit')
+    const payload = wrapper.emitted('submit')?.[0]?.[0] as Record<string, unknown>
+    expect(payload.salutation).toBeNull()
+    expect(payload.country_code).toBeNull()
   })
 
   it('omits hidden phone fields instead of clearing them', async () => {

@@ -44,6 +44,7 @@ from app.repositories.registration import RegistrationRepository
 from app.schemas.confirmation import ConfirmationChallenge
 from app.schemas.registration import (
     RegistrationAccountItem,
+    RegistrationReconcile,
     RegistrationTaskCreate,
 )
 from app.services.audit import AuditService
@@ -74,6 +75,7 @@ _AUDIT_FIELDS = frozenset(
         "evidence_recorded",
         "entry_source",
         "channel_mode",
+        "reconciled_outcome",
     }
 )
 
@@ -1009,6 +1011,69 @@ class RegistrationService:
             failed_task = self.db.get(RegistrationTask, str(task_id))
             self._audit(
                 action="registration.task.cancel",
+                target_id=str(task_id),
+                author_id=failed_task.author_id if failed_task else None,
+                result="failure",
+                error=exc,
+            )
+            self.db.commit()
+            raise
+
+    def reconcile_task(
+        self, task_id: str, payload: RegistrationReconcile
+    ) -> RegistrationTask:
+        try:
+            task = self._task_for_update(task_id)
+            if (
+                task.task_status
+                not in {"NEEDS_MANUAL_REVIEW", "SUBMISSION_UNKNOWN"}
+                or task.last_external_action is None
+            ):
+                raise AppError(
+                    409,
+                    "INVALID_TASK_STATE",
+                    "当前任务没有需要核查的外部动作",
+                )
+            before = {
+                "task_status": task.task_status,
+                "current_step": task.current_step,
+            }
+            task.last_external_action = None
+            task.external_evidence_ref = None
+            task.browser_handoff_id = None
+            task.automation_checkpoint = None
+            task.form_snapshot = None
+            task.error_code = None
+            task.error_message = None
+            self.workflow.cancel(
+                task,
+                actor_id=self.user.id,
+                reason="平台核查未注册，已取消",
+            )
+            task.retryable = False
+            task.worker_id = None
+            task.lease_expires_at = None
+            task.available_at = None
+            task.completed_at = utc_now()
+            self._audit(
+                action="registration.task.reconcile",
+                target_id=task.id,
+                author_id=task.author_id,
+                result="success",
+                before=before,
+                after={
+                    "task_status": task.task_status,
+                    "current_step": task.current_step,
+                    "reconciled_outcome": payload.outcome,
+                },
+            )
+            self.db.commit()
+            return task
+        except AppError as exc:
+            self.db.rollback()
+            failed_task = self.db.get(RegistrationTask, str(task_id))
+            self._audit(
+                action="registration.task.reconcile",
                 target_id=str(task_id),
                 author_id=failed_task.author_id if failed_task else None,
                 result="failure",

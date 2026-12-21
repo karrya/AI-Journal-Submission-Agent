@@ -1,4 +1,4 @@
-import type { AuthorProfileResponse, Gender } from '../api/authors'
+import type { AuthorProfileResponse, Gender, Salutation } from '../api/authors'
 
 export interface AuthorProfileFormState {
   display_name: string
@@ -23,6 +23,15 @@ export interface AuthorProfileFormState {
   degree_en: string
   professional_title_zh: string
   professional_title_en: string
+  salutation: Salutation | ''
+  department_zh: string
+  department_en: string
+  address_line1: string
+  address_line2: string
+  city: string
+  region: string
+  postal_code: string
+  country_code: string
   research_areas_zh: string[]
   research_areas_en: string[]
   notes: string
@@ -58,6 +67,15 @@ export function emptyAuthorProfileForm(): AuthorProfileFormState {
     degree_en: '',
     professional_title_zh: '',
     professional_title_en: '',
+    salutation: '',
+    department_zh: '',
+    department_en: '',
+    address_line1: '',
+    address_line2: '',
+    city: '',
+    region: '',
+    postal_code: '',
+    country_code: '',
     research_areas_zh: [],
     research_areas_en: [],
     notes: '',
@@ -96,6 +114,15 @@ export function authorProfileFormFromResponse(
     degree_en: author.degree_en ?? '',
     professional_title_zh: author.professional_title_zh ?? '',
     professional_title_en: author.professional_title_en ?? '',
+    salutation: (author.salutation ?? '') as Salutation | '',
+    department_zh: author.department_zh ?? '',
+    department_en: author.department_en ?? '',
+    address_line1: author.address_line1 ?? '',
+    address_line2: author.address_line2 ?? '',
+    city: author.city ?? '',
+    region: author.region ?? '',
+    postal_code: author.postal_code ?? '',
+    country_code: author.country_code ?? '',
     research_areas_zh: [...(author.research_areas_zh ?? [])],
     research_areas_en: [...(author.research_areas_en ?? [])],
     notes: author.notes ?? '',

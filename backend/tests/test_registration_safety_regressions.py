@@ -403,3 +403,16 @@ def test_nonresumable_robots_and_resumed_checkpoint_are_not_requeued():
     result = RegistrationWorkflowService().resume_handoff(task, actor_id="user-1")
     assert result.task_status == "PENDING"
     assert result.current_step == "RESUMING"
+
+
+def test_incomplete_data_handoff_can_resume_existing_browser():
+    task = RegistrationTask(
+        task_status="NEEDS_MANUAL_REVIEW",
+        current_step="HANDOFF_DATA_INCOMPLETE",
+        browser_handoff_id="handoff-data",
+    )
+
+    result = RegistrationWorkflowService().resume_handoff(task, actor_id="user-1")
+
+    assert result.task_status == "PENDING"
+    assert result.current_step == "RESUMING"

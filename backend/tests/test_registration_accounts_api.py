@@ -50,6 +50,7 @@ def second_journal(db_session, records, *, name, host):
         name=name,
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()

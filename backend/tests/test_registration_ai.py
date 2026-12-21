@@ -174,6 +174,151 @@ def test_executor_starts_cdp_for_manual_only_retry(monkeypatch):
     assert result.checkpoint["current_step"] == "HANDOFF_CAPTCHA"
 
 
+def test_executor_uses_ai_instead_of_cdp_for_manual_only_when_ai_enabled(monkeypatch):
+    monkeypatch.setattr(
+        "app.automation.registration_executor.manual_browser_launcher.start",
+        lambda *args, **kwargs: pytest.fail("AI path must not open CDP browser"),
+    )
+    captured = {}
+
+    class CapturingAI:
+        def execute(self, data, browser, checkpoint):
+            captured["url"] = data.portal_url
+            return RegistrationReceipt(
+                "REGISTERED",
+                {"external_evidence_ref": "account-created"},
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume not expected")
+
+    class Allow:
+        def assert_allowed(self, url):
+            return None
+
+    class FakeBrowser:
+        def close(self):
+            pass
+
+    portal = SimpleNamespace(
+        final_url="https://mc.manuscriptcentral.com/hk_jab",
+        normalized_host="mc.manuscriptcentral.com",
+        adapter_allowed_domains=["mc.manuscriptcentral.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["mc.manuscriptcentral.com"],
+    )
+    journal = SimpleNamespace(submission_url=portal.final_url)
+    task = SimpleNamespace(
+        id="task-manual-ai",
+        portal_id="portal-1",
+        journal_id="journal-1",
+        browser_handoff_id=None,
+        last_external_action=None,
+    )
+    ai_adapter = CapturingAI()
+    executor = RegistrationAutomationExecutor(
+        preflight=RegistrationPreflight(
+            adapters=SimpleNamespace(),
+            url_checker=Allow(),
+            ai_adapter=ai_adapter,
+            ai_enabled=True,
+            generic_ai_enabled=True,
+        ),
+        provider=SimpleNamespace(
+            load=lambda claimed, session: registration_data()
+        ),
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: FakeBrowser(),
+        ai_adapter=ai_adapter,
+        generic_ai_enabled=True,
+        manual_cdp_fallback=True,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: portal if key == "portal-1" else journal,
+        get_bind=lambda: pytest.fail("CDP engine must not be requested"),
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert captured["url"] == portal.final_url
+
+
+def test_executor_restarts_manual_only_ai_task_when_stale_handoff_is_missing():
+    captured = {}
+    checkpoints = []
+
+    class CapturingAI:
+        def execute(self, data, browser, checkpoint):
+            captured["url"] = data.portal_url
+            return RegistrationReceipt(
+                "REGISTERED",
+                {"external_evidence_ref": "account-created"},
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume not expected")
+
+    class Allow:
+        def assert_allowed(self, url):
+            return None
+
+    class FakeBrowser:
+        def close(self):
+            pass
+
+    portal = SimpleNamespace(
+        final_url="https://mc.manuscriptcentral.com/hk_jab",
+        normalized_host="mc.manuscriptcentral.com",
+        adapter_allowed_domains=["mc.manuscriptcentral.com"],
+        adapter_code=None,
+        adapter_version=None,
+        adapter_support_status=None,
+        automation_mode="MANUAL_ONLY",
+        support_status="TESTING",
+        trust_domain_set=["mc.manuscriptcentral.com"],
+    )
+    journal = SimpleNamespace(submission_url=portal.final_url)
+    task = SimpleNamespace(
+        id="task-stale-handoff",
+        portal_id="portal-1",
+        journal_id="journal-1",
+        browser_handoff_id="stale-handoff",
+        last_external_action=None,
+    )
+    ai_adapter = CapturingAI()
+    executor = RegistrationAutomationExecutor(
+        preflight=RegistrationPreflight(
+            adapters=SimpleNamespace(),
+            url_checker=Allow(),
+            ai_adapter=ai_adapter,
+            ai_enabled=True,
+            generic_ai_enabled=True,
+        ),
+        provider=SimpleNamespace(
+            load=lambda claimed, session: registration_data()
+        ),
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: FakeBrowser(),
+        ai_adapter=ai_adapter,
+        generic_ai_enabled=True,
+        manual_cdp_fallback=True,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: portal if key == "portal-1" else journal,
+    )
+
+    result = executor.execute(task, session, checkpoints.append)
+
+    assert result.status == "REGISTERED"
+    assert captured["url"] == portal.final_url
+    assert {"browser_handoff_id": None} in checkpoints
+
+
 def test_executor_routes_manual_only_task_to_journal_submission_url():
     captured = {}
 
@@ -828,6 +973,47 @@ def test_executor_does_not_auto_resume_generic_ai_handoff():
         return self.execute(data, browser, checkpoint)
 
 
+def test_executor_closes_browser_for_nonresumable_submission_unknown_handoff():
+    class UnknownAdapter:
+        def execute(self, data, browser, checkpoint):
+            return RegistrationReceipt(
+                "NEEDS_MANUAL_REVIEW",
+                {
+                    "current_step": "HANDOFF_SUBMISSION_UNKNOWN",
+                    "last_external_action": "SUBMISSION_UNKNOWN",
+                    "browser_handoff_id": "handoff-unknown",
+                },
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume not expected")
+
+    browser = SafetyBrowser(account_id=None)
+    provider = SimpleNamespace(load=lambda task, session: registration_data())
+    executor = RegistrationAutomationExecutor(
+        preflight=SimpleNamespace(evaluate=lambda portal: UnknownAdapter()),
+        provider=provider,
+        adapters=SimpleNamespace(),
+        browser_factory=lambda **kwargs: browser,
+    )
+    task = SimpleNamespace(
+        id="task-unknown",
+        portal_id="portal-1",
+        current_step=None,
+        browser_handoff_id=None,
+    )
+    session = SimpleNamespace(
+        get=lambda model, key: SimpleNamespace(
+            final_url="https://register.example/start"
+        )
+    )
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert browser.closed is True
+
+
 def test_executor_hands_form_change_to_ai_in_same_browser():
     model = RecordingModel(
         actions=[
@@ -1196,6 +1382,7 @@ def test_ai_hands_off_when_local_field_value_is_missing():
 
     assert result.status == "NEEDS_MANUAL_REVIEW"
     assert result.checkpoint["current_step"] == "HANDOFF_DATA_INCOMPLETE"
+    assert result.checkpoint.get("browser_handoff_id")
     assert browser.filled == []
 
 
@@ -1306,6 +1493,54 @@ def test_resumed_post_submit_does_not_use_stale_start_time():
     assert result.status == "REGISTERED"
 
 
+def test_ai_resume_prefills_available_fields_before_model_loop():
+    from app.automation.registration_observation import (
+        ObservedButton,
+        ObservedControl,
+        RegistrationObservation,
+    )
+
+    class ResumePrefillBrowser(SafetyBrowser):
+        def observe_structured(self, *, sensitive_values=()):
+            return RegistrationObservation(
+                url="https://register.example/start",
+                title="Create account",
+                controls=(
+                    ObservedControl(
+                        role="select",
+                        label="USER_SALUTATION",
+                        input_type="",
+                        options=("--- Select One ---", "Dr.", "Prof.", "Ms."),
+                    ),
+                    ObservedControl(
+                        label="USER_FIRSTNAME",
+                        input_type="text",
+                        required=True,
+                    ),
+                ),
+                buttons=(ObservedButton(label="Next"),),
+            )
+
+    browser = ResumePrefillBrowser()
+    data = replace(
+        registration_data(),
+        profile={
+            "given_name": "Ada",
+            "family_name": "Lovelace",
+            "professional_title_en": "Associate Professor",
+            "gender": "female",
+        },
+    )
+    adapter = AIRegistrationAdapter(
+        model=RecordingModel(actions=[{"kind": "handoff", "reason": "DATA_INCOMPLETE"}])
+    )
+
+    adapter.resume(data, browser, lambda value: None)
+
+    assert ("USER_SALUTATION", "Prof.") in browser.filled
+    assert ("USER_FIRSTNAME", "Ada") in browser.filled
+
+
 def test_ai_stops_after_two_pre_submit_recoveries():
     model = RecordingModel(
         actions=[
@@ -1322,3 +1557,486 @@ def test_ai_stops_after_two_pre_submit_recoveries():
 
     assert result.checkpoint["current_step"] == "HANDOFF_FORM_CHANGED"
     assert browser.submit_calls == 0
+
+
+def test_ai_fills_address_fields_from_local_author_data():
+    data = replace(
+        registration_data(),
+        profile={
+            "given_name": "Ada",
+            "family_name": "Lovelace",
+            "address_line1": "Synthetic Street 1",
+            "address_line2": "Synthetic District",
+            "city": "Synthetic City",
+            "region": "Synthetic Region",
+            "postal_code": "000000",
+            "country_code": "CN",
+        },
+    )
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "address_line1", "labels": ["ADDRESS_11"]},
+            {"kind": "fill", "field_key": "address_line2", "labels": ["Address:"]},
+            {"kind": "fill", "field_key": "city", "labels": ["City:"]},
+            {"kind": "fill", "field_key": "postal_code", "labels": ["Postal Code:"]},
+            {"kind": "select", "field_key": "country_code", "option": "China", "labels": ["Country/Region"]},
+            {"kind": "handoff", "reason": "FORM_CHANGED"},
+        ]
+    )
+    browser = SafetyBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, lambda value: None
+    )
+
+    assert ("ADDRESS_11", "Synthetic Street 1") in browser.filled
+    assert ("Address:", "Synthetic District") in browser.filled
+    assert ("City:", "Synthetic City") in browser.filled
+    assert ("Postal Code:", "000000") in browser.filled
+    assert ("Country/Region", "China") in browser.filled
+    assert result.checkpoint["current_step"] == "HANDOFF_FORM_CHANGED"
+
+
+def test_ai_hands_off_data_incomplete_when_author_address_is_missing():
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "address_line1", "labels": ["ADDRESS_11"]}
+        ]
+    )
+    browser = SafetyBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_DATA_INCOMPLETE"
+    assert browser.filled == []
+
+
+def test_ai_navigation_intent_after_credentials_advances_to_next_step():
+    data = replace(
+        registration_data(),
+        profile={
+            "given_name": "Ada",
+            "family_name": "Lovelace",
+            "address_line1": "Synthetic Street 1",
+        },
+    )
+    model = RecordingModel(
+        actions=[
+            {"kind": "fill", "field_key": "login_name", "labels": ["Email"]},
+            {"kind": "click", "intent": "continue", "labels": ["Next"]},
+            {"kind": "fill", "field_key": "address_line1", "labels": ["Address:"]},
+            {"kind": "click", "labels": ["Register"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = SafetyBrowser(
+        account_id="account-multi-step",
+        success_markers={"Account created"},
+    )
+    checkpoints = []
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert ("Address:", "Synthetic Street 1") in browser.filled
+    assert browser.submit_calls == 2
+    assert any(
+        item.get("last_external_action") == "SUBMITTING"
+        for item in checkpoints
+    )
+
+
+def test_ai_hands_off_terms_when_required_consent_checkbox_is_unchecked():
+    class ConsentBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["signals"] = {
+                "consent_acknowledgement_required": True,
+            }
+            return payload
+
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "intent": "finish", "labels": ["finish"]}
+        ]
+    )
+    browser = ConsentBrowser()
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_TERMS_NOT_AUTHORIZED"
+    assert result.checkpoint.get("browser_handoff_id")
+    assert model.observations == []
+    assert browser.submit_calls == 0
+
+
+def test_executor_retains_browser_for_retryable_failure_and_reuses_on_retry():
+    from app.workers.registration_worker import RegistrationExecutionError
+
+    class RetryableAdapter:
+        def __init__(self):
+            self.execute_calls = 0
+            self.resume_calls = 0
+
+        def execute(self, data, browser, checkpoint):
+            self.execute_calls += 1
+            raise RegistrationAutomationError(
+                "AI_UNAVAILABLE", "temporary", retryable=True
+            )
+
+        def resume(self, data, browser, checkpoint):
+            self.resume_calls += 1
+            return RegistrationReceipt(
+                "REGISTERED",
+                {"external_evidence_ref": "reused-browser-account"},
+            )
+
+    browser = SafetyBrowser()
+    checkpoints = []
+    executor, task, session = _executor(browser, RetryableAdapter(), RecordingModel([]))
+
+    with pytest.raises(RegistrationExecutionError) as caught:
+        executor.execute(task, session, checkpoints.append)
+
+    assert caught.value.retryable is True
+    assert browser.closed is False
+    handoff_ids = [
+        item["browser_handoff_id"]
+        for item in checkpoints
+        if item.get("browser_handoff_id")
+    ]
+    assert len(handoff_ids) == 1
+
+    task.browser_handoff_id = handoff_ids[0]
+    result = executor.execute(task, session, checkpoints.append)
+
+    assert result.status == "REGISTERED"
+    assert browser.closed is True
+
+
+def test_executor_retry_limit_manual_review_keeps_browser_for_resume():
+    from app.workers.registration_worker import RegistrationExecutionError
+
+    class RetryableAdapter:
+        def execute(self, data, browser, checkpoint):
+            raise RegistrationAutomationError(
+                "AI_UNAVAILABLE", "temporary", retryable=True
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume not expected yet")
+
+    browser = SafetyBrowser()
+    checkpoints = []
+    executor, task, session = _executor(browser, RetryableAdapter(), RecordingModel([]))
+
+    with pytest.raises(RegistrationExecutionError):
+        executor.execute(task, session, checkpoints.append)
+
+    handoff_id = next(
+        item["browser_handoff_id"]
+        for item in checkpoints
+        if item.get("browser_handoff_id")
+    )
+    assert browser.closed is False
+    assert executor._handoffs[handoff_id][0] is browser
+
+
+def test_ai_treats_finish_intent_after_prefill_as_external_submission():
+    class PrefilledBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            for control in payload["controls"]:
+                control["filled"] = True
+            return payload
+
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "intent": "finish", "labels": ["finish"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = PrefilledBrowser(
+        account_id="account-finished",
+        success_markers={"Account created"},
+    )
+    checkpoints = []
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.submit_calls == 1
+    assert any(
+        item.get("last_external_action") == "SUBMITTING"
+        for item in checkpoints
+    )
+
+
+def test_executor_returns_session_expired_when_retained_browser_was_closed():
+    class ClosedBrowser(SafetyBrowser):
+        def is_closed(self):
+            return True
+
+    class NeverResumeAdapter:
+        def execute(self, data, browser, checkpoint):
+            raise AssertionError("execute must not run")
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("resume must not run on a closed browser")
+
+    executor, task, session = _executor(
+        ClosedBrowser(), NeverResumeAdapter(), RecordingModel([])
+    )
+    executor._handoffs["handoff-closed"] = (executor.browser_factory(), None)
+    task.browser_handoff_id = "handoff-closed"
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_SESSION_EXPIRED"
+    assert "handoff-closed" not in executor._handoffs
+
+
+def test_ai_treats_continue_click_on_filled_password_page_as_submission():
+    class PrefilledFormBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["controls"] = [
+                {
+                    "label": "Password *",
+                    "input_type": "password",
+                    "required": True,
+                    "checked": False,
+                    "filled": True,
+                }
+            ]
+            payload["buttons"] = ["Continue >>"]
+            return payload
+
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "intent": "continue", "labels": ["Continue >>"]},
+            {"kind": "finish", "success_marker": "Account created"},
+        ]
+    )
+    browser = PrefilledFormBrowser(
+        account_id="account-em",
+        success_markers={"Account created"},
+    )
+    checkpoints = []
+
+    result = AIRegistrationAdapter(model=model).execute(
+        registration_data(), browser, checkpoints.append
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.submit_calls == 1
+    assert any(
+        item.get("last_external_action") == "SUBMITTING"
+        for item in checkpoints
+    )
+
+
+def test_ai_hands_off_terms_when_post_submit_page_requires_consent():
+    class PostSubmitConsentBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["signals"] = {
+                "consent_acknowledgement_required": True,
+            }
+            return payload
+
+    model = RecordingModel(actions=[])
+    browser = PostSubmitConsentBrowser(account_id=None)
+    data = replace(
+        registration_data(),
+        checkpoint={
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-20T10:00:00+00:00",
+            "last_external_action": "SUBMITTING",
+        },
+    )
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, lambda value: None
+    )
+
+    assert result.status == "NEEDS_MANUAL_REVIEW"
+    assert result.checkpoint["current_step"] == "HANDOFF_TERMS_NOT_AUTHORIZED"
+    assert result.checkpoint.get("browser_handoff_id")
+    assert model.observations == []
+
+
+def test_ai_allows_post_submit_ok_dialog_click():
+    class DialogBrowser(SafetyBrowser):
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["buttons"] = (
+                ["Continue >>", "OK", "Cancel"]
+                if self.submit_calls == 0
+                else ["Continue >>", "<< Previous Page"]
+            )
+            return payload
+
+        def registration_account_id(self, success_marker=None):
+            return "account-em" if self.submit_calls >= 2 else None
+
+    model = RecordingModel(
+        actions=[
+            {"kind": "click", "intent": "continue", "labels": ["OK"]},
+            {"kind": "click", "intent": "continue", "labels": ["Continue >>"]},
+        ]
+    )
+    browser = DialogBrowser()
+    data = replace(
+        registration_data(),
+        checkpoint={
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-20T10:00:00+00:00",
+            "last_external_action": "SUBMITTING",
+        },
+    )
+
+    result = AIRegistrationAdapter(model=model).execute(
+        data, browser, lambda value: None
+    )
+
+    assert result.status == "REGISTERED"
+    assert browser.submit_calls == 2
+
+
+def test_executor_closes_stale_handoff_browser_when_task_restarts():
+    class RegisteredAdapter:
+        def execute(self, data, browser, checkpoint):
+            return RegistrationReceipt(
+                "REGISTERED", {"external_evidence_ref": "fresh-browser"}
+            )
+
+        def resume(self, data, browser, checkpoint):
+            raise AssertionError("fresh run must not resume")
+
+    stale = SafetyBrowser()
+    fresh = SafetyBrowser()
+    executor, task, session = _executor(
+        fresh, RegisteredAdapter(), RecordingModel([])
+    )
+    executor._handoffs["stale-handoff"] = (stale, None)
+    executor._handoff_tasks["stale-handoff"] = str(task.id)
+    task.browser_handoff_id = None
+
+    result = executor.execute(task, session, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert stale.closed is True
+    assert "stale-handoff" not in executor._handoffs
+
+
+def test_ai_auto_accepts_terms_when_authorized():
+    class AutoConsentBrowser(SafetyBrowser):
+        def __init__(self):
+            super().__init__(account_id=None)
+            self.consent_checked = False
+
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["controls"] = [
+                {
+                    "label": "I acknowledge the privacy policy",
+                    "input_type": "checkbox",
+                    "required": True,
+                    "checked": self.consent_checked,
+                    "filled": self.consent_checked,
+                    "disabled": False,
+                    "frame_path": "",
+                }
+            ]
+            payload["signals"] = {
+                "consent_acknowledgement_required": not self.consent_checked,
+            }
+            return payload
+
+        def check(self, labels, frame_path=""):
+            self.consent_checked = True
+            self.events.append(f"check:{labels[0]}")
+
+    browser = AutoConsentBrowser()
+    model = RecordingModel(
+        actions=[{"kind": "handoff", "reason": "DATA_INCOMPLETE"}]
+    )
+    checkpoints = []
+
+    result = AIRegistrationAdapter(
+        model=model, terms_authorized=True
+    ).execute(registration_data(), browser, checkpoints.append)
+
+    assert browser.consent_checked is True
+    assert any(event.startswith("check:") for event in browser.events)
+    assert result.checkpoint["current_step"] == "HANDOFF_DATA_INCOMPLETE"
+
+
+def test_post_submit_auto_accepts_consent_and_clicks_continue():
+    class ConfirmPageBrowser(SafetyBrowser):
+        def __init__(self):
+            super().__init__(account_id=None)
+            self.consent_checked = False
+            self.clicked = []
+
+        def observe(self, *, sensitive_values=()):
+            payload = super().observe(sensitive_values=sensitive_values)
+            payload["controls"] = [
+                {
+                    "label": "I acknowledge the privacy policy",
+                    "input_type": "checkbox",
+                    "required": True,
+                    "checked": self.consent_checked,
+                    "filled": self.consent_checked,
+                    "disabled": False,
+                    "frame_path": "content",
+                }
+            ]
+            payload["buttons"] = ["Continue >>", "<< Previous Page"]
+            payload["signals"] = {
+                "consent_acknowledgement_required": not self.consent_checked,
+            }
+            return payload
+
+        def check(self, labels, frame_path=""):
+            self.consent_checked = True
+            self.events.append("check-consent")
+
+        def click(self, labels, frame_path=""):
+            self.clicked.append((labels[0], frame_path))
+            self.submit_calls += 1
+            self.events.append("click-continue")
+
+        def registration_account_id(self, success_marker=None):
+            return "em-account" if self.submit_calls >= 1 else None
+
+    browser = ConfirmPageBrowser()
+    data = replace(
+        registration_data(),
+        checkpoint={
+            "phase": "SUBMITTED",
+            "submitted_at": "2026-12-20T12:00:00+00:00",
+            "last_external_action": "SUBMITTING",
+        },
+    )
+
+    result = AIRegistrationAdapter(
+        model=RecordingModel(actions=[]),
+        terms_authorized=True,
+    ).execute(data, browser, lambda value: None)
+
+    assert result.status == "REGISTERED"
+    assert browser.consent_checked is True
+    assert [label for label, _ in browser.clicked] == ["Continue >>"]

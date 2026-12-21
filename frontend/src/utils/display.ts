@@ -136,11 +136,13 @@ export const EMAIL_AUTHORIZATION_LABELS: Readonly<Record<string, string>> = {
 export const FILE_TYPE_LABELS: Readonly<Record<string, string>> = {
   main_manuscript: '稿件正文',
   title_page: '标题页',
+  anonymous_manuscript: '匿名稿件',
   abstract: '摘要',
   figure: '图',
   table: '表',
   supplement: '补充材料',
   cover_letter: '投稿信',
+  declaration: '声明',
   conflict_of_interest: '利益冲突声明',
   author_contribution: '作者贡献声明',
   ethics_statement: '伦理声明',

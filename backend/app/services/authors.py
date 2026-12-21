@@ -382,9 +382,21 @@ class AuthorService(DomainService):
             "degree_en",
             "professional_title_zh",
             "professional_title_en",
+            "department_zh",
+            "department_en",
+            "address_line1",
+            "address_line2",
+            "city",
+            "region",
         ):
             if isinstance(normalized.get(field), str):
                 normalized[field] = normalize_display_name(normalized[field]) or None
+        if isinstance(normalized.get("salutation"), str):
+            normalized["salutation"] = normalized["salutation"].strip() or None
+        if isinstance(normalized.get("postal_code"), str):
+            normalized["postal_code"] = normalized["postal_code"].strip() or None
+        if isinstance(normalized.get("country_code"), str):
+            normalized["country_code"] = normalized["country_code"].strip().upper() or None
         for field in ("research_areas_zh", "research_areas_en"):
             if isinstance(normalized.get(field), list):
                 normalized[field] = list(normalized[field])

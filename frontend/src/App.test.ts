@@ -51,7 +51,7 @@ describe('App navigation', () => {
       .map((link) => link.text())
       .filter((label) => label !== '审计日志')
     expect(labels).toEqual([
-      '工作台', '作者信息', '作者授权', '注册任务', '期刊管理', '稿件管理', '用户管理',
+      '工作台', '作者信息', '作者授权', '期刊管理', '注册任务', '稿件管理', '用户管理',
     ])
   })
 

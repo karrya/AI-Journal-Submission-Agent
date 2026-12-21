@@ -223,6 +223,27 @@ def test_curl_transport_pins_dns_reuses_session_and_streams_body(monkeypatch):
     session.close.assert_called_once()
 
 
+def test_curl_transport_merges_custom_request_headers(monkeypatch):
+    session = Mock()
+    response = Mock(status_code=200, headers={"content-type": "application/json"})
+    response.iter_content.return_value = [b"{}"]
+    session.request.return_value = response
+    client = SafeHttpClient(session=session, respect_robots=False)
+    monkeypatch.setattr(client.policy, "resolve", lambda url: resolved(url))
+
+    client.get(
+        "https://example.com/sources",
+        headers={"User-Agent": "AcademicSubmissionAgent/0.1 JournalDiscovery"},
+    )
+
+    headers = session.request.call_args.kwargs["headers"]
+    assert headers["User-Agent"] == "AcademicSubmissionAgent/0.1 JournalDiscovery"
+    assert headers["Accept"] == (
+        "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.8"
+    )
+    client.close()
+
+
 def test_oversize_multichunk_response_closes_before_raising(monkeypatch):
     session = Mock()
     response = Mock(status_code=200, headers={"content-type": "text/html"})

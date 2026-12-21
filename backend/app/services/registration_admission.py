@@ -11,10 +11,6 @@ from app.core.errors import AppError
 from app.models import Journal, JournalSubmissionPortal, Publisher
 from app.repositories.registration import RegistrationRepository
 
-V01_PUBLISHER_CODES = frozenset(
-    {"SPRINGER_NATURE", "ELSEVIER", "WILEY", "TAYLOR_FRANCIS", "SAGE"}
-)
-
 
 @dataclass(frozen=True)
 class AdmissionResult:
@@ -26,21 +22,16 @@ class AdmissionResult:
 def _require_publisher_and_journal(
     db: Session, publisher_id: str, journal_id: str
 ) -> tuple[Publisher, Journal]:
-    publisher = RegistrationRepository(db).publisher_support(publisher_id)
-    if (
-        publisher is None
-        or publisher.registration_code not in V01_PUBLISHER_CODES
-        or publisher.registration_support_level != "V0_1"
-        or publisher.registration_support_status != "SUPPORTED"
-    ):
-        raise AppError(
-            403, "PUBLISHER_NOT_IN_V01_WHITELIST", "出版社不在 V0.1 支持范围"
-        )
+    publisher = db.get(Publisher, publisher_id)
+    if publisher is None or publisher.deleted_at is not None:
+        raise AppError(403, "PUBLISHER_NOT_SUPPORTED", "出版社不存在或已删除")
     journal = db.get(Journal, journal_id)
     if journal is None or journal.deleted_at is not None:
         raise AppError(404, "RESOURCE_NOT_FOUND", "期刊不存在")
     if journal.publisher_id != publisher_id:
         raise AppError(409, "JOURNAL_PUBLISHER_MISMATCH", "期刊与出版社归属不一致")
+    if journal.identity_status != "VERIFIED":
+        raise AppError(409, "JOURNAL_IDENTITY_NOT_VERIFIED", "期刊身份尚未核验")
     return publisher, journal
 
 

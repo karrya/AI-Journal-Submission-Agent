@@ -18,8 +18,8 @@ const navigation = computed(() => [
   { to: '/dashboard', label: '工作台', icon: 'dashboard' },
   { to: '/authors', label: '作者信息', icon: 'authors' },
   { to: '/authorizations', label: '作者授权', icon: 'authorizations' },
-  { to: '/registration', label: '注册任务', icon: 'authorizations' },
   { to: '/journals', label: '期刊管理', icon: 'journals' },
+  { to: '/registration', label: '注册任务', icon: 'authorizations' },
   { to: '/manuscripts', label: '稿件管理', icon: 'manuscripts' },
   ...(isAdmin.value ? [{ to: '/users', label: '用户管理', icon: 'users' }] : []),
 ])

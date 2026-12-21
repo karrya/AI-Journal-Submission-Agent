@@ -194,9 +194,17 @@ class SafeHttpClient:
                 time.sleep(wait)
             self._last_request[host] = time.monotonic()
 
-    def assert_allowed(self, url: str) -> None:
+    def assert_allowed(
+        self,
+        url: str,
+        *,
+        respect_robots: bool | None = None,
+    ) -> None:
         resolved = self.policy.resolve(url)
-        if not self.respect_robots or urlsplit(url).path == "/robots.txt":
+        effective_robots = (
+            self.respect_robots if respect_robots is None else respect_robots
+        )
+        if not effective_robots or urlsplit(url).path == "/robots.txt":
             return
         origin = f"{resolved.scheme}://{resolved.host}:{resolved.port}"
         if origin not in self._robots:
@@ -220,13 +228,18 @@ class SafeHttpClient:
         ):
             raise UrlSecurityError("robots 规则禁止访问该路径")
 
-    def get(self, url: str) -> FetchResult:
+    def get(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> FetchResult:
         redirects: list[str] = []
         current_url = url
         while True:
             resolved = self.policy.resolve(current_url)
             self.assert_allowed(current_url)
-            result = self._get_once(resolved)
+            result = self._get_once(resolved, extra_headers=headers)
             if result.status not in {301, 302, 303, 307, 308}:
                 return FetchResult(
                     final_url=current_url,

@@ -578,6 +578,7 @@ def submission_records(db_session):
         subject_categories=[],
         article_types=[],
         requirements=[],
+        identity_status="VERIFIED",
     )
     second_journal = Journal(
         publisher_id=second_publisher.id,

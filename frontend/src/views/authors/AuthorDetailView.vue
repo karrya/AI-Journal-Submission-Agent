@@ -146,6 +146,7 @@ watch(() => props.authorId, () => void load(), { immediate: true })
         <dl class="detail-grid">
           <div><dt>中文姓名</dt><dd>{{ author.display_name }}</dd></div>
           <div v-if="author.english_display_name"><dt>英文署名</dt><dd>{{ author.english_display_name }}</dd></div>
+          <div v-if="author.salutation"><dt>称谓（Prefix）</dt><dd data-test="detail-salutation">{{ author.salutation }}</dd></div>
           <div v-if="author.family_name"><dt>英文姓</dt><dd>{{ author.family_name }}</dd></div>
           <div v-if="author.given_name"><dt>英文名</dt><dd>{{ author.given_name }}</dd></div>
           <div v-if="author.orcid"><dt>ORCID</dt><dd>{{ author.orcid }}</dd></div>
@@ -174,7 +175,27 @@ watch(() => props.authorId, () => void load(), { immediate: true })
         <dl class="detail-grid">
           <div v-if="author.affiliation_zh"><dt>中文单位</dt><dd class="multiline-text">{{ author.affiliation_zh }}</dd></div>
           <div v-if="author.affiliation_en"><dt>英文单位</dt><dd class="multiline-text">{{ author.affiliation_en }}</dd></div>
+          <div v-if="author.department_zh"><dt>院系/部门（中文）</dt><dd>{{ author.department_zh }}</dd></div>
+          <div v-if="author.department_en"><dt>院系/部门（英文）</dt><dd>{{ author.department_en }}</dd></div>
         </dl>
+      </section>
+
+      <section aria-labelledby="contact-address-title" data-test="contact-address-section">
+        <h2 id="contact-address-title">投稿联系地址</h2>
+        <dl
+          v-if="author.address_line1 || author.address_line2 || author.city || author.region || author.postal_code || author.country_code"
+          class="detail-grid"
+        >
+          <div v-if="author.address_line1"><dt>地址第一行</dt><dd data-test="detail-address-line1">{{ author.address_line1 }}</dd></div>
+          <div v-if="author.address_line2"><dt>地址第二行</dt><dd>{{ author.address_line2 }}</dd></div>
+          <div v-if="author.city"><dt>城市</dt><dd>{{ author.city }}</dd></div>
+          <div v-if="author.region"><dt>省/州</dt><dd>{{ author.region }}</dd></div>
+          <div v-if="author.postal_code"><dt>邮政编码</dt><dd>{{ author.postal_code }}</dd></div>
+          <div v-if="author.country_code"><dt>国家/地区代码</dt><dd>{{ author.country_code }}</dd></div>
+        </dl>
+        <p v-else class="form-hint" data-test="contact-address-empty">
+          尚未填写投稿联系地址，请点击“编辑作者信息”补充。
+        </p>
       </section>
 
       <section v-if="author.biography_zh || author.biography_en" aria-labelledby="biography-title">

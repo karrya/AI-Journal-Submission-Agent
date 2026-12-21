@@ -34,6 +34,15 @@ def profile_payload(**overrides):
         "degree_en": "Master's degree",
         "professional_title_zh": "副教授",
         "professional_title_en": "Associate Professor",
+        "salutation": "Prof.",
+        "department_zh": "体育学院",
+        "department_en": "School of Physical Education",
+        "address_line1": "示例路 1 号",
+        "address_line2": "Building B",
+        "city": "郑州",
+        "region": "河南",
+        "postal_code": "450000",
+        "country_code": "CN",
         "research_areas_zh": ["体育教育", "体育养生"],
         "research_areas_en": ["Physical education", "Health preservation"],
         "notes": "内部备注",
@@ -84,6 +93,13 @@ def test_extended_profile_fields_round_trip(client, admin_context):
     assert body["native_place_en"] == "Xinxiang, Henan"
     assert body["degree_zh"] == "硕士"
     assert body["professional_title_en"] == "Associate Professor"
+    assert body["salutation"] == "Prof."
+    assert body["department_en"] == "School of Physical Education"
+    assert body["address_line1"] == "示例路 1 号"
+    assert body["city"] == "郑州"
+    assert body["region"] == "河南"
+    assert body["postal_code"] == "450000"
+    assert body["country_code"] == "CN"
     assert body["research_areas_zh"] == ["体育教育", "体育养生"]
 
     loaded = client.get(f"/api/v1/author-profiles/{body['id']}")
@@ -169,6 +185,8 @@ def test_extended_profile_audit_contains_only_normalized_gender(
         ("birth_date", "1978-02-30"),
         ("research_areas_zh", ["体育教育", 123]),
         ("research_areas_en", ["   "]),
+        ("country_code", "CHN"),
+        ("salutation", "Captain"),
     ],
 )
 def test_extended_profile_rejects_invalid_values(

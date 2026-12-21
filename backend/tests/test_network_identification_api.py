@@ -221,6 +221,45 @@ def test_confirm_external_candidate_creates_journal_and_lists_portals(client, db
     assert portals.json()["items"][0]["evidence_summary"][0]["url"] == "https://journal.example"
 
 
+def test_confirm_candidate_rejects_missing_submission_portal(client, db_session, admin_context):
+    from app.models import Journal
+
+    created = client.post(
+        "/api/v1/journals/identify",
+        json={"publisher_name": "Publisher", "journal_name": "No Portal Journal"},
+    )
+    task_id = created.json()["task_id"]
+    task = db_session.get(DiscoveryTask, task_id)
+    task.status = "SUCCEEDED"
+    task.progress = 100
+    task.checkpoint = {
+        "response": {
+            "task_id": task_id,
+            "status": "SUCCEEDED",
+            "candidates": [{
+                "candidate_key": "no-portal-1",
+                "name": "No Portal Journal",
+                "publisher_name": "Publisher",
+                "website_url": "https://journal.example",
+                "identity_status": "NEEDS_CONFIRMATION",
+                "conflict_reason": "未识别到投稿注册入口",
+                "sources": ["OPENALEX"],
+            }],
+        },
+        "warnings": [],
+    }
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/tasks/{task_id}/confirm-candidate",
+        json={"candidate_key": "no-portal-1"},
+    )
+
+    assert response.status_code == 422, response.text
+    assert "投稿注册入口" in response.json()["message"]
+    assert db_session.query(Journal).count() == 0
+
+
 def test_confirm_candidate_rejects_unknown_key(client, db_session, admin_context):
     created = client.post(
         "/api/v1/journals/identify",

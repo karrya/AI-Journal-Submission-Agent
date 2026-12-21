@@ -26,6 +26,7 @@ import {
   openManualRegistrationBrowser,
   getRegistrationPublishers,
   getRegistrationTasks,
+  reconcileRegistrationTaskNotRegistered,
   confirmRegistrationManually,
   resumeRegistrationTask,
   retryRegistrationTask,
@@ -75,7 +76,24 @@ const STEP_LABELS: Record<string, string> = {
   HANDOFF_ROBOTS: '站点禁止自动访问，请手动填写',
   HANDOFF_CAPTCHA: '请完成人机验证',
   HANDOFF_LOGIN: '请完成登录',
+  HANDOFF_LOGIN_FAILED: '登录失败，请核对账号或密码',
   HANDOFF_MFA: '请完成多因素验证',
+  HANDOFF_DATA_INCOMPLETE: '作者资料不完整，请在浏览器中补齐缺失字段',
+  HANDOFF_FORM_CHANGED: '页面结构已变化，请人工核对',
+  HANDOFF_BROWSER_ERROR: '浏览器步骤异常，请人工处理',
+  HANDOFF_SESSION_EXPIRED: '浏览器会话已失效，请重新打开',
+  HANDOFF_AI_ACTION_REJECTED: '自动操作被拒绝，请人工处理',
+  HANDOFF_AI_TIMEOUT: '自动执行超时，请人工核查',
+  HANDOFF_EMAIL_NOT_AUTHORIZED: '请人工完成邮箱验证',
+  HANDOFF_EMAIL_TIMEOUT: '等待验证邮件超时',
+  HANDOFF_EMAIL_AMBIGUOUS: '验证邮件存在歧义，请人工确认',
+  HANDOFF_EMAIL_CONFIG_ERROR: '邮箱配置异常，请检查后重试',
+  HANDOFF_TERMS_NOT_AUTHORIZED: '条款确认未授权，请人工核对',
+  HANDOFF_TRUST_EXPANSION_REQUIRED: '跳转到未受信域名，请人工确认',
+  HANDOFF_SUBMISSION_UNKNOWN: '提交结果未知，请核查平台状态',
+  HANDOFF_ADAPTER_NOT_REGISTERED: '平台适配器未注册，请人工处理',
+  HANDOFF_PREFLIGHT: '执行前检查未通过，请人工处理',
+  HANDOFF_MANUAL_REVIEW: '需要人工处理',
   WAITING_CAPTCHA: '等待人机验证',
   WAITING_LOGIN: '等待登录',
   WAITING_MFA: '等待多因素验证',
@@ -149,6 +167,7 @@ const cancelDialogOpen = computed({
   set: (open: boolean) => { if (!open) cancelTargetId.value = null },
 })
 const cancelConfirmed = ref(false)
+const cancelReconcileRequired = ref(false)
 const deleteTargetId = ref<string | null>(null)
 const deleteDialogOpen = computed({
   get: () => deleteTargetId.value !== null,
@@ -159,6 +178,7 @@ const evidenceTaskId = ref<string | null>(null)
 const evidenceCloseButton = ref<HTMLButtonElement | null>(null)
 const evidenceDrawer = ref<HTMLElement | null>(null)
 let taskLoadSequence = 0
+let foregroundTaskLoadSequence = 0
 let journalLoadSequence = 0
 let filterJournalLoadSequence = 0
 let platformLoadSequence = 0
@@ -198,7 +218,6 @@ const entryUrlError = computed(() => {
 const canCreate = computed(() => Boolean(
   target.author_id && target.authorization_id && target.publisher_id && target.journal_id
   && target.registration_email_id && selectedRegistrationEmail.value && emailConfirmed.value
-  && selectedPublisher.value?.support_status === 'SUPPORTED'
   && selectedAuthorization.value?.validity_status === 'active'
   && !entryUrlError.value
   && !authorDataLoading.value && !journalsLoading.value && !platformsLoading.value && !creating.value,
@@ -343,6 +362,9 @@ function taskStatusLabel(status: string, step?: string | null): string {
     if (step === 'HANDOFF_CAPTCHA') return '请完成人机验证'
     if (step === 'HANDOFF_LOGIN') return '请完成登录'
     if (step === 'HANDOFF_MFA') return '请完成多因素验证'
+    if (step && step.startsWith('HANDOFF_') && STEP_LABELS[step]) {
+      return STEP_LABELS[step]
+    }
   }
   return TASK_STATUS_LABELS[status] ?? status
 }
@@ -450,7 +472,7 @@ async function onPublisherChange(): Promise<void> {
   journalPortals.value = []
   platformsLoading.value = false
   authorDataError.value = ''
-  if (!target.publisher_id || selectedPublisher.value?.support_status !== 'SUPPORTED') {
+  if (!target.publisher_id) {
     journalsLoading.value = false
     return
   }
@@ -548,6 +570,7 @@ async function onFilterPublisherChange(): Promise<void> {
 
 async function loadTasks(background = false): Promise<void> {
   const sequence = ++taskLoadSequence
+  const foregroundSequence = !background ? ++foregroundTaskLoadSequence : 0
   if (!background) tasksLoading.value = true
   if (!background) taskError.value = ''
   try {
@@ -574,7 +597,9 @@ async function loadTasks(background = false): Promise<void> {
       taskError.value = safeError(error, '无法加载注册任务，当前数据已保留。')
     }
   } finally {
-    if (!background && sequence === taskLoadSequence) tasksLoading.value = false
+    if (!background && foregroundSequence === foregroundTaskLoadSequence) {
+      tasksLoading.value = false
+    }
   }
 }
 
@@ -758,6 +783,7 @@ function selectTask(taskId: string): void {
   selectedTaskId.value = taskId
   cancelTargetId.value = null
   cancelConfirmed.value = false
+  cancelReconcileRequired.value = false
   deleteTargetId.value = null
   deleteConfirmed.value = false
 }
@@ -805,8 +831,17 @@ async function confirmDelete(): Promise<void> {
 
 function startCancel(taskId: string): void {
   selectTask(taskId)
+  const item = tasks.value.find((task) => task.id === taskId)
+  cancelReconcileRequired.value = Boolean(
+    item
+    && (
+      item.current_step === 'HANDOFF_SUBMISSION_UNKNOWN'
+      || item.task_status === 'SUBMISSION_UNKNOWN'
+    ),
+  )
   cancelTargetId.value = taskId
   cancelConfirmed.value = false
+  taskError.value = ''
   actionMessage.value = ''
 }
 
@@ -818,15 +853,29 @@ function replaceTask(updated: RegistrationTask): void {
 async function confirmCancel(): Promise<void> {
   if (!cancelTargetId.value || !cancelConfirmed.value || busyTaskId.value) return
   const taskId = cancelTargetId.value
+  const reconcile = cancelReconcileRequired.value
   busyTaskId.value = taskId
   taskError.value = ''
   try {
-    replaceTask(await cancelRegistrationTask(taskId))
+    const updated = reconcile
+      ? await reconcileRegistrationTaskNotRegistered(taskId)
+      : await cancelRegistrationTask(taskId)
+    replaceTask(updated)
     cancelTargetId.value = null
     cancelConfirmed.value = false
-    actionMessage.value = '任务已取消，不会继续执行后续自动步骤。'
+    cancelReconcileRequired.value = false
+    actionMessage.value = reconcile
+      ? '已按平台核查未注册取消任务，清理外部动作记录后可以重新创建注册任务。'
+      : '任务已取消，不会继续执行后续自动步骤。'
   } catch (error) {
-    taskError.value = safeError(error, '无法取消任务，当前状态已保留。')
+    const code = (error as { response?: { data?: { code?: unknown } } })?.response?.data?.code
+    if (!reconcile && code === 'PLATFORM_RECONCILIATION_REQUIRED') {
+      cancelReconcileRequired.value = true
+      cancelConfirmed.value = false
+      taskError.value = '该任务已产生外部动作，请确认已在官方平台核查账号尚未注册后再次取消。'
+    } else {
+      taskError.value = safeError(error, '无法取消任务，当前状态已保留。')
+    }
   } finally {
     busyTaskId.value = null
   }
@@ -1005,9 +1054,7 @@ onUnmounted(() => {
             <option value="">请选择出版社</option>
             <option
               v-for="publisher in publishers" :key="publisher.id" :value="publisher.publisher_id"
-              :disabled="publisher.support_status !== 'SUPPORTED'"
-              :data-test="publisher.support_status !== 'SUPPORTED' ? 'unsupported-target' : undefined"
-            >{{ publisher.display_name }} · {{ publisher.support_status === 'SUPPORTED' ? '已支持' : '未验收，不可选' }}</option>
+            >{{ publisher.display_name }}</option>
           </select>
           <p>仅开放已验收目标；测试中或停用的出版社不可创建任务。</p>
         </div>
@@ -1289,8 +1336,12 @@ onUnmounted(() => {
     <AppConfirmDialog
       v-model="cancelDialogOpen"
       title="取消注册任务"
-      :description="`任务 ${cancelTargetId} 将停止后续自动步骤；已产生的平台状态不会被撤销。`"
-      confirmation-text="我已了解后果并确认取消。"
+      :description="cancelReconcileRequired
+        ? `任务 ${cancelTargetId} 已产生外部动作，请先在官方平台核查账号是否注册成功；确认未注册后可取消并清理外部动作记录。`
+        : `任务 ${cancelTargetId} 将停止后续自动步骤；已产生的平台状态不会被撤销。`"
+      :confirmation-text="cancelReconcileRequired
+        ? '我已在官方平台核查：该账号尚未注册成功，允许按未注册处理并取消任务。'
+        : '我已了解后果并确认取消。'"
       confirm-label="确认取消"
       :confirmed="cancelConfirmed"
       :confirm-test="`confirm-cancel-${cancelTargetId}`"

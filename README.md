@@ -71,7 +71,7 @@ bash scripts/verify.sh
 
 ## 运维与发布证据
 
-- [稿件压缩包与文档流水线设计](docs/superpowers/specs/2026-12-06-manuscript-document-pipeline-design.md)：安全拆分、元数据审核、八类文档、DOCX/PDF 版本和 Worker 边界。
+- [稿件压缩包与文档流水线设计](docs/superpowers/specs/2026-12-06-manuscript-document-pipeline-design.md)：安全拆分、元数据审核、11 类文档（含 Title Page、Anonymous、Declaration）、DOCX/PDF 版本和 Worker 边界。
 - [注册基础与阶段一验收](docs/registration-foundation.md)：模块 2/3 表关系、显式授权、入口准入、Worker 恢复、确认防重放、启动和完整验收。
 - [自动化期刊网络识别](docs/network-discovery.md)：独立 Worker、开放数据、Kimi 搜索、官网与投稿入口证据、浏览器降级及安全边界。
 - [运维手册](docs/operations.md)：准确的 Homebrew 配置、初始化及凭据失步恢复、迁移、启动、测试、OpenAPI/Postman、存储核对、age 密钥、加密备份、隔离恢复和未知提交恢复。

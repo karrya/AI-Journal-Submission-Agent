@@ -8737,6 +8737,91 @@
         }
       }
     },
+    "/api/v1/registration/tasks/{task_id}/reconcile": {
+      "post": {
+        "tags": [
+          "registration"
+        ],
+        "summary": "核查平台未注册并取消注册任务",
+        "operationId": "reconcile_registration_task_api_v1_registration_tasks__task_id__reconcile_post",
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "任务 ID"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "请求来源"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "CSRF 防护令牌"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationReconcile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "请求成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationTaskResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "请求参数校验失败"
+          }
+        }
+      }
+    },
     "/api/v1/registration/tasks/{task_id}/manual-browser": {
       "post": {
         "tags": [
@@ -11196,6 +11281,121 @@
             ],
             "title": "职称（英文）"
           },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
+          },
           "research_areas_zh": {
             "items": {
               "type": "string",
@@ -11810,6 +12010,121 @@
             ],
             "title": "职称（英文）"
           },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
+          },
           "research_areas_zh": {
             "items": {
               "type": "string",
@@ -12147,6 +12462,121 @@
               }
             ],
             "title": "职称（英文）"
+          },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
           },
           "research_areas_zh": {
             "anyOf": [
@@ -12514,6 +12944,121 @@
             ],
             "title": "职称（英文）"
           },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
+          },
           "research_areas_zh": {
             "items": {
               "type": "string",
@@ -12853,6 +13398,121 @@
               }
             ],
             "title": "职称（英文）"
+          },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
           },
           "research_areas_zh": {
             "items": {
@@ -13262,6 +13922,121 @@
             ],
             "title": "职称（英文）"
           },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
+          },
           "research_areas_zh": {
             "items": {
               "type": "string",
@@ -13597,6 +14372,121 @@
               }
             ],
             "title": "职称（英文）"
+          },
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "Prof.",
+                  "Dr.",
+                  "Mr.",
+                  "Ms.",
+                  "Mrs.",
+                  "Miss",
+                  "Mx."
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "称谓（Prefix）"
+          },
+          "department_zh": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（中文）"
+          },
+          "department_en": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "院系/部门（英文）"
+          },
+          "address_line1": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 1"
+          },
+          "address_line2": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "地址行 2"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "城市"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "省、州或地区"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "邮政编码"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "国家或地区代码"
           },
           "research_areas_zh": {
             "anyOf": [
@@ -14637,7 +15527,10 @@
         "type": "string",
         "enum": [
           "MANUSCRIPT",
+          "TITLE_PAGE",
+          "ANONYMOUS",
           "COVER_LETTER",
+          "DECLARATION",
           "CONFLICT_OF_INTEREST",
           "AUTHOR_CONTRIBUTION",
           "ETHICS",
@@ -15044,11 +15937,13 @@
             "enum": [
               "main_manuscript",
               "title_page",
+              "anonymous_manuscript",
               "abstract",
               "figure",
               "table",
               "supplement",
               "cover_letter",
+              "declaration",
               "conflict_of_interest",
               "author_contribution",
               "ethics_statement",
@@ -20165,6 +21060,33 @@
         "additionalProperties": false,
         "type": "object",
         "title": "注册入口配置更新请求"
+      },
+      "RegistrationReconcile": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "const": "not_registered",
+            "title": "人工核查结果"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "流转备注"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "注册结果人工核查请求"
       },
       "RegistrationTaskCreate": {
         "properties": {

@@ -145,6 +145,50 @@ def test_manuscript_headers_do_not_hide_complete_author_profile():
     assert not any("6 行内容未识别" in warning for warning in result.warnings)
 
 
+def test_prefix_and_registration_contact_labels_are_parsed():
+    result = parse_author_profile_text(
+        "中文姓名：王某\n称谓：Dr.\n院系：体育学院\n"
+        "Department: School of Sport\n"
+        "地址：示例路 1 号\nAddress line 2: Building B\n"
+        "城市：郑州\n省份：河南\n邮编：450000\n国家：中国\n"
+        "手机号：+1 555 0100"
+    )
+    draft = result.draft
+    assert draft.salutation == "Dr."
+    assert draft.department_zh == "体育学院"
+    assert draft.department_en == "School of Sport"
+    assert draft.address_line1 == "示例路 1 号"
+    assert draft.address_line2 == "Building B"
+    assert draft.city == "郑州"
+    assert draft.region == "河南"
+    assert draft.postal_code == "450000"
+    assert draft.country_code == "CN"
+    assert draft.phone_country_code == "+1"
+    assert draft.phone_number == "5550100"
+
+
+def test_affiliation_extracts_department_and_postal_region_city():
+    result = parse_author_profile_text(COMPLETE_SAMPLE)
+    draft = result.draft
+    assert draft.salutation == "Prof."
+    assert draft.department_zh == "体育学院"
+    assert draft.department_en == "School of Physical Education"
+    assert draft.city == "Xinzheng"
+    assert draft.region == "Henan"
+    assert draft.postal_code == "451150"
+    assert draft.country_code == "CN"
+
+
+def test_unknown_salutation_and_country_warn_without_value():
+    result = parse_author_profile_text(
+        "姓名：王某\n称谓：Captain\n国家：Atlantis"
+    )
+    assert result.draft.salutation is None
+    assert result.draft.country_code is None
+    assert "salutation" in result.warning_fields
+    assert "country_code" in result.warning_fields
+
+
 def test_explicit_english_name_parts_take_precedence_over_display_order():
     result = parse_author_profile_text(
         "中文姓名：李某\n英文署名：Zhang San Alex\n"
@@ -273,6 +317,8 @@ def test_warning_fields_identify_controls_requiring_human_review():
         "english_display_name",
         "family_name",
         "given_name",
+        "phone_number",
+        "address_line1",
     }
 
     conflict = parse_author_profile_text(

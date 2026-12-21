@@ -3,10 +3,27 @@ import type { DocumentType, ManuscriptDocument } from '../api/manuscriptPipeline
 const now = '2026-12-07T00:00:00Z'
 const contents: Record<DocumentType, Record<string, unknown>> = {
   MANUSCRIPT: { document_type: 'MANUSCRIPT', title: 'Synthetic study', source_file_id: 'source-1', language: 'en', declarations: {} },
+  TITLE_PAGE: {
+    document_type: 'TITLE_PAGE', title: 'Synthetic study', article_type: 'research', language: 'en',
+    keywords: ['sensors', 'monitoring'],
+    authors: [
+      { name: 'Author One', affiliation: 'Synthetic University', email: 'author@example.test', is_corresponding: true },
+    ],
+  },
+  ANONYMOUS: {
+    document_type: 'ANONYMOUS', title: 'Anonymous Manuscript — Synthetic study',
+    source_file_id: 'source-1', language: 'en', redacted_terms: ['Author One', 'Synthetic University'],
+  },
   COVER_LETTER: {
     document_type: 'COVER_LETTER', title: 'Cover Letter', date: '2026-12-07', target_journal: 'Synthetic Journal', editor: 'Editor',
     manuscript_title: 'Synthetic study', highlights: ['Finding one'], reviewers: [], omit_reviewers: true,
     originality_confirmed: true, conflict_summary: 'No competing interests.', corresponding_author: 'Author One',
+  },
+  DECLARATION: {
+    document_type: 'DECLARATION', title: 'Declaration — Synthetic study',
+    funding: 'Supported by Synthetic Grant Fund.', conflict_of_interest: 'No competing interests.',
+    author_contributions: 'Author One: Conceptualization.', ethics: 'Not applicable.',
+    data_availability: 'Data on request.', acknowledgements: 'None.',
   },
   CONFLICT_OF_INTEREST: { document_type: 'CONFLICT_OF_INTEREST', title: 'COI', statement: 'No competing interests.', confirmed_declaration: 'No competing interests.', per_author: {} },
   AUTHOR_CONTRIBUTION: {
@@ -53,6 +70,6 @@ export function makeDocument(documentType: DocumentType, version = 1): Manuscrip
   }
 }
 
-export function eightDocumentFixtures(): ManuscriptDocument[] {
+export function allDocumentFixtures(): ManuscriptDocument[] {
   return (Object.keys(contents) as DocumentType[]).map((type) => makeDocument(type))
 }

@@ -33,6 +33,15 @@ def test_challenge_waiter_defaults(monkeypatch):
     assert settings.registration_challenge_timeout_seconds == 1800
 
 
+def test_registration_model_wait_time_has_generous_defaults(monkeypatch):
+    monkeypatch.delenv("AI_REGISTRATION_TIMEOUT_SECONDS", raising=False)
+    monkeypatch.delenv("REGISTRATION_MODEL_TIMEOUT_SECONDS", raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.registration_model_timeout_seconds == 180.0
+    assert settings.ai_registration_timeout_seconds == 480
+
+
 def test_worker_rejects_disabled_robots_policy():
     with pytest.raises(RuntimeError):
         ensure_registration_policy(

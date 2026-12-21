@@ -66,6 +66,7 @@ def registration_records(db_session, operator):
         name="Worker Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()

@@ -18,25 +18,49 @@ from app.automation.registration_completion import (
     CompletionState,
     RegistrationCompletionService,
 )
-from app.automation.manual_browser import login_first_then_prepare
+from app.automation.manual_browser import (
+    fill_registration_page,
+    login_first_then_prepare,
+)
 from app.automation.registration_contracts import (
     RegistrationAutomationError,
     RegistrationReceipt,
     registration_handoff,
 )
+from app.automation.registration_fields import local_field_values
 from app.automation.registration_policy import (
     ActionContext,
     RegistrationActionPolicy,
     is_dangerous_label,
 )
 
+_REQUIRED_FIELD_KEYS = frozenset(
+    {
+        "given_name",
+        "family_name",
+        "login_name",
+        "secret",
+        "confirm_secret",
+        "address_line1",
+        "city",
+        "postal_code",
+        "country_code",
+    }
+)
+_NAVIGATION_INTENTS = frozenset({"next", "continue", "back", "previous"})
+
 _POST_SUBMIT_CLICK_LABELS = frozenset(
     {
         "verify",
         "confirm",
         "continue",
+        "continue >",
+        "continue >>",
         "verify email",
         "confirm email",
+        "ok",
+        "proceed",
+        "yes",
         "验证",
         "确认",
         "继续",
@@ -68,6 +92,7 @@ class AIRegistrationAdapter:
         email_timeout_seconds: int = 180,
         clock=None,
         completion: RegistrationCompletionService | None = None,
+        terms_authorized: bool = False,
     ):
         self.model = model
         self.policy = policy or RegistrationActionPolicy(max_steps=max_steps)
@@ -75,6 +100,7 @@ class AIRegistrationAdapter:
         self.email_verifier = email_verifier
         self.email_timeout_seconds = email_timeout_seconds
         self.clock = clock or time.monotonic
+        self.terms_authorized = terms_authorized
         self.completion = completion or RegistrationCompletionService(
             email_verifier=email_verifier,
             email_timeout_seconds=email_timeout_seconds,
@@ -123,6 +149,11 @@ class AIRegistrationAdapter:
         state = self.completion.restore(data=data, browser=browser)
         if state.submitted:
             return self._run_post_submit(data, browser, checkpoint, state)
+        if callable(getattr(browser, "observe_structured", None)):
+            try:
+                fill_registration_page(browser, data)
+            except Exception:
+                pass
         return self._run(data, browser, checkpoint)
 
     def _run_post_submit(self, data, browser, checkpoint, state):
@@ -131,6 +162,7 @@ class AIRegistrationAdapter:
         while True:
             if self.clock() - started >= self.timeout_seconds:
                 return registration_handoff("HANDOFF_AI_TIMEOUT", data.portal_url)
+            previous_continue_count = state.post_submit_continue_count
             result = self.completion.step(
                 data=data,
                 browser=browser,
@@ -142,9 +174,23 @@ class AIRegistrationAdapter:
             state = result.state
             if result.receipt is not None:
                 return result.receipt
+            if (
+                result.waited
+                or state.post_submit_continue_count
+                > previous_continue_count
+            ):
+                continue
             observation = browser.observe(
                 sensitive_values=(data.login_name, data.secret)
             )
+            if self._requires_terms_handoff(observation):
+                if self._accept_required_consent(
+                    observation, browser, checkpoint
+                ):
+                    continue
+                return self._handoff(
+                    data, "TERMS_NOT_AUTHORIZED", submitted=False
+                )
             try:
                 raw_action = self.model.propose(observation)
                 action = RegistrationAction.model_validate(raw_action)
@@ -205,26 +251,7 @@ class AIRegistrationAdapter:
             return self._run_post_submit(data, browser, checkpoint, state)
         started = self.clock()
         self._post_submit_started = started
-        values = {
-            "given_name": data.profile.get("given_name", ""),
-            "middle_name": data.profile.get("middle_name", ""),
-            "family_name": data.profile.get("family_name", ""),
-            "display_name": data.profile.get("display_name", ""),
-            "orcid": data.profile.get("orcid", ""),
-            "login_name": data.login_name,
-            "secret": data.secret,
-            "confirm_secret": data.secret,
-            "phone_country_code": data.profile.get("phone_country_code", ""),
-            "phone_number": data.profile.get("phone_number", ""),
-            "institution_name": data.profile.get("institution_name", ""),
-            "department": data.profile.get("department", ""),
-            "position_title": data.profile.get("position_title", ""),
-            "city": data.profile.get("city", ""),
-            "postal_code": data.profile.get("postal_code", ""),
-            "country_code": data.profile.get("country_code", ""),
-            "title": data.profile.get("title", ""),
-            "preferred_name": data.profile.get("preferred_name", ""),
-        }
+        values = local_field_values(data)
         sensitive_values = tuple(
             value
             for value in (
@@ -258,6 +285,21 @@ class AIRegistrationAdapter:
                     )
             try:
                 observation = browser.observe(sensitive_values=sensitive_values)
+                if self._requires_terms_handoff(observation):
+                    if self._accept_required_consent(
+                        observation, browser, checkpoint
+                    ):
+                        continue
+                    return self._handoff(
+                        data, "TERMS_NOT_AUTHORIZED", submitted=False
+                    )
+                credentials_filled_on_page = any(
+                    isinstance(control, dict)
+                    and str(control.get("input_type") or "").casefold()
+                    == "password"
+                    and control.get("filled")
+                    for control in (observation.get("controls") or ())
+                )
                 raw_action = self.model.propose(observation)
                 action = RegistrationAction.model_validate(raw_action)
                 self.policy.validate(
@@ -268,6 +310,7 @@ class AIRegistrationAdapter:
                         filled_keys=frozenset(filled),
                         step_count=step_count,
                         recent_actions=recent,
+                        terms_authorized=self.terms_authorized,
                     ),
                 )
             except RegistrationAutomationError as exc:
@@ -296,13 +339,7 @@ class AIRegistrationAdapter:
                 elif isinstance(action, FillAction):
                     value = values.get(action.field_key, "")
                     if not value:
-                        if action.field_key in {
-                            "given_name",
-                            "family_name",
-                            "login_name",
-                            "secret",
-                            "confirm_secret",
-                        }:
+                        if action.field_key in _REQUIRED_FIELD_KEYS:
                             return registration_handoff(
                                 "HANDOFF_DATA_INCOMPLETE", data.portal_url
                             )
@@ -327,7 +364,13 @@ class AIRegistrationAdapter:
                 elif isinstance(action, ClickAction):
                     external = self._is_registration_click(
                         action.labels, action.intent
-                    ) or bool(filled & {"login_name", "secret"})
+                    ) or (
+                        (
+                            bool(filled & {"login_name", "secret"})
+                            or credentials_filled_on_page
+                        )
+                        and not self._is_navigation_click(action)
+                    )
                     if external:
                         submitted_at = (
                             data.checkpoint.get("submitted_at")
@@ -401,13 +444,7 @@ class AIRegistrationAdapter:
                 data.portal_url,
                 last_external_action="SUBMISSION_UNKNOWN",
             )
-        return RegistrationReceipt(
-            "NEEDS_MANUAL_REVIEW",
-            {
-                "current_step": _HANDOFF_STEPS[reason],
-                "manual_url": data.portal_url,
-            },
-        )
+        return registration_handoff(_HANDOFF_STEPS[reason], data.portal_url)
 
     @staticmethod
     def _fill(browser, labels, value, frame_path):
@@ -439,17 +476,24 @@ class AIRegistrationAdapter:
 
     @staticmethod
     def _is_allowed_post_submit_click(action, observation):
-        if action.intent not in {"verify", "continue"}:
-            return False
         labels = [
             " ".join(str(label).split()).casefold() for label in action.labels
         ]
+        allowed_intents = {"verify", "continue", "next"}
+        if action.intent not in allowed_intents:
+            confirm_only = bool(labels) and all(
+                label in {"ok", "proceed", "yes"} for label in labels
+            )
+            if not (action.intent is None and confirm_only):
+                return False
         if not labels or any(
             label not in _POST_SUBMIT_CLICK_LABELS for label in labels
         ):
             return False
         if any(is_dangerous_label(label) for label in action.labels):
             return False
+        if any(label in {"ok", "proceed", "yes"} for label in labels):
+            return True
         buttons = [
             " ".join(str(button).split()).casefold()
             for button in observation.get("buttons") or ()
@@ -464,12 +508,100 @@ class AIRegistrationAdapter:
                 return False
         return True
 
+    @staticmethod
+    def _find_consent_control(observation):
+        if isinstance(observation, dict):
+            controls = observation.get("controls") or ()
+        else:
+            controls = getattr(observation, "controls", ()) or ()
+        strong_markers = ("privacy", "terms", "acknowledg", "隐私", "条款")
+        consent_markers = (
+            "agree",
+            "consent",
+            "privacy",
+            "terms",
+            "acknowledg",
+            "条款",
+            "同意",
+            "隐私",
+            "确认",
+        )
+        for control in controls:
+            if isinstance(control, dict):
+                input_type = str(control.get("input_type") or "").casefold()
+                checked = bool(control.get("checked"))
+                disabled = bool(control.get("disabled"))
+                required = bool(control.get("required"))
+                label = str(control.get("label") or "")
+            else:
+                input_type = str(getattr(control, "input_type", "") or "").casefold()
+                checked = bool(getattr(control, "checked", False))
+                disabled = bool(getattr(control, "disabled", False))
+                required = bool(getattr(control, "required", False))
+                label = str(getattr(control, "label", "") or "")
+            if input_type not in {"checkbox", "radio"} or checked or disabled:
+                continue
+            normalized = label.casefold()
+            if not any(marker in normalized for marker in consent_markers):
+                continue
+            if required or any(
+                marker in normalized for marker in strong_markers
+            ):
+                return control
+        return None
+
+    def _accept_required_consent(self, observation, browser, checkpoint):
+        if not self.terms_authorized:
+            return False
+        control = self._find_consent_control(observation)
+        if control is None:
+            return False
+        if isinstance(control, dict):
+            label = str(control.get("label") or "")
+            frame_path = str(control.get("frame_path") or "")
+        else:
+            label = str(getattr(control, "label", "") or "")
+            frame_path = str(getattr(control, "frame_path", "") or "")
+        if not label:
+            return False
+        try:
+            browser.check([label], frame_path=frame_path)
+        except TypeError:
+            browser.check([label])
+        except Exception:
+            return False
+        checkpoint({"current_step": "AUTHORIZING_CONSENT"})
+        return True
+
+    @staticmethod
+    def _requires_terms_handoff(observation) -> bool:
+        if isinstance(observation, dict):
+            signals = observation.get("signals") or {}
+        else:
+            signals = getattr(observation, "signals", None)
+        if isinstance(signals, dict):
+            return bool(signals.get("consent_acknowledgement_required"))
+        return bool(
+            getattr(signals, "consent_acknowledgement_required", False)
+        )
+
     def _is_registration_click(self, labels, intent=None):
-        if intent in {"register", "create_account", "sign_up"}:
+        if intent in {"register", "create_account", "sign_up", "finish"}:
             return True
         return any(
             " ".join(label.split()).casefold() in self.policy.registration_labels
             for label in labels
+        )
+
+    def _is_navigation_click(self, action):
+        if action.intent not in _NAVIGATION_INTENTS:
+            return False
+        labels = [
+            " ".join(str(label).split()).casefold()
+            for label in action.labels
+        ]
+        return bool(labels) and all(
+            label in self.policy.navigation_labels for label in labels
         )
 
     def _fingerprint(self, action):

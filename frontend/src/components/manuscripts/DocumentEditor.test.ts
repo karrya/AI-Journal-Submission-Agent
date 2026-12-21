@@ -82,6 +82,42 @@ describe('DocumentEditor', () => {
     expect((content.blocks as Array<{ text: string }>)[0].text).toBe('Collect data')
   })
 
+  it('edits title page article type, keywords and corresponding author', async () => {
+    const document = makeDocument('TITLE_PAGE')
+    const wrapper = mount(DocumentEditor, { props: { document } })
+    await wrapper.get('[data-test="title-page-article-type"]').setValue('review')
+    await wrapper.get('[data-test="title-page-keywords"]').setValue('ai\nsensors')
+    await wrapper.get('[data-test="title-page-corresponding-email"]').setValue('corresponding@example.test')
+    await wrapper.get('[data-test="save-document"]').trigger('click')
+    const content = wrapper.emitted('save')?.[0][0] as Record<string, unknown>
+    expect(content.article_type).toBe('review')
+    expect(content.keywords).toEqual(['ai', 'sensors'])
+    expect((content.authors as Array<{ email: string }>)[0].email).toBe('corresponding@example.test')
+  })
+
+  it('edits declaration sections', async () => {
+    const document = makeDocument('DECLARATION')
+    const wrapper = mount(DocumentEditor, { props: { document } })
+    await wrapper.get('[data-test="declaration-funding"]').setValue('Funded by Synthetic Grant.')
+    await wrapper.get('[data-test="declaration-data-availability"]').setValue('Data at repository.')
+    await wrapper.get('[data-test="save-document"]').trigger('click')
+    const content = wrapper.emitted('save')?.[0][0] as Record<string, unknown>
+    expect(content.funding).toBe('Funded by Synthetic Grant.')
+    expect(content.data_availability).toBe('Data at repository.')
+  })
+
+  it('shows anonymous redaction terms and supports source replacement', async () => {
+    const document = makeDocument('ANONYMOUS')
+    const wrapper = mount(DocumentEditor, { props: { document } })
+    expect(wrapper.text()).toContain('Author One')
+    expect(wrapper.text()).toContain('Synthetic University')
+    const input = wrapper.get('[data-test="anonymous-replacement-docx"]')
+    const file = new File(['docx'], 'blinded.docx')
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+    expect(wrapper.emitted('replace-source')?.[0]).toEqual([file])
+  })
+
   it('explains immutable approval and supports source DOCX replacement', async () => {
     const document = makeDocument('MANUSCRIPT')
     document.status = 'APPROVED'

@@ -12,7 +12,10 @@ from app.schemas.common import InputModel, OutputModel, Page
 
 class DocumentType(StrEnum):
     MANUSCRIPT = "MANUSCRIPT"
+    TITLE_PAGE = "TITLE_PAGE"
+    ANONYMOUS = "ANONYMOUS"
     COVER_LETTER = "COVER_LETTER"
+    DECLARATION = "DECLARATION"
     CONFLICT_OF_INTEREST = "CONFLICT_OF_INTEREST"
     AUTHOR_CONTRIBUTION = "AUTHOR_CONTRIBUTION"
     ETHICS = "ETHICS"
@@ -278,6 +281,38 @@ class ManuscriptContent(BaseDocumentContent):
     declarations: dict = Field(default_factory=dict)
 
 
+class TitlePageAuthor(InputModel):
+    name: str
+    affiliation: str = ""
+    email: str = ""
+    is_corresponding: bool = False
+
+
+class TitlePageContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.TITLE_PAGE] = DocumentType.TITLE_PAGE
+    article_type: str = ""
+    language: str = ""
+    keywords: list[str] = Field(default_factory=list)
+    authors: list[TitlePageAuthor] = Field(default_factory=list)
+
+
+class AnonymousContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.ANONYMOUS] = DocumentType.ANONYMOUS
+    source_file_id: UUID
+    language: str
+    redacted_terms: list[str] = Field(default_factory=list)
+
+
+class DeclarationContent(BaseDocumentContent):
+    document_type: Literal[DocumentType.DECLARATION] = DocumentType.DECLARATION
+    funding: str = ""
+    conflict_of_interest: str = ""
+    author_contributions: str = ""
+    ethics: str = ""
+    data_availability: str = ""
+    acknowledgements: str = ""
+
+
 class CoverLetterContent(BaseDocumentContent):
     document_type: Literal[DocumentType.COVER_LETTER] = DocumentType.COVER_LETTER
     date: str
@@ -340,7 +375,10 @@ class GraphicalAbstractContent(BaseDocumentContent):
 
 DocumentContent = Annotated[
     ManuscriptContent
+    | TitlePageContent
+    | AnonymousContent
     | CoverLetterContent
+    | DeclarationContent
     | ConflictOfInterestContent
     | AuthorContributionContent
     | EthicsContent

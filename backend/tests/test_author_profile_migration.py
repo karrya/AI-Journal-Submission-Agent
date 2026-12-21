@@ -108,3 +108,19 @@ def test_0020_adds_extended_profile_columns_without_backfilling_biography(db_eng
     finally:
         with db_engine.begin() as connection:
             connection.execute(text("DELETE FROM authors WHERE id = :id"), {"id": author_id})
+
+
+def test_0026_adds_registration_contact_columns(db_engine):
+    expected = {
+        "salutation",
+        "department_zh",
+        "department_en",
+        "address_line1",
+        "address_line2",
+        "city",
+        "region",
+        "postal_code",
+        "country_code",
+    }
+    columns = {column["name"] for column in inspect(db_engine).get_columns("authors")}
+    assert expected <= columns

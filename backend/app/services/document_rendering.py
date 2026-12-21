@@ -19,20 +19,25 @@ from docx.enum.section import WD_ORIENT
 from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_COLOR_INDEX
 from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 from pydantic import TypeAdapter
 from pypdf import PdfReader
 
 from app.schemas.manuscript_pipeline import (
+    AnonymousContent,
     AuthorContributionContent,
     ConflictOfInterestContent,
     CoverLetterContent,
+    DeclarationContent,
     DocumentContent,
     EthicsContent,
     GraphicalAbstractContent,
     HighlightsContent,
     ManuscriptContent,
     PermissionContent,
+    TitlePageContent,
 )
 
 
@@ -147,6 +152,154 @@ def _add_text(container, text: str, style: str | None = None):
 
 def _pending(value: str, label: str) -> str:
     return value or f"[PENDING: {label}]"
+
+
+def _render_title_page(document: DocxDocument, content: TitlePageContent) -> None:
+    _add_text(document, f"Article type: {content.article_type}")
+    for author in content.authors:
+        _add_text(document, f"{author.name}{' *' if author.is_corresponding else ''}")
+        _add_text(document, author.affiliation)
+        if author.email:
+            _add_text(document, f"Email: {author.email}")
+    corresponding = next((author for author in content.authors if author.is_corresponding), None)
+    if corresponding is not None:
+        _add_text(
+            document,
+            f"Corresponding author: {corresponding.name} ({corresponding.email or '[PENDING: corresponding author email]'})",
+        )
+    else:
+        _add_text(document, "[PENDING: corresponding author]")
+    _add_text(document, f"Keywords: {'; '.join(content.keywords)}")
+
+
+def _render_declaration(document: DocxDocument, content: DeclarationContent) -> None:
+    for heading, value in (
+        ("Funding", content.funding),
+        ("Conflict of Interest", content.conflict_of_interest),
+        ("Author Contributions", content.author_contributions),
+        ("Ethics Statement", content.ethics),
+        ("Data Availability", content.data_availability),
+        ("Acknowledgements", content.acknowledgements),
+    ):
+        _add_text(document, heading, "Heading 2")
+        _add_text(document, value)
+
+
+_IDENTIFYING_HEADINGS = {
+    "acknowledgement",
+    "acknowledgements",
+    "acknowledgment",
+    "acknowledgments",
+    "funding",
+    "funding statement",
+    "author contribution",
+    "author contributions",
+    "conflict of interest",
+    "competing interests",
+    "declaration of competing interest",
+    "ethics",
+    "ethics statement",
+    "致谢",
+    "基金",
+    "资助",
+    "作者贡献",
+    "利益冲突",
+    "伦理",
+}
+_HEADING_NUMBER = re.compile(r"^\s*\d+(?:\.\d+)*[.)、]?\s*")
+_NON_TEXT_RUN_CHILDREN = ".//w:drawing | .//w:object | .//m:oMath | .//w:br | .//w:tab"
+
+
+def _heading_level(paragraph: Paragraph) -> int | None:
+    style_name = paragraph.style.name if paragraph.style is not None else ""
+    match = re.match(r"^(?:heading|标题)\s*(\d+)$", style_name, re.IGNORECASE)
+    return int(match.group(1)) if match else None
+
+
+def _term_pattern(term: str) -> re.Pattern[str]:
+    escaped = re.escape(term)
+    if term.isascii():
+        return re.compile(rf"(?<!\w){escaped}(?!\w)", re.IGNORECASE)
+    return re.compile(escaped, re.IGNORECASE)
+
+
+def _redact_text_runs(paragraph: Paragraph, patterns: list[re.Pattern[str]]) -> None:
+    runs = [
+        run
+        for run in paragraph.runs
+        if not run._r.xpath(_NON_TEXT_RUN_CHILDREN)
+    ]
+    if not runs:
+        return
+    text = "".join(run.text for run in runs)
+    redacted = text
+    for pattern in patterns:
+        redacted = pattern.sub("[REDACTED]", redacted)
+    if redacted == text:
+        return
+    runs[0].text = redacted
+    for run in runs[1:]:
+        run.text = ""
+
+
+def _all_container_paragraphs(container) -> list[Paragraph]:
+    element = container._element
+    return [Paragraph(node, container) for node in element.iter(qn("w:p"))]
+
+
+def _anonymize_document(document: DocxDocument, terms: list[str]) -> None:
+    patterns = [_term_pattern(term) for term in terms if term.strip()]
+    body = document.element.body
+    removed_level: int | None = None
+    for child in list(body):
+        if child.tag == qn("w:sectPr"):
+            continue
+        if child.tag == qn("w:p"):
+            paragraph = Paragraph(child, document)
+            level = _heading_level(paragraph)
+            normalized = _HEADING_NUMBER.sub("", paragraph.text).strip().rstrip(":：.。").casefold()
+            if level is not None and normalized in _IDENTIFYING_HEADINGS:
+                removed_level = level
+                body.remove(child)
+                continue
+            if removed_level is not None:
+                if level is not None and level <= removed_level:
+                    removed_level = None
+                else:
+                    body.remove(child)
+                    continue
+        elif child.tag == qn("w:tbl") and removed_level is not None:
+            body.remove(child)
+            continue
+    for container in [
+        document,
+        *(
+            part
+            for section in document.sections
+            for part in (section.header, section.footer, section.first_page_header, section.first_page_footer)
+        ),
+    ]:
+        for paragraph in _all_container_paragraphs(container):
+            _redact_text_runs(paragraph, patterns)
+    properties = document.core_properties
+    properties.author = ""
+    properties.last_modified_by = ""
+    properties.comments = ""
+
+
+def _verify_anonymized(docx_path: Path, terms: list[str]) -> None:
+    patterns = [_term_pattern(term) for term in terms if term.strip()]
+    with zipfile.ZipFile(docx_path) as package:
+        for name in package.namelist():
+            if not name.endswith(".xml") or name.startswith(("word/styles", "word/theme")):
+                continue
+            try:
+                root = ET.fromstring(package.read(name))
+            except ET.ParseError:
+                continue
+            text = " ".join(root.itertext())
+            if any(pattern.search(text) for pattern in patterns):
+                raise RenderingError("anonymous manuscript still contains identifying information")
 
 
 def _render_cover(document: DocxDocument, content: CoverLetterContent) -> None:
@@ -334,17 +487,26 @@ class DocumentRenderer:
                 raise RenderingError("document type does not match content")
             kind = content.document_type.value.lower()
             docx_path = destination / f"{kind}{'-draft' if draft else ''}.docx"
-            if isinstance(content, ManuscriptContent):
+            if isinstance(content, (ManuscriptContent, AnonymousContent)):
                 if source is None or not source.is_file():
                     raise RenderingError("source manuscript is missing")
                 rendered = Document(str(source))
+                if isinstance(content, AnonymousContent):
+                    _anonymize_document(rendered, content.redacted_terms)
                 _style_document(rendered, draft=draft)
                 rendered.save(str(docx_path))
                 source_metrics = package_metrics(source)
                 output_metrics = package_metrics(docx_path)
-                for field in ("tables", "images", "equations"):
+                preserved = (
+                    ("tables", "images", "equations")
+                    if isinstance(content, ManuscriptContent)
+                    else ("images", "equations")
+                )
+                for field in preserved:
                     if output_metrics[field] != source_metrics[field]:
                         raise RenderingError(f"main manuscript lost {field}")
+                if isinstance(content, AnonymousContent):
+                    _verify_anonymized(docx_path, content.redacted_terms)
             else:
                 rendered = Document()
                 _style_document(
@@ -353,8 +515,12 @@ class DocumentRenderer:
                     landscape=isinstance(content, GraphicalAbstractContent),
                 )
                 _add_text(rendered, content.title, "Title")
-                if isinstance(content, CoverLetterContent):
+                if isinstance(content, TitlePageContent):
+                    _render_title_page(rendered, content)
+                elif isinstance(content, CoverLetterContent):
                     _render_cover(rendered, content)
+                elif isinstance(content, DeclarationContent):
+                    _render_declaration(rendered, content)
                 elif isinstance(content, ConflictOfInterestContent):
                     _add_text(rendered, content.statement)
                 elif isinstance(content, AuthorContributionContent):
@@ -402,7 +568,7 @@ class DocumentRenderer:
                 paragraph.text for paragraph in Document(str(docx_path)).paragraphs
             )
             coverage = _text_coverage(expected_text, pdf_text)
-            minimum = 0.90 if isinstance(content, ManuscriptContent) else 0.98
+            minimum = 0.90 if isinstance(content, (ManuscriptContent, AnonymousContent)) else 0.98
             if coverage < minimum:
                 raise RenderingError("PDF text is incomplete")
             metrics = RenderMetrics(

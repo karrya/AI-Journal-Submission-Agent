@@ -44,7 +44,8 @@ function confirmManual(): void {
   >
     <div data-test="registration-handoff-dialog">
       <p>{{ handoff.reason }}</p>
-      <p>浏览器会自动填写可识别字段；请不要在弹窗中输入密码或验证码。</p>
+      <p v-if="handoff.resumable">浏览器会自动填写可识别字段；请先在已打开的浏览器中处理页面，完成后点击“处理完毕，继续执行”。</p>
+      <p v-else>浏览器会自动填写可识别字段；请不要在弹窗中输入密码或验证码。</p>
       <button class="text-button" type="button" data-test="open-manual-page" @click="openManualPage">打开人工处理页面</button>
       <label for="manual-evidence">人工注册证据</label>
       <input

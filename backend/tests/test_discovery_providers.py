@@ -35,8 +35,8 @@ class FakeClient:
         self.status = status
         self.calls = []
 
-    def get(self, url):
-        self.calls.append(("GET", url))
+    def get(self, url, *, headers=None):
+        self.calls.append(("GET", url, headers))
         return response(self.payload, self.status)
 
     def post_json(self, url, payload, *, headers=None):
@@ -65,6 +65,13 @@ def test_openalex_discovers_homepage_and_identifiers():
     )]
     query = parse_qs(urlsplit(client.calls[0][1]).query)
     assert query["filter"] == ["issn:0378-5955"]
+
+
+def test_openalex_uses_application_user_agent_for_keyless_requests():
+    client = FakeClient({"results": []})
+    OpenAlexProvider(client).discover("Journal One", None, None)
+    _, _, headers = client.calls[0]
+    assert headers["User-Agent"].startswith("AcademicSubmissionAgent/")
 
 
 def test_crossref_uses_typed_issn_values():
@@ -147,6 +154,7 @@ def test_kimi_coding_messages_returns_verified_candidate_seeds():
     method, url, payload, headers = client.calls[0]
     assert url == "https://api.kimi.com/coding/v1/messages"
     assert payload["model"] == "kimi-k3.1-pro"
+    assert payload["max_tokens"] >= 2048
     assert headers == {"Authorization": "Bearer secret"}
 
 

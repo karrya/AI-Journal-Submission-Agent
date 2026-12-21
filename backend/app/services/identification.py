@@ -588,6 +588,8 @@ class JournalIdentificationService(DomainService):
             raise AppError(409, "INVALID_IDENTITY_STATE", "当前候选状态不允许确认")
         if not candidate.publisher_name:
             raise AppError(422, "VALIDATION_ERROR", "候选缺少出版社信息")
+        if not candidate.submission_url:
+            raise AppError(422, "VALIDATION_ERROR", "候选缺少投稿注册入口")
         from app.services.network_identification import NetworkIdentificationService
 
         candidate.identity_status = "VERIFIED"

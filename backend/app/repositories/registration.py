@@ -17,7 +17,6 @@ class RegistrationRepository:
             select(Publisher).where(
                 Publisher.id == publisher_id,
                 Publisher.deleted_at.is_(None),
-                Publisher.registration_code.is_not(None),
             )
         )
 

@@ -9,6 +9,8 @@ class ObservedControl(BaseModel):
     label: str = Field(default="", max_length=200)
     input_type: str | None = Field(default=None, max_length=32)
     required: bool = False
+    checked: bool = False
+    filled: bool = False
     options: tuple[str, ...] = ()
     disabled: bool = False
     frame_path: str = Field(default="", max_length=500)
@@ -29,6 +31,7 @@ class ObservationSignals(BaseModel):
     mfa: bool = False
     email_verification: bool = False
     consent_required: bool = False
+    consent_acknowledgement_required: bool = False
 
 
 class RegistrationObservation(BaseModel):
@@ -74,6 +77,17 @@ _CONSENT_MARKERS = (
     "同意",
     "条款",
 )
+_CONSENT_CONTROL_MARKERS = (
+    "agree",
+    "consent",
+    "privacy",
+    "terms",
+    "acknowledg",
+    "条款",
+    "同意",
+    "隐私",
+    "确认",
+)
 
 
 _UUID_PATTERN = re.compile(
@@ -96,6 +110,23 @@ def sanitize_url(url: str, *, sensitive_values=()) -> str:
     return urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
 
 
+def _requires_consent_acknowledgement(controls) -> bool:
+    strong_markers = ("privacy", "terms", "acknowledg", "隐私", "条款")
+    for control in controls:
+        input_type = (getattr(control, "input_type", "") or "").casefold()
+        if input_type not in {"checkbox", "radio"}:
+            continue
+        if getattr(control, "checked", False) or getattr(control, "disabled", False):
+            continue
+        label = str(getattr(control, "label", "") or "").casefold()
+        if not any(marker in label for marker in _CONSENT_CONTROL_MARKERS):
+            continue
+        strong = any(marker in label for marker in strong_markers)
+        if getattr(control, "required", False) or strong:
+            return True
+    return False
+
+
 def detect_signals(
     *texts: str,
     controls=(),
@@ -111,4 +142,7 @@ def detect_signals(
         mfa=any(marker in haystack for marker in _MFA_MARKERS),
         email_verification=any(marker in haystack for marker in _EMAIL_MARKERS),
         consent_required=any(marker in haystack for marker in _CONSENT_MARKERS),
+        consent_acknowledgement_required=_requires_consent_acknowledgement(
+            controls
+        ),
     )

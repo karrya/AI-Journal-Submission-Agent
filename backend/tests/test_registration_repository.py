@@ -44,6 +44,7 @@ def registration_records(db_session, operator):
         name="Registration Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()
@@ -161,13 +162,16 @@ def test_response_models_map_orm_without_exposing_credentials(registration_recor
     assert "capability_config" not in task.model_dump_json()
 
 
-def test_support_response_rejects_incomplete_wide_row(db_session):
+def test_support_response_defaults_incomplete_wide_row(db_session):
     publisher = Publisher(name="Incomplete", normalized_name="incomplete")
     db_session.add(publisher)
     db_session.flush()
 
-    with pytest.raises(ValueError, match="注册支持配置不完整"):
-        PublisherSupportResponse.from_publisher(publisher)
+    response = PublisherSupportResponse.from_publisher(publisher)
+
+    assert response.publisher_code == "INCOMPLETE"
+    assert response.support_status == "SUPPORTED"
+    assert response.support_level == "V0_1"
 
 
 def test_repository_finds_publisher_support(db_session, registration_records):

@@ -19,6 +19,7 @@ from app.models import (
     utc_now,
 )
 from app.schemas.manuscript_pipeline import (
+    AnonymousContent,
     DocumentContent,
     DocumentListResponse,
     DocumentStatus,
@@ -49,7 +50,10 @@ def content_hash(content: dict) -> str:
 def document_file_type(document_type: DocumentType) -> str:
     return {
         DocumentType.MANUSCRIPT: "main_manuscript",
+        DocumentType.TITLE_PAGE: "title_page",
+        DocumentType.ANONYMOUS: "anonymous_manuscript",
         DocumentType.COVER_LETTER: "cover_letter",
+        DocumentType.DECLARATION: "declaration",
         DocumentType.CONFLICT_OF_INTEREST: "conflict_of_interest",
         DocumentType.AUTHOR_CONTRIBUTION: "author_contribution",
         DocumentType.ETHICS: "ethics_statement",
@@ -296,7 +300,7 @@ class ManuscriptDocumentService(ManuscriptService):
         return job
 
     def _validate_main_source(
-        self, document: ManuscriptDocument, content: ManuscriptContent
+        self, document: ManuscriptDocument, content: ManuscriptContent | AnonymousContent
     ) -> None:
         source = self.db.scalar(
             select(ManuscriptFile)
@@ -321,7 +325,7 @@ class ManuscriptDocumentService(ManuscriptService):
         content: DocumentContent = TypeAdapter(DocumentContent).validate_python(payload.content)
         if content.document_type.value != document.document_type:
             raise AppError(422, "DOCUMENT_TYPE_MISMATCH", "文档类型不能修改")
-        if isinstance(content, ManuscriptContent):
+        if isinstance(content, (ManuscriptContent, AnonymousContent)):
             self._validate_main_source(document, content)
         values = content.model_dump(mode="json")
         issues = [issue.model_dump() for issue in validate_for_approval(content)]

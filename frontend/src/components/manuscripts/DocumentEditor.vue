@@ -4,6 +4,7 @@ import type { ManuscriptDocument } from '../../api/manuscriptPipeline'
 
 interface AuthorOption { author_id: string; display_name: string }
 interface AssignmentView { author_id: string; author_name: string; roles: string[] }
+interface TitlePageAuthorView { name: string; affiliation: string; email: string; is_corresponding: boolean }
 
 const props = withDefaults(defineProps<{
   document: ManuscriptDocument
@@ -33,6 +34,17 @@ const assignments = computed<AssignmentView[]>(() => content.value.assignments ?
 const highlights = computed<string[]>(() => content.value.items ?? [])
 const highlightAnchors = computed<string[]>(() => content.value.source_anchors ?? [])
 const graphicalBlocks = computed<Array<{ text: string }>>(() => content.value.blocks ?? [])
+const titleAuthors = computed<TitlePageAuthorView[]>(() => content.value.authors ?? [])
+const redactedTerms = computed<string[]>(() => content.value.redacted_terms ?? [])
+
+function addTitleAuthor(): void {
+  content.value.authors ??= []
+  content.value.authors.push({ name: '', affiliation: '', email: '', is_corresponding: content.value.authors.length === 0 })
+}
+
+function removeTitleAuthor(index: number): void {
+  content.value.authors.splice(index, 1)
+}
 
 function hasRole(authorId: string, role: string): boolean {
   return assignments.value.some((item) => item.author_id === authorId && item.roles.includes(role))
@@ -91,6 +103,49 @@ function save(): void {
       <label>上传修订后的 DOCX
         <input data-test="main-replacement-docx" type="file" accept=".docx" @change="replaceSource">
       </label>
+    </div>
+
+    <div v-else-if="type === 'TITLE_PAGE'" class="editor-section">
+      <label>文章类型<input v-model="content.article_type" data-test="title-page-article-type"></label>
+      <label>关键词（每行一个）<textarea
+        :value="(content.keywords ?? []).join('\n')"
+        data-test="title-page-keywords"
+        rows="3"
+        @change="content.keywords = ($event.target as HTMLTextAreaElement).value.split('\n').map((item) => item.trim()).filter(Boolean)"
+      /></label>
+      <div v-for="(author, index) in titleAuthors" :key="index" class="graphical-block">
+        <label>作者姓名<input v-model="author.name" :data-test="`title-page-author-name-${index}`"></label>
+        <label>单位<input v-model="author.affiliation" :data-test="`title-page-author-affiliation-${index}`"></label>
+        <label>邮箱<input
+          v-model="author.email"
+          :data-test="author.is_corresponding ? 'title-page-corresponding-email' : `title-page-author-email-${index}`"
+        ></label>
+        <label class="checkbox-field"><input v-model="author.is_corresponding" type="checkbox">通讯作者</label>
+        <button type="button" class="action-button action-button--neutral" :aria-label="`删除作者 ${index + 1}`" @click="removeTitleAuthor(index)">删除作者</button>
+      </div>
+      <button type="button" class="action-button action-button--neutral" data-test="add-title-page-author" @click="addTitleAuthor">添加作者</button>
+    </div>
+
+    <div v-else-if="type === 'ANONYMOUS'" class="editor-section">
+      <p>匿名稿件由源 DOCX 生成：自动移除致谢、基金、作者贡献、利益冲突和伦理等身份相关章节，替换正文/表格/页眉页脚中的作者、单位、邮箱和基金识别词，并清空文档作者属性。</p>
+      <dl><div><dt>源文件</dt><dd>{{ content.source_file_id }}</dd></div><div><dt>源语言</dt><dd>{{ content.language }}</dd></div></dl>
+      <div>
+        <p>自动替换的识别词：</p>
+        <ul v-if="redactedTerms.length"><li v-for="term in redactedTerms" :key="term">{{ term }}</li></ul>
+        <p v-else>暂无自动识别词。</p>
+      </div>
+      <label>上传匿名源 DOCX
+        <input data-test="anonymous-replacement-docx" type="file" accept=".docx" @change="replaceSource">
+      </label>
+    </div>
+
+    <div v-else-if="type === 'DECLARATION'" class="editor-section">
+      <label>基金与资助<textarea v-model="content.funding" data-test="declaration-funding" rows="3" /></label>
+      <label>利益冲突<textarea v-model="content.conflict_of_interest" data-test="declaration-conflict-of-interest" rows="3" /></label>
+      <label>作者贡献<textarea v-model="content.author_contributions" data-test="declaration-author-contributions" rows="3" /></label>
+      <label>伦理声明<textarea v-model="content.ethics" data-test="declaration-ethics" rows="3" /></label>
+      <label>数据可用性<textarea v-model="content.data_availability" data-test="declaration-data-availability" rows="3" /></label>
+      <label>致谢<textarea v-model="content.acknowledgements" data-test="declaration-acknowledgements" rows="3" /></label>
     </div>
 
     <div v-else-if="type === 'COVER_LETTER'" class="editor-section form-grid">

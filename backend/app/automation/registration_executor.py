@@ -1,4 +1,5 @@
 from dataclasses import replace
+from uuid import uuid4
 
 from app.automation.registration_browser import VisibleRegistrationBrowser
 from app.automation.manual_browser import manual_browser_launcher
@@ -15,6 +16,18 @@ from app.workers.registration_worker import (
     RegistrationExecutionResult,
     TaskCancelled,
     TaskLeaseLost,
+)
+
+
+_NONRESUMABLE_HANDOFF_STEPS = frozenset(
+    {
+        "HANDOFF_ROBOTS",
+        "HANDOFF_ADAPTER_NOT_REGISTERED",
+        "HANDOFF_SESSION_EXPIRED",
+        "HANDOFF_SUBMISSION_UNKNOWN",
+        "HANDOFF_PREFLIGHT",
+        "HANDOFF_MANUAL_REVIEW",
+    }
 )
 
 
@@ -46,15 +59,32 @@ class RegistrationAutomationExecutor:
         self.generic_ai_enabled = generic_ai_enabled
         self.manual_cdp_fallback = manual_cdp_fallback
         self._handoffs = {}
+        self._handoff_tasks = {}
+
+    def _close_stale_task_handoffs(self, task_id):
+        for handoff_id, entry in list(self._handoffs.items()):
+            if self._handoff_tasks.get(handoff_id) != str(task_id):
+                continue
+            self._handoffs.pop(handoff_id, None)
+            self._handoff_tasks.pop(handoff_id, None)
+            try:
+                entry[0].close()
+            except Exception:
+                pass
 
     def execute(self, task, session, checkpoint_callback):
         portal = session.get(JournalSubmissionPortal, task.portal_id)
         try:
             data = self.provider.load(task, session)
+            generic_ai_available = (
+                self.generic_ai_enabled
+                and getattr(self.preflight, "ai_adapter", None) is not None
+            )
             if (
                 portal is not None
                 and getattr(portal, "automation_mode", None) == "MANUAL_ONLY"
                 and self.manual_cdp_fallback
+                and not generic_ai_available
                 and getattr(task, "last_external_action", None)
                 not in {"SUBMITTING", "SUBMISSION_UNKNOWN"}
             ):
@@ -112,11 +142,34 @@ class RegistrationAutomationExecutor:
         persisted_phase = checkpoint_state.phase
         handoff_id = task.browser_handoff_id
         if handoff_id and handoff_id not in self._handoffs:
-            return registration_handoff("HANDOFF_SESSION_EXPIRED", data.portal_url)
+            if (
+                generic_ai_available
+                and portal is not None
+                and getattr(portal, "automation_mode", None) == "MANUAL_ONLY"
+                and getattr(task, "last_external_action", None)
+                not in {"SUBMITTING", "SUBMISSION_UNKNOWN"}
+            ):
+                handoff_id = None
+                checkpoint_callback({"browser_handoff_id": None})
+            else:
+                return registration_handoff("HANDOFF_SESSION_EXPIRED", data.portal_url)
+        if handoff_id is None:
+            self._close_stale_task_handoffs(task.id)
         browser = None
         try:
             if handoff_id in self._handoffs:
-                browser = self._handoffs[handoff_id][0]
+                retained_browser = self._handoffs[handoff_id][0]
+                is_closed = getattr(retained_browser, "is_closed", None)
+                try:
+                    closed = bool(is_closed()) if callable(is_closed) else False
+                except Exception:
+                    closed = False
+                if closed:
+                    self._handoffs.pop(handoff_id, None)
+                    return registration_handoff(
+                        "HANDOFF_SESSION_EXPIRED", data.portal_url
+                    )
+                browser = retained_browser
             else:
                 browser = self.browser_factory(
                     allowed_hosts=data.allowed_hosts,
@@ -126,6 +179,9 @@ class RegistrationAutomationExecutor:
                     locale=self.browser_locale,
                     timezone_id=self.browser_timezone,
                     proxy_url=self.proxy_url,
+                    allow_robots_denied=(
+                        decision is getattr(self.preflight, "ai_adapter", None)
+                    ),
                 )
             if handoff_id in self._handoffs:
                 if (
@@ -150,13 +206,18 @@ class RegistrationAutomationExecutor:
                     "HANDOFF_TRUST_EXPANSION_REQUIRED", data.portal_url
                 )
             if exc.retryable:
-                if browser is not None:
-                    browser.close()
-                self._handoffs.pop(handoff_id, None)
+                self._retain_browser_for_retry(
+                    browser,
+                    decision,
+                    handoff_id,
+                    checkpoint_callback,
+                    data,
+                    task.id,
+                )
                 raise RegistrationExecutionError(
                     str(exc), retryable=True, code=exc.code
                 ) from exc
-            return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id)
+            return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id, task.id)
         except Exception:
             if browser is not None and getattr(browser, "stage", "") in {
                 "SUBMITTING_REGISTRATION",
@@ -169,7 +230,7 @@ class RegistrationAutomationExecutor:
                     data.portal_url,
                     last_external_action="SUBMISSION_UNKNOWN",
                 )
-            return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id)
+            return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id, task.id)
 
         if (
             self.ai_adapter is not None
@@ -193,12 +254,18 @@ class RegistrationAutomationExecutor:
                         "HANDOFF_TRUST_EXPANSION_REQUIRED", data.portal_url
                     )
                 if exc.retryable:
-                    browser.close()
-                    self._handoffs.pop(handoff_id, None)
+                    self._retain_browser_for_retry(
+                        browser,
+                        decision,
+                        handoff_id,
+                        checkpoint_callback,
+                        data,
+                        task.id,
+                    )
                     raise RegistrationExecutionError(
                         str(exc), retryable=True, code=exc.code
                     ) from exc
-                return self._browser_handoff(data, browser, "AI_ACTION_REJECTED", handoff_id)
+                return self._browser_handoff(data, browser, "AI_ACTION_REJECTED", handoff_id, task.id)
             except Exception:
                 if getattr(browser, "stage", "") in {
                     "SUBMITTING_REGISTRATION",
@@ -211,22 +278,56 @@ class RegistrationAutomationExecutor:
                         data.portal_url,
                         last_external_action="SUBMISSION_UNKNOWN",
                     )
-                return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id)
+                return self._browser_handoff(data, browser, "BROWSER_ERROR", handoff_id, task.id)
 
         if receipt.status == "NEEDS_MANUAL_REVIEW":
             new_handoff_id = receipt.checkpoint.get("browser_handoff_id")
-            if new_handoff_id and not receipt.retryable:
+            nonresumable = (
+                receipt.checkpoint.get("current_step")
+                in _NONRESUMABLE_HANDOFF_STEPS
+            )
+            if new_handoff_id and not receipt.retryable and not nonresumable:
                 self._handoffs.pop(handoff_id, None)
+                self._handoff_tasks.pop(handoff_id, None)
                 self._handoffs[new_handoff_id] = (browser, decision)
+                self._handoff_tasks[new_handoff_id] = str(task.id)
             else:
                 browser.close()
                 self._handoffs.pop(handoff_id, None)
+                self._handoff_tasks.pop(handoff_id, None)
         else:
             browser.close()
             self._handoffs.pop(handoff_id, None)
         return RegistrationExecutionResult(receipt.status, receipt.checkpoint)
 
-    def _browser_handoff(self, data, browser, kind, previous_handoff_id):
+    def _retain_browser_for_retry(
+        self,
+        browser,
+        decision,
+        previous_handoff_id,
+        checkpoint_callback,
+        data,
+        task_id=None,
+    ):
+        if browser is None:
+            return
+        new_handoff_id = str(uuid4())
+        try:
+            checkpoint_callback({"browser_handoff_id": new_handoff_id})
+        except (TaskCancelled, TaskLeaseLost):
+            browser.close()
+            self._handoffs.pop(previous_handoff_id, None)
+            self._handoff_tasks.pop(previous_handoff_id, None)
+            raise
+        self._handoffs.pop(previous_handoff_id, None)
+        self._handoff_tasks.pop(previous_handoff_id, None)
+        self._handoffs[new_handoff_id] = (browser, decision)
+        if task_id is not None:
+            self._handoff_tasks[new_handoff_id] = str(task_id)
+        if data is not None:
+            data.checkpoint["browser_handoff_id"] = new_handoff_id
+
+    def _browser_handoff(self, data, browser, kind, previous_handoff_id, task_id=None):
         if browser is None:
             return registration_handoff(f"HANDOFF_{kind}", data.portal_url)
         receipt = registration_handoff(
@@ -235,5 +336,9 @@ class RegistrationAutomationExecutor:
             browser_handoff_id=previous_handoff_id or None,
         )
         self._handoffs.pop(previous_handoff_id, None)
-        self._handoffs[receipt.checkpoint["browser_handoff_id"]] = (browser, None)
+        self._handoff_tasks.pop(previous_handoff_id, None)
+        handoff_id = receipt.checkpoint["browser_handoff_id"]
+        self._handoffs[handoff_id] = (browser, None)
+        if task_id is not None:
+            self._handoff_tasks[handoff_id] = str(task_id)
         return receipt

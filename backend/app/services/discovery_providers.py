@@ -6,6 +6,9 @@ from app.schemas.journals import normalize_issn
 from app.services.authors import normalize_comparison
 
 
+_API_USER_AGENT = "AcademicSubmissionAgent/0.1 JournalDiscovery"
+
+
 @dataclass(frozen=True)
 class CandidateSeed:
     name: str
@@ -69,7 +72,10 @@ class OpenAlexProvider:
             params = {"filter": f"issn:{_display_issn(identifier)}", "per-page": "5"}
         else:
             params = {"search": journal_name, "per-page": "5"}
-        result = self.client.get(f"https://api.openalex.org/sources?{urlencode(params)}")
+        result = self.client.get(
+            f"https://api.openalex.org/sources?{urlencode(params)}",
+            headers={"User-Agent": _API_USER_AGENT},
+        )
         payload = _decode_json(result, "OpenAlex")
         seeds = []
         for item in payload.get("results", []):
@@ -251,7 +257,7 @@ class KimiCodingProvider:
             {
                 "model": self.model,
                 "messages": [{"role": "user", "content": prompt}],
-                "max_tokens": 800,
+                "max_tokens": 2048,
             },
             headers={"Authorization": f"Bearer {self.api_key}"},
         )

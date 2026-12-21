@@ -330,6 +330,7 @@ class RegistrationWorkflowService:
         now = utc_now()
         task.cancel_requested = False
         task.retryable = False
+        task.retry_count = 0
         task.worker_id = None
         task.lease_expires_at = None
         task.available_at = now
@@ -349,15 +350,25 @@ class RegistrationWorkflowService:
         nonresumable = {
             "HANDOFF_ROBOTS",
             "HANDOFF_ADAPTER_NOT_REGISTERED",
-            "HANDOFF_DATA_INCOMPLETE",
             "HANDOFF_SESSION_EXPIRED",
             "HANDOFF_SUBMISSION_UNKNOWN",
             "HANDOFF_PREFLIGHT",
             "HANDOFF_MANUAL_REVIEW",
         }
+        if (
+            task.current_step == "HANDOFF_ROBOTS"
+            and getattr(task, "channel_mode", None) in {"MANUAL_ONLY", "GENERIC_AI"}
+        ):
+            nonresumable.discard("HANDOFF_ROBOTS")
+        if task.current_step == "RETRY_LIMIT_MANUAL_REVIEW" and not task.browser_handoff_id:
+            return False
+        resumable_step = (
+            (task.current_step or "").startswith("HANDOFF_")
+            or task.current_step == "RETRY_LIMIT_MANUAL_REVIEW"
+        )
         common = (
             task.task_status == "NEEDS_MANUAL_REVIEW"
-            and (task.current_step or "").startswith("HANDOFF_")
+            and resumable_step
             and task.current_step not in nonresumable
         )
         if not common:
@@ -377,6 +388,7 @@ class RegistrationWorkflowService:
         now = utc_now()
         task.cancel_requested = False
         task.retryable = False
+        task.retry_count = 0
         task.worker_id = None
         task.lease_expires_at = None
         task.available_at = now

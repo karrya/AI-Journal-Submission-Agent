@@ -64,6 +64,15 @@ class Author(UUIDPrimaryKeyMixin, CreatedUpdatedByMixin, SoftDeleteMixin, Base):
     professional_title_en: Mapped[str | None] = mapped_column(
         VARCHAR(128), nullable=True
     )
+    salutation: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
+    department_zh: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    department_en: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    address_line1: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    address_line2: Mapped[str | None] = mapped_column(VARCHAR(255), nullable=True)
+    city: Mapped[str | None] = mapped_column(VARCHAR(128), nullable=True)
+    region: Mapped[str | None] = mapped_column(VARCHAR(128), nullable=True)
+    postal_code: Mapped[str | None] = mapped_column(VARCHAR(32), nullable=True)
+    country_code: Mapped[str | None] = mapped_column(CHAR(2), nullable=True)
     research_areas_zh: Mapped[list | None] = mapped_column(JSON, nullable=True)
     research_areas_en: Mapped[list | None] = mapped_column(JSON, nullable=True)
 

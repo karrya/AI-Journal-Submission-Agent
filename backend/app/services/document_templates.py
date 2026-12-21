@@ -1,4 +1,4 @@
-"""Deterministic structured content for the eight manuscript document types."""
+"""Deterministic structured content for the eleven manuscript document types."""
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -7,10 +7,12 @@ from typing import cast
 
 from app.models import Manuscript
 from app.schemas.manuscript_pipeline import (
+    AnonymousContent,
     AuthorContributionContent,
     ConflictOfInterestContent,
     CoverLetterContent,
     CreditAssignment,
+    DeclarationContent,
     DocumentContent,
     DocumentIssue,
     DocumentStatus,
@@ -24,6 +26,8 @@ from app.schemas.manuscript_pipeline import (
     PermissionContent,
     PermissionEntry,
     Reviewer,
+    TitlePageAuthor,
+    TitlePageContent,
 )
 
 
@@ -84,6 +88,68 @@ def _build_manuscript(context: DocumentContext, draft) -> ManuscriptContent:
     )
 
 
+def _build_title_page(context: DocumentContext, draft) -> TitlePageContent:
+    manuscript = context.manuscript
+    keywords = [str(keyword) for keyword in manuscript.keywords if str(keyword).strip()]
+    return TitlePageContent(
+        title=manuscript.title or "[PENDING: manuscript title]",
+        article_type=manuscript.article_type or "[PENDING: article type]",
+        language=manuscript.language,
+        keywords=keywords,
+        authors=[
+            TitlePageAuthor(
+                name=author.display_name or "[PENDING: author name]",
+                affiliation=author.affiliation or "[PENDING: affiliation]",
+                email=author.email,
+                is_corresponding=author.is_corresponding,
+            )
+            for author in context.authors
+        ],
+    )
+
+
+def _build_anonymous(context: DocumentContext, draft) -> AnonymousContent:
+    terms: list[str] = []
+    seen: set[str] = set()
+    candidates: list[str | None] = [
+        value
+        for author in context.authors
+        for value in (author.display_name, author.email, author.affiliation)
+    ]
+    candidates.extend([context.manuscript.funding_name, context.manuscript.funding_number])
+    for value in candidates:
+        cleaned = (value or "").strip()
+        folded = cleaned.casefold()
+        if len(cleaned) >= 2 and folded not in seen:
+            seen.add(folded)
+            terms.append(cleaned)
+    return AnonymousContent(
+        title=f"Anonymous Manuscript — {context.manuscript.title}",
+        source_file_id=UUID(context.source_file_id) if context.source_file_id else UUID(int=0),
+        language=context.manuscript.language,
+        redacted_terms=terms,
+    )
+
+
+def _build_declaration(context: DocumentContext, draft) -> DeclarationContent:
+    manuscript = context.manuscript
+    return DeclarationContent(
+        title=f"Declaration — {manuscript.title}",
+        funding=manuscript.funding_statement or "This work received no specific funding.",
+        conflict_of_interest=(
+            manuscript.conflict_of_interest_statement
+            or "The authors declare no competing interests."
+        ),
+        author_contributions=manuscript.author_contributions or "Not specified.",
+        ethics=manuscript.ethics_statement or "Not applicable.",
+        data_availability=manuscript.data_availability_statement or "Not specified.",
+        acknowledgements=(
+            manuscript.acknowledgements
+            or "The authors thank the editors and reviewers for their time and constructive feedback."
+        ),
+    )
+
+
 def _build_cover(context: DocumentContext, draft) -> CoverLetterContent:
     corresponding = next((author for author in context.authors if author.is_corresponding), None)
     content = draft.content if draft else {}
@@ -97,7 +163,10 @@ def _build_cover(context: DocumentContext, draft) -> CoverLetterContent:
         reviewers=context.reviewers,
         omit_reviewers=context.omit_reviewers,
         originality_confirmed=context.originality_confirmed,
-        conflict_summary=context.manuscript.conflict_of_interest_statement or "[PENDING: conflict declaration confirmation]",
+        conflict_summary=(
+            context.manuscript.conflict_of_interest_statement
+            or "The authors declare no competing interests."
+        ),
         corresponding_author=(
             f"{corresponding.display_name} <{corresponding.email}>"
             if corresponding and corresponding.email
@@ -222,7 +291,10 @@ def _build_graphical(context: DocumentContext, draft) -> GraphicalAbstractConten
 
 _BUILDERS = {
     DocumentType.MANUSCRIPT: _build_manuscript,
+    DocumentType.TITLE_PAGE: _build_title_page,
+    DocumentType.ANONYMOUS: _build_anonymous,
     DocumentType.COVER_LETTER: _build_cover,
+    DocumentType.DECLARATION: _build_declaration,
     DocumentType.CONFLICT_OF_INTEREST: _build_coi,
     DocumentType.AUTHOR_CONTRIBUTION: _build_credit,
     DocumentType.ETHICS: _build_ethics,
@@ -251,8 +323,19 @@ def _pending_issues(content: DocumentContent) -> list[DocumentIssue]:
 
 def validate_for_approval(content: DocumentContent) -> list[DocumentIssue]:
     issues = _pending_issues(content)
-    if isinstance(content, ManuscriptContent) and content.source_file_id == UUID(int=0):
+    if (
+        isinstance(content, (ManuscriptContent, AnonymousContent))
+        and content.source_file_id == UUID(int=0)
+    ):
         issues.append(_issue("SOURCE_MANUSCRIPT_REQUIRED", "缺少主稿件源文件"))
+    elif isinstance(content, TitlePageContent):
+        if not content.authors:
+            issues.append(_issue("AUTHORS_REQUIRED", "至少需要一位作者"))
+        corresponding = next((author for author in content.authors if author.is_corresponding), None)
+        if corresponding is None:
+            issues.append(_issue("CORRESPONDING_AUTHOR_REQUIRED", "请指定通讯作者", "authors"))
+        elif not corresponding.email:
+            issues.append(_issue("CORRESPONDING_EMAIL_REQUIRED", "请补充通讯作者邮箱", "authors"))
     elif isinstance(content, CoverLetterContent):
         if not content.originality_confirmed:
             issues.append(_issue("ORIGINALITY_CONFIRMATION_REQUIRED", "请确认原创及未一稿多投声明"))

@@ -40,6 +40,7 @@ from app.schemas.registration import (
     RegistrationConfirmationRequest,
     RegistrationHandoffRequest,
     RegistrationHandoffResponse,
+    RegistrationReconcile,
     RegistrationTaskCreate,
     RegistrationTaskPage,
     RegistrationTaskResponse,
@@ -312,10 +313,7 @@ def list_registration_publishers(
 ) -> PublisherSupportListResponse:
     records = db.scalars(
         select(Publisher)
-        .where(
-            Publisher.deleted_at.is_(None),
-            Publisher.registration_code.is_not(None),
-        )
+        .where(Publisher.deleted_at.is_(None))
         .order_by(Publisher.name.asc(), Publisher.id.asc())
     )
     return PublisherSupportListResponse(
@@ -745,6 +743,25 @@ def resume_registration_task(
     else:
         task = service.resume_handoff(str(task_id))
     return RegistrationTaskResponse.model_validate(task)
+
+
+@router.post(
+    "/registration/tasks/{task_id}/reconcile",
+    response_model=RegistrationTaskResponse,
+    responses=VALIDATION_RESPONSE,
+)
+def reconcile_registration_task(
+    task_id: UUID,
+    payload: RegistrationReconcile,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(require_csrf)],
+) -> RegistrationTaskResponse:
+    return RegistrationTaskResponse.model_validate(
+        registration_service(db, principal, request).reconcile_task(
+            str(task_id), payload
+        )
+    )
 
 
 @router.post(

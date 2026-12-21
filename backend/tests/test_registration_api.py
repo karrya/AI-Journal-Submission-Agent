@@ -57,6 +57,7 @@ def registration_records(db_session, operator):
         name="Registration API Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()
@@ -190,6 +191,35 @@ def test_registration_catalogs_expose_only_safe_target_metadata(
         assert "verification_url" not in response.text
         assert "password" not in response.text
         assert "cookie" not in response.text.lower()
+
+
+def test_registration_catalog_includes_unconfigured_publisher(
+    client, operator_context, registration_records, db_session
+):
+    publisher = Publisher(name="Unconfigured Press", normalized_name="unconfigured press")
+    db_session.add(publisher)
+    db_session.flush()
+    journal = Journal(
+        publisher_id=publisher.id,
+        name="Unconfigured Press Journal",
+        subject_categories=[],
+        article_types=[],
+        identity_status="VERIFIED",
+    )
+    db_session.add(journal)
+    db_session.commit()
+
+    publishers = client.get("/api/v1/registration/publishers")
+    journals = client.get(f"/api/v1/registration/publishers/{publisher.id}/journals")
+
+    assert publishers.status_code == 200, publishers.text
+    item = next(
+        entry for entry in publishers.json()["items"] if entry["id"] == publisher.id
+    )
+    assert item["display_name"] == "Unconfigured Press"
+    assert item["support_status"] == "SUPPORTED"
+    assert journals.status_code == 200, journals.text
+    assert [entry["id"] for entry in journals.json()["items"]] == [journal.id]
 
 
 def test_delegated_operator_can_query_task_with_another_users_grant(

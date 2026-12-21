@@ -105,8 +105,8 @@ def test_generates_only_supported_documents_and_renditions(
     run_workers(db_session)
     documents = client.get(response.json()["documents_url"])
     assert documents.status_code == 200, documents.text
-    assert len(documents.json()["items"]) == 4
-    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 4, documents.text
+    assert len(documents.json()["items"]) == 7
+    assert sum(len(item["renditions"]) for item in documents.json()["items"]) == 7, documents.text
     assert {
         rendition["format"]
         for item in documents.json()["items"] for rendition in item["renditions"]

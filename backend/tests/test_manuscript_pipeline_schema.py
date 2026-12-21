@@ -25,7 +25,10 @@ def test_pipeline_tables_and_rendition_constraint(db_engine):
 def test_document_types_cover_all_required_outputs():
     assert set(DocumentType) == {
         DocumentType.MANUSCRIPT,
+        DocumentType.TITLE_PAGE,
+        DocumentType.ANONYMOUS,
         DocumentType.COVER_LETTER,
+        DocumentType.DECLARATION,
         DocumentType.CONFLICT_OF_INTEREST,
         DocumentType.AUTHOR_CONTRIBUTION,
         DocumentType.ETHICS,

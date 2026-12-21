@@ -31,6 +31,14 @@ def html_response(url, html):
     )
 
 
+PORTAL_URL = "https://www.editorialmanager.com/network"
+PORTAL_LINK = f"<a href='{PORTAL_URL}'>Submit Your Manuscript</a>"
+PORTAL_PAGE = html_response(
+    PORTAL_URL,
+    "<title>Editorial Manager</title><form><input type='password'></form>",
+)
+
+
 class FakeProvider:
     def __init__(self, seeds=None, error=None):
         self.seeds = seeds or []
@@ -139,6 +147,34 @@ def test_pipeline_persists_verified_identity_portal_and_evidence(db_session, adm
     assert candidates[0]["identity_status"] == "VERIFIED"
     assert candidates[0]["platform_code"] == "EDITORIAL_MANAGER"
     assert candidates[0]["evidence"]
+
+
+def test_missing_submission_portal_requires_confirmation_without_creating_journal(
+    db_session, admin
+):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    pages = {
+        "https://journal.example": html_response(
+            "https://journal.example",
+            "<title>Network Journal</title><body>ISSN 0378-5955</body>",
+        ),
+    }
+    task = create_task(db_session, admin)
+    result = NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite(pages),
+    ).execute(task)
+
+    assert result.journal_id is None
+    candidate = result.checkpoint["response"]["candidates"][0]
+    assert candidate["identity_status"] == "NEEDS_CONFIRMATION"
+    assert "投稿注册入口" in candidate["conflict_reason"]
+    assert db_session.query(Journal).count() == 0
+    assert db_session.query(JournalSubmissionPortal).count() == 0
 
 
 def test_multiple_verified_candidates_require_selection_without_creating_journal(db_session, admin):
@@ -267,8 +303,8 @@ def test_javascript_page_uses_isolated_browser_fallback(db_session, admin):
         "Network Journal", "Publisher", "03785955", None,
         "https://journal.example", ("OPENALEX",),
     )
-    home = """<title>Network Journal</title><body>ISSN 0378-5955
-        <a href='/guide'>Guide for Authors</a></body>"""
+    home = f"""<title>Network Journal</title><body>ISSN 0378-5955
+        <a href='/guide'>Guide for Authors</a>{PORTAL_LINK}</body>"""
     pages = {
         "https://journal.example": html_response(
             "https://journal.example", "<html><body>Please enable JavaScript</body></html>"
@@ -276,6 +312,7 @@ def test_javascript_page_uses_isolated_browser_fallback(db_session, admin):
         "https://journal.example/guide": html_response(
             "https://journal.example/guide", "<title>Guide</title>Network Journal"
         ),
+        PORTAL_URL: PORTAL_PAGE,
     }
     class Browser:
         def __init__(self):
@@ -294,6 +331,48 @@ def test_javascript_page_uses_isolated_browser_fallback(db_session, admin):
     ).execute(task)
     assert browser.calls == ["https://journal.example"]
     assert result.journal_id is not None
+
+
+def test_spa_shell_page_uses_browser_fallback_and_discovers_portal(db_session, admin):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    shell = html_response(
+        "https://journal.example",
+        "<html><head><title>hk</title></head><body>"
+        "<noscript>You need to enable JavaScript to run this app.</noscript>"
+        "<div id='root'></div></body></html>",
+    )
+    rendered = html_response(
+        "https://journal.example",
+        f"<title>Network Journal</title><body>ISSN 0378-5955{PORTAL_LINK}</body>",
+    )
+    task = create_task(db_session, admin)
+
+    class Browser:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, **kwargs):
+            self.calls.append((url, kwargs))
+            return rendered
+
+    browser = Browser()
+    result = NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({
+            "https://journal.example": shell,
+            PORTAL_URL: PORTAL_PAGE,
+        }),
+        browser_client=browser,
+    ).execute(task)
+
+    assert browser.calls == [("https://journal.example", {"interactive": False})]
+    assert result.journal_id is not None
+    candidate = result.checkpoint["response"]["candidates"][0]
+    assert candidate["submission_url"] == PORTAL_URL
 
 
 def test_pipeline_retries_when_all_discovery_paths_fail_temporarily(db_session, admin):
@@ -342,7 +421,7 @@ def test_http_403_uses_one_browser_fallback_and_persists_real_content(db_session
     )
     real = html_response(
         "https://journal.example",
-        "<title>Network Journal</title><body>ISSN 0378-5955</body>",
+        f"<title>Network Journal</title><body>ISSN 0378-5955{PORTAL_LINK}</body>",
     )
     browser = QueueBrowser([real])
     task = create_task(db_session, admin)
@@ -350,7 +429,10 @@ def test_http_403_uses_one_browser_fallback_and_persists_real_content(db_session
     result = NetworkIdentificationService(
         db_session,
         providers=[FakeProvider([seed])],
-        http_client=FakeWebsite({"https://journal.example": forbidden}),
+        http_client=FakeWebsite({
+            "https://journal.example": forbidden,
+            PORTAL_URL: PORTAL_PAGE,
+        }),
         browser_client=browser,
     ).execute(task)
 
@@ -399,7 +481,7 @@ def test_interactive_captcha_renews_lease_and_saves_only_real_page(db_session, a
     )
     real = html_response(
         "https://journal.example",
-        "<title>Network Journal</title><body>ISSN 0378-5955</body>",
+        f"<title>Network Journal</title><body>ISSN 0378-5955{PORTAL_LINK}</body>",
     )
     task = create_task(db_session, admin)
     wait_observations = []
@@ -413,7 +495,10 @@ def test_interactive_captcha_renews_lease_and_saves_only_real_page(db_session, a
     service = discovery_settings(NetworkIdentificationService(
         db_session,
         providers=[FakeProvider([seed])],
-        http_client=FakeWebsite({"https://journal.example": challenge}),
+        http_client=FakeWebsite({
+            "https://journal.example": challenge,
+            PORTAL_URL: PORTAL_PAGE,
+        }),
         browser_client=browser,
     ), interactive=True)
 
@@ -426,9 +511,111 @@ def test_interactive_captcha_renews_lease_and_saves_only_real_page(db_session, a
     snapshots = db_session.scalars(select(JournalSourceSnapshot).where(
         JournalSourceSnapshot.task_id == task.id
     )).all()
-    assert len(snapshots) == 1
-    assert snapshots[0].text_excerpt == "Network Journal ISSN 0378-5955"
+    assert len(snapshots) == 2
+    assert snapshots[0].text_excerpt.startswith("Network Journal ISSN 0378-5955")
     assert "CAPTCHA" not in snapshots[0].text_excerpt
+
+
+def test_http_cloudflare_challenge_opens_single_interactive_browser_at_original_url(
+    db_session, admin
+):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    challenge = replace(
+        html_response(
+            "https://journal.example?__cf_chl_rt_tk=stale",
+            "<html><head><title>请稍候…</title></head>"
+            "<body>正在进行安全验证 验证您不是自动程序</body></html>",
+        ),
+        status=403,
+    )
+    real = html_response(
+        "https://journal.example",
+        f"<title>Network Journal</title><body>ISSN 0378-5955{PORTAL_LINK}</body>",
+    )
+    task = create_task(db_session, admin)
+    wait_observations = []
+
+    def observe_wait(callback):
+        previous_lease = task.lease_expires_at
+        callback(0)
+        wait_observations.append((task.stage, task.lease_expires_at > previous_lease))
+
+    browser = QueueBrowser([real], wait_hook=observe_wait)
+    service = discovery_settings(NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({
+            "https://journal.example": challenge,
+            PORTAL_URL: PORTAL_PAGE,
+        }),
+        browser_client=browser,
+    ), interactive=True)
+
+    result = service.execute(task)
+
+    assert result.journal_id is not None
+    assert len(browser.calls) == 1
+    assert browser.calls[0][0] == "https://journal.example"
+    assert browser.calls[0][1]["interactive"] is True
+    assert wait_observations == [("WAITING_HUMAN", True)]
+    snapshots = db_session.scalars(select(JournalSourceSnapshot).where(
+        JournalSourceSnapshot.task_id == task.id
+    )).all()
+    assert len(snapshots) == 2
+    assert any(
+        snapshot.original_url == "https://journal.example"
+        and snapshot.text_excerpt.startswith("Network Journal ISSN 0378-5955")
+        for snapshot in snapshots
+    )
+    assert any(snapshot.original_url == PORTAL_URL for snapshot in snapshots)
+
+
+def test_browser_detected_cloudflare_challenge_reopens_interactive_at_original_url(
+    db_session, admin
+):
+    seed = CandidateSeed(
+        "Network Journal", "Publisher", "03785955", None,
+        "https://journal.example", ("OPENALEX",),
+    )
+    forbidden = replace(
+        html_response("https://journal.example", "Forbidden"),
+        status=403,
+    )
+    headless_challenge = replace(
+        html_response(
+            "https://journal.example?__cf_chl_rt_tk=stale",
+            "<html><head><title>Just a moment...</title></head>"
+            "<script src='https://challenges.cloudflare.com/cdn-cgi/challenge-platform/x'>"
+            "</script></html>",
+        ),
+        status=403,
+    )
+    real = html_response(
+        "https://journal.example",
+        f"<title>Network Journal</title><body>ISSN 0378-5955{PORTAL_LINK}</body>",
+    )
+    task = create_task(db_session, admin)
+    browser = QueueBrowser([headless_challenge, real])
+    service = discovery_settings(NetworkIdentificationService(
+        db_session,
+        providers=[FakeProvider([seed])],
+        http_client=FakeWebsite({
+            "https://journal.example": forbidden,
+            PORTAL_URL: PORTAL_PAGE,
+        }),
+        browser_client=browser,
+    ), interactive=True)
+
+    result = service.execute(task)
+
+    assert result.journal_id is not None
+    assert browser.calls[0][0] == "https://journal.example"
+    assert browser.calls[0][1] == {"interactive": False}
+    assert browser.calls[1][0] == "https://journal.example"
+    assert browser.calls[1][1]["interactive"] is True
 
 
 @pytest.mark.parametrize("interference", ["cancel", "lose_lease"])

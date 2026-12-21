@@ -166,6 +166,15 @@ class NetworkIdentificationService:
             if retryable:
                 raise retryable[0]
 
+        for candidate in candidates:
+            if candidate.identity_status != "VERIFIED" or candidate.submission_url:
+                continue
+            if self._conflicting_journal(candidate):
+                candidate.identity_status = "CONFLICT"
+                candidate.conflict_reason = "标识与现有期刊名称不一致"
+            else:
+                candidate.identity_status = "NEEDS_CONFIRMATION"
+                candidate.conflict_reason = "未识别到投稿注册入口"
         verified = [candidate for candidate in candidates if candidate.identity_status == "VERIFIED"]
         if len(verified) > 1:
             for candidate in verified:
@@ -368,42 +377,24 @@ class NetworkIdentificationService:
         except Exception as exc:
             raise ProviderError("目标网站访问失败", retryable=True) from exc
         page = parse_page(result.text, result.final_url)
-        lowered = page.text.lower()
+        raw_lowered = result.text.lower()
         needs_javascript = any(
-            marker in lowered
+            marker in raw_lowered
             for marker in ("enable javascript", "javascript required", "需要启用 javascript", "请启用 javascript")
         ) or (not page.title and not page.links and len(page.text) < 200)
-        if (
+        if page.cloudflare_challenge and self.settings.discovery_interactive_browser:
+            result = self._fetch_interactive(task, url, warnings)
+            page = parse_page(result.text, result.final_url)
+        elif (
             result.status in {401, 403}
             or page.has_captcha
             or (needs_javascript and result.status == 200)
         ):
             result = self.browser_client.get(result.final_url, interactive=False)
             page = parse_page(result.text, result.final_url)
-        if page.has_captcha and self.settings.discovery_interactive_browser:
-            last_wait_checkpoint = None
-            wait_interval = max(1, min(30, self.lease_seconds // 3))
-
-            def renew_while_waiting(elapsed):
-                nonlocal last_wait_checkpoint
-                if (
-                    last_wait_checkpoint is None
-                    or elapsed - last_wait_checkpoint >= wait_interval
-                ):
-                    self._checkpoint(
-                        task,
-                        "WAITING_HUMAN",
-                        task.progress,
-                        warnings=warnings,
-                    )
-                    last_wait_checkpoint = elapsed
-
-            result = self.browser_client.get(
-                result.final_url,
-                interactive=True,
-                wait_callback=renew_while_waiting,
-            )
-            page = parse_page(result.text, result.final_url)
+            if page.has_captcha and self.settings.discovery_interactive_browser:
+                result = self._fetch_interactive(task, url, warnings)
+                page = parse_page(result.text, result.final_url)
         if page.has_captcha:
             raise UrlSecurityError("目标网站需要人机验证，请使用官方页面手动访问")
         snapshot_id = new_uuid()
@@ -435,6 +426,30 @@ class NetworkIdentificationService:
             content_sha256=content_hash,
         )
         return result, page, evidence
+
+    def _fetch_interactive(self, task, url, warnings):
+        last_wait_checkpoint = None
+        wait_interval = max(1, min(30, self.lease_seconds // 3))
+
+        def renew_while_waiting(elapsed):
+            nonlocal last_wait_checkpoint
+            if (
+                last_wait_checkpoint is None
+                or elapsed - last_wait_checkpoint >= wait_interval
+            ):
+                self._checkpoint(
+                    task,
+                    "WAITING_HUMAN",
+                    task.progress,
+                    warnings=warnings,
+                )
+                last_wait_checkpoint = elapsed
+
+        return self.browser_client.get(
+            url,
+            interactive=True,
+            wait_callback=renew_while_waiting,
+        )
 
     def _conflicting_journal(self, candidate: DiscoveryCandidate) -> bool:
         conditions: list[ColumnElement[bool]] = []

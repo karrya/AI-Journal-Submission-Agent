@@ -74,6 +74,7 @@ def registration_records(db_session, operator):
         name="Task Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()
@@ -354,6 +355,7 @@ def test_cancelled_or_completed_task_can_be_restarted(db_session, operator, task
     task.task_status = "CANCELLED"
     task.cancel_requested = True
     task.retryable = True
+    task.retry_count = 7
     task.worker_id = "worker-a"
     task.lease_expires_at = utc_now() + timedelta(minutes=5)
     db_session.commit()
@@ -363,6 +365,7 @@ def test_cancelled_or_completed_task_can_be_restarted(db_session, operator, task
     assert restarted.task_status == "PENDING"
     assert restarted.cancel_requested is False
     assert restarted.retryable is False
+    assert restarted.retry_count == 0
     assert restarted.worker_id is None
     assert restarted.lease_expires_at is None
     assert restarted.current_step == "人工确认后重新执行"

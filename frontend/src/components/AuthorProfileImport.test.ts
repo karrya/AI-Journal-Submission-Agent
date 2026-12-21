@@ -38,6 +38,14 @@ const draft: AuthorProfileImportDraft = {
   degree_en: "Master's degree",
   professional_title_zh: '副教授',
   professional_title_en: 'Associate Professor',
+  salutation: 'Prof.',
+  department_zh: '体育学院',
+  department_en: 'School of Physical Education',
+  address_line1: '1 Example Road',
+  city: 'Xinzheng',
+  region: 'Henan',
+  postal_code: '451150',
+  country_code: 'CN',
   research_areas_zh: ['体育教育', '体育养生'],
   research_areas_en: ['Physical education', 'Health preservation'],
   primary_email: importedEmail,
@@ -110,6 +118,12 @@ describe('AuthorProfileImport', () => {
     expect(applied.gender).toBe('female')
     expect(applied.birth_date).toBe('1978-04')
     expect(applied.professional_title_en).toBe('Associate Professor')
+    expect(applied.salutation).toBe('Prof.')
+    expect(applied.department_en).toBe('School of Physical Education')
+    expect(applied.address_line1).toBe('1 Example Road')
+    expect(applied.region).toBe('Henan')
+    expect(applied.postal_code).toBe('451150')
+    expect(applied.country_code).toBe('CN')
     expect(applied.research_areas_zh).toEqual(['体育教育', '体育养生'])
   })
 

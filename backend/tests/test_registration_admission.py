@@ -37,6 +37,7 @@ def journal(db_session, publisher):
         name="Admission Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(record)
     db_session.flush()
@@ -119,10 +120,33 @@ def test_supported_target_returns_bound_records(db_session, publisher, journal, 
     ("field", "value"),
     [("registration_support_status", "DISABLED"), ("registration_support_level", "V0_2")],
 )
-def test_unsupported_publisher_is_rejected(
+def test_publisher_support_status_no_longer_restricts_verified_journal(
     db_session, publisher, journal, portal, support, field, value
 ):
     setattr(support, field, value)
+    db_session.commit()
+
+    result = require_supported_registration_target(
+        db_session, publisher.id, journal.id, portal.id, portal.platform_code
+    )
+    assert result.journal is journal
+
+
+def test_sixth_publisher_with_verified_journal_is_accepted(db_session, journal, portal):
+    publisher = db_session.get(Publisher, journal.publisher_id)
+    publisher.name = "Sixth Publisher"
+    publisher.normalized_name = "sixth publisher"
+    publisher.registration_code = "MDPI"
+    db_session.commit()
+
+    result = require_supported_registration_target(
+        db_session, publisher.id, journal.id, portal.id, portal.platform_code
+    )
+    assert result.publisher is publisher
+
+
+def test_unverified_journal_identity_is_rejected(db_session, publisher, journal, portal):
+    journal.identity_status = "UNVERIFIED"
     db_session.commit()
 
     assert_admission_error(
@@ -131,28 +155,8 @@ def test_unsupported_publisher_is_rejected(
         journal.id,
         portal.id,
         portal.platform_code,
-        403,
-        "PUBLISHER_NOT_IN_V01_WHITELIST",
-    )
-
-
-def test_sixth_publisher_is_rejected_even_with_supported_record(db_session):
-    publisher = Publisher(name="Sixth Publisher", normalized_name="sixth publisher")
-    db_session.add(publisher)
-    db_session.flush()
-    publisher.registration_code = "MDPI"
-    publisher.registration_support_status = "SUPPORTED"
-    publisher.registration_support_level = "V0_1"
-    db_session.commit()
-
-    assert_admission_error(
-        db_session,
-        publisher.id,
-        str(uuid4()),
-        str(uuid4()),
-        "TEST_PLATFORM",
-        403,
-        "PUBLISHER_NOT_IN_V01_WHITELIST",
+        409,
+        "JOURNAL_IDENTITY_NOT_VERIFIED",
     )
 
 

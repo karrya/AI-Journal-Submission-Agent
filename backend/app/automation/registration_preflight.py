@@ -135,6 +135,21 @@ class RegistrationPreflight:
             )
         try:
             self.url_checker.assert_allowed(portal.final_url)
-        except UrlSecurityError:
-            return registration_handoff("HANDOFF_ROBOTS", portal.final_url)
+        except UrlSecurityError as exc:
+            if adapter is not self.ai_adapter or "robots" not in str(exc):
+                return registration_handoff("HANDOFF_ROBOTS", portal.final_url)
+            try:
+                self.url_checker.assert_allowed(
+                    portal.final_url, respect_robots=False
+                )
+            except UrlSecurityError:
+                return registration_handoff("HANDOFF_ROBOTS", portal.final_url)
+            except TypeError:
+                policy = getattr(self.url_checker, "policy", None)
+                if policy is None:
+                    return registration_handoff("HANDOFF_ROBOTS", portal.final_url)
+                try:
+                    policy.resolve(portal.final_url)
+                except UrlSecurityError:
+                    return registration_handoff("HANDOFF_ROBOTS", portal.final_url)
         return adapter

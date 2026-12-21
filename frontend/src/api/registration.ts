@@ -230,6 +230,16 @@ export async function cancelRegistrationTask(taskId: string): Promise<Registrati
   return response.data
 }
 
+export async function reconcileRegistrationTaskNotRegistered(
+  taskId: string,
+): Promise<RegistrationTask> {
+  const response = await api.post<RegistrationTask>(
+    `/registration/tasks/${encodeURIComponent(taskId)}/reconcile`,
+    { outcome: 'not_registered', note: '用户确认已在官方平台核查：该账号尚未注册成功' },
+  )
+  return response.data
+}
+
 export async function retryRegistrationTask(taskId: string): Promise<RegistrationTask> {
   const response = await api.post<RegistrationTask>(
     `/registration/tasks/${encodeURIComponent(taskId)}/retry`,

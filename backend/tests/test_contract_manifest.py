@@ -92,6 +92,7 @@ EXPECTED_ROUTES = {
         "/registration/tasks/{task_id}/manual-confirm",
         "RegistrationTaskResponse",
     ),
+    ("POST", "/registration/tasks/{task_id}/reconcile", "RegistrationTaskResponse"),
     ("POST", "/registration/tasks/{task_id}/cancel", "RegistrationTaskResponse"),
     ("POST", "/registration/tasks/{task_id}/retry", "RegistrationTaskResponse"),
     (

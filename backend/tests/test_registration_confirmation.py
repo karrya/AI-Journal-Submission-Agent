@@ -35,6 +35,7 @@ def registration_records(db_session, admin):
         name="Confirmation Journal",
         subject_categories=[],
         article_types=[],
+        identity_status="VERIFIED",
     )
     db_session.add(journal)
     db_session.flush()

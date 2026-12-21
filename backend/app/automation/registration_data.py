@@ -232,28 +232,65 @@ class RegistrationDataProvider:
                 "family_name": author.family_name,
                 "display_name": author.display_name,
                 "orcid": author.orcid or "",
+                "salutation": author.salutation or "",
                 "phone_country_code": author.phone_country_code or "",
                 "phone_number": author.phone_number or "",
                 "institution_name": (
-                    preferred or (institution.name if institution else "")
+                    preferred
+                    if preferred
+                    else (institution.name if institution else "")
                 ),
                 "department": (
-                    ""
+                    (author.department_en or author.department_zh or "")
                     if preferred
-                    else (institution_link.department if institution_link else "") or ""
-                ),
-                "position_title": (
-                    ""
-                    if preferred
-                    else (institution_link.position_title if institution_link else "")
+                    else (institution_link.department if institution_link else "")
+                    or author.department_en
+                    or author.department_zh
                     or ""
                 ),
-                "city": "" if preferred else institution.city if institution else "",
+                "position_title": (
+                    (author.professional_title_en or author.professional_title_zh or "")
+                    if preferred
+                    else (institution_link.position_title if institution_link else "")
+                    or author.professional_title_en
+                    or author.professional_title_zh
+                    or ""
+                ),
+                "address_line1": author.address_line1 or "",
+                "address_line2": author.address_line2 or "",
+                "city": (
+                    author.city or ""
+                    if preferred
+                    else (institution.city if institution else "") or author.city or ""
+                ),
+                "region": (
+                    author.region or ""
+                    if preferred
+                    else (institution.region if institution else "") or author.region or ""
+                ),
                 "postal_code": (
-                    "" if preferred else institution.postal_code if institution else ""
+                    author.postal_code or ""
+                    if preferred
+                    else (institution.postal_code if institution else "")
+                    or author.postal_code
+                    or ""
                 ),
                 "country_code": (
-                    "" if preferred else institution.country_code if institution else ""
+                    author.country_code or ""
+                    if preferred
+                    else (institution.country_code if institution else "")
+                    or author.country_code
+                    or ""
+                ),
+                "degree_en": author.degree_en or "",
+                "degree_zh": author.degree_zh or "",
+                "professional_title_en": author.professional_title_en or "",
+                "professional_title_zh": author.professional_title_zh or "",
+                "gender": author.gender or "",
+                "title": (
+                    author.professional_title_en
+                    or author.professional_title_zh
+                    or ""
                 ),
             },
             portal_url=portal.final_url,

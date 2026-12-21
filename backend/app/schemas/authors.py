@@ -84,6 +84,18 @@ def normalize_orcid(value: str) -> str:
 
 Orcid = Annotated[str, AfterValidator(normalize_orcid)]
 
+Salutation = Literal["Prof.", "Dr.", "Mr.", "Ms.", "Mrs.", "Miss", "Mx."]
+
+
+def normalize_country_code(value: str) -> str:
+    cleaned = value.strip().upper()
+    if re.fullmatch(r"[A-Z]{2}", cleaned) is None:
+        raise ValueError("国家/地区代码必须为两位字母代码，例如 CN、US")
+    return cleaned
+
+
+CountryCode = Annotated[str, AfterValidator(normalize_country_code)]
+
 
 class AlternateName(InputModel):
     language: str | None = Field(default=None, max_length=32)
@@ -118,6 +130,15 @@ class AuthorCreate(InputModel):
     degree_en: str | None = Field(default=None, max_length=128)
     professional_title_zh: str | None = Field(default=None, max_length=128)
     professional_title_en: str | None = Field(default=None, max_length=128)
+    salutation: Salutation | None = None
+    department_zh: str | None = Field(default=None, max_length=255)
+    department_en: str | None = Field(default=None, max_length=255)
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=128)
+    region: str | None = Field(default=None, max_length=128)
+    postal_code: str | None = Field(default=None, max_length=32)
+    country_code: CountryCode | None = None
     research_areas_zh: list[ResearchArea] = Field(default_factory=list)
     research_areas_en: list[ResearchArea] = Field(default_factory=list)
     confirm_identity_change: Literal[True]
@@ -148,6 +169,15 @@ class AuthorUpdate(InputModel):
     degree_en: str | None = Field(default=None, max_length=128)
     professional_title_zh: str | None = Field(default=None, max_length=128)
     professional_title_en: str | None = Field(default=None, max_length=128)
+    salutation: Salutation | None = None
+    department_zh: str | None = Field(default=None, max_length=255)
+    department_en: str | None = Field(default=None, max_length=255)
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=128)
+    region: str | None = Field(default=None, max_length=128)
+    postal_code: str | None = Field(default=None, max_length=32)
+    country_code: CountryCode | None = None
     research_areas_zh: list[ResearchArea] | None = None
     research_areas_en: list[ResearchArea] | None = None
     confirm_identity_change: Literal[True]
@@ -184,6 +214,15 @@ class AuthorResponse(OutputModel):
     degree_en: str | None = Field(default=None, max_length=128)
     professional_title_zh: str | None = Field(default=None, max_length=128)
     professional_title_en: str | None = Field(default=None, max_length=128)
+    salutation: Salutation | None = None
+    department_zh: str | None = Field(default=None, max_length=255)
+    department_en: str | None = Field(default=None, max_length=255)
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=128)
+    region: str | None = Field(default=None, max_length=128)
+    postal_code: str | None = Field(default=None, max_length=32)
+    country_code: CountryCode | None = None
     research_areas_zh: list[ResearchArea] = Field(default_factory=list)
     research_areas_en: list[ResearchArea] = Field(default_factory=list)
     created_at: datetime
@@ -213,6 +252,15 @@ class AuthorProfileFields(InputModel):
     degree_en: str | None = Field(default=None, max_length=128)
     professional_title_zh: str | None = Field(default=None, max_length=128)
     professional_title_en: str | None = Field(default=None, max_length=128)
+    salutation: Salutation | None = None
+    department_zh: str | None = Field(default=None, max_length=255)
+    department_en: str | None = Field(default=None, max_length=255)
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=128)
+    region: str | None = Field(default=None, max_length=128)
+    postal_code: str | None = Field(default=None, max_length=32)
+    country_code: CountryCode | None = None
     research_areas_zh: list[ResearchArea] = Field(default_factory=list)
     research_areas_en: list[ResearchArea] = Field(default_factory=list)
     notes: str | None = None
@@ -278,6 +326,15 @@ class AuthorProfileImportDraft(OutputModel):
     degree_en: str | None = Field(default=None, max_length=128)
     professional_title_zh: str | None = Field(default=None, max_length=128)
     professional_title_en: str | None = Field(default=None, max_length=128)
+    salutation: Salutation | None = None
+    department_zh: str | None = Field(default=None, max_length=255)
+    department_en: str | None = Field(default=None, max_length=255)
+    address_line1: str | None = Field(default=None, max_length=255)
+    address_line2: str | None = Field(default=None, max_length=255)
+    city: str | None = Field(default=None, max_length=128)
+    region: str | None = Field(default=None, max_length=128)
+    postal_code: str | None = Field(default=None, max_length=32)
+    country_code: CountryCode | None = None
     research_areas_zh: list[ResearchArea] | None = None
     research_areas_en: list[ResearchArea] | None = None
     primary_email: str | None = None

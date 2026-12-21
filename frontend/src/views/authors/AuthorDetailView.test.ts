@@ -272,3 +272,54 @@ describe('AuthorDetailView', () => {
     expect(wrapper.find('[data-test="edit-author"]').exists()).toBe(false)
   })
 })
+
+
+describe('AuthorDetailView contact address section', () => {
+  let adapter: ReturnType<typeof vi.fn<AxiosAdapter>>
+
+  beforeEach(() => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().setSession(baseUser, 'csrf')
+    adapter = vi.fn<AxiosAdapter>()
+    api.defaults.adapter = adapter
+  })
+
+  it('always shows the contact address section and indicates when it is empty', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/author-profiles/a1') return success(config, profile('a1', 'Profile Author'))
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(AuthorDetailView, {
+      global: { stubs }, props: { authorId: 'a1', permissions: fullPermissions },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="contact-address-section"]').text()).toContain('投稿联系地址')
+    expect(wrapper.get('[data-test="contact-address-empty"]').text()).toContain('尚未填写投稿联系地址')
+  })
+
+  it('shows saved contact address fields', async () => {
+    adapter.mockImplementation(async (config) => {
+      if (config.url === '/author-profiles/a1') {
+        return success(config, {
+          ...profile('a1', 'Profile Author'),
+          address_line1: 'Synthetic Street 1',
+          city: 'Synthetic City',
+          region: 'Henan',
+          postal_code: '000000',
+          country_code: 'CN',
+        })
+      }
+      throw new Error(`Unexpected request: ${config.method} ${config.url}`)
+    })
+    const wrapper = mount(AuthorDetailView, {
+      global: { stubs }, props: { authorId: 'a1', permissions: fullPermissions },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="detail-address-line1"]').text()).toBe('Synthetic Street 1')
+    expect(wrapper.text()).toContain('Synthetic City')
+    expect(wrapper.find('[data-test="contact-address-empty"]').exists()).toBe(false)
+  })
+})

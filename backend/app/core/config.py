@@ -33,13 +33,17 @@ class Settings(BaseSettings):
     manuscript_poll_interval: float = Field(default=1.0, gt=0, le=60)
     ai_registration_enabled: bool = False
     ai_registration_max_steps: int = Field(default=12, ge=1, le=30)
-    ai_registration_timeout_seconds: int = Field(default=120, ge=1, le=600)
+    ai_registration_timeout_seconds: int = Field(default=480, ge=1, le=600)
+    registration_model_timeout_seconds: float = Field(
+        default=180.0, gt=0, le=600
+    )
     discovery_poll_interval: float = Field(default=1.0, gt=0, le=60)
     discovery_respect_robots: bool = True
     discovery_interactive_browser: bool = False
     discovery_challenge_timeout_seconds: int = Field(default=600, ge=1, le=3600)
     discovery_challenge_poll_seconds: float = Field(default=2.0, gt=0, le=30)
     registration_generic_ai_enabled: bool = False
+    registration_terms_authorized: bool = True
     registration_respect_robots: bool = True
     registration_trust_expansion_requires_approval: bool = True
     registration_browser_locale: str = "en-US"

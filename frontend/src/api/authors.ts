@@ -19,6 +19,7 @@ export const PERMISSION_CODES = [
 export type PermissionCode = typeof PERMISSION_CODES[number]
 export type SortOrder = 'asc' | 'desc'
 export type Gender = 'male' | 'female' | 'other'
+export type Salutation = 'Prof.' | 'Dr.' | 'Mr.' | 'Ms.' | 'Mrs.' | 'Miss' | 'Mx.'
 
 export interface Page<T> {
   items: T[]
@@ -76,6 +77,15 @@ interface AuthorFields {
   degree_en?: string | null
   professional_title_zh?: string | null
   professional_title_en?: string | null
+  salutation?: Salutation | null
+  department_zh?: string | null
+  department_en?: string | null
+  address_line1?: string | null
+  address_line2?: string | null
+  city?: string | null
+  region?: string | null
+  postal_code?: string | null
+  country_code?: string | null
   research_areas_zh?: string[]
   research_areas_en?: string[]
   notes?: string | null
@@ -120,6 +130,15 @@ export interface AuthorResponse {
   degree_en?: string | null
   professional_title_zh?: string | null
   professional_title_en?: string | null
+  salutation?: Salutation | null
+  department_zh?: string | null
+  department_en?: string | null
+  address_line1?: string | null
+  address_line2?: string | null
+  city?: string | null
+  region?: string | null
+  postal_code?: string | null
+  country_code?: string | null
   research_areas_zh?: string[]
   research_areas_en?: string[]
   status: 'active' | 'inactive'
@@ -151,6 +170,15 @@ export interface AuthorProfileImportDraft {
   degree_en?: string | null
   professional_title_zh?: string | null
   professional_title_en?: string | null
+  salutation?: Salutation | null
+  department_zh?: string | null
+  department_en?: string | null
+  address_line1?: string | null
+  address_line2?: string | null
+  city?: string | null
+  region?: string | null
+  postal_code?: string | null
+  country_code?: string | null
   research_areas_zh?: string[] | null
   research_areas_en?: string[] | null
   primary_email?: string | null
